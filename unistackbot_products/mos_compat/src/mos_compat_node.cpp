@@ -44,6 +44,7 @@
 #include <tf2_ros/transform_listener.h>
 
 #include "unistackbot_interface/msg/joint_command.hpp"
+#include "unistackbot_interface/msg/robot_status.hpp"
 
 namespace mos_compat
 {
@@ -82,6 +83,19 @@ public:
 			"/controller_manager/list_controllers");
 		switch_cli_ = create_client<controller_manager_msgs::srv::SwitchController>(
 			"/controller_manager/switch_controller");
+		status_pub_ = create_publisher<unistackbot_interface::msg::RobotStatus>(
+			"/sdk/status", rclcpp::QoS(1).best_effort());
+		status_timer_ = create_wall_timer(std::chrono::milliseconds(100),
+			[this]() {
+				auto st = unistackbot_interface::msg::RobotStatus();
+				st.header.stamp = now();
+				st.is_emergency_stopped = estopped_;
+				st.control_mode = current_mode_;
+				st.real_fk_valid = tf_buffer_.canTransform(base_frame_, left_tip_, tf2::TimePointZero);
+				// plan_status/collision_status/motor_status: 数据源未接入 (规划器/碰撞/电机遥测),
+				// 零值诚实携带——M2b 安全批次/M5 碰撞批次接真源
+				status_pub_->publish(st);
+			});
 		setupArmSubscriptions();
 		setupBodySubscriptions();
 		setupServices();
@@ -343,13 +357,13 @@ private:
 		if (gripper_joints_.size() == 2)
 		{
 			gripper_left_sub_ = create_subscription<std_msgs::msg::Float64>(
-				"/sdk/gripper/left_cmd", rclcpp::QoS(1).reliable(),
+				"/sdk/gripper/left_cmd", rclcpp::QoS(1).best_effort(),
 				[this](const std_msgs::msg::Float64::ConstSharedPtr msg) {
 					gripper_left_ = msg->data;
 					publishGripper();
 				});
 			gripper_right_sub_ = create_subscription<std_msgs::msg::Float64>(
-				"/sdk/gripper/right_cmd", rclcpp::QoS(1).reliable(),
+				"/sdk/gripper/right_cmd", rclcpp::QoS(1).best_effort(),
 				[this](const std_msgs::msg::Float64::ConstSharedPtr msg) {
 					gripper_right_ = msg->data;
 					publishGripper();
@@ -385,6 +399,7 @@ private:
 		set_mode_srv_ = create_service<SetControlMode>(
 			"/sdk/set_control_mode",
 			[this](const SetControlMode::Request::SharedPtr req, SetControlMode::Response::SharedPtr res) {
+				current_mode_ = static_cast<uint8_t>(req->mode);
 				switch (req->mode)
 				{
 				case 0:
@@ -414,6 +429,7 @@ private:
 				{
 					res->success = doSwitch(allControllers(), {});
 					res->message = res->success ? "急停生效" : "急停失败";
+					if (res->success) estopped_ = true;
 				}
 				else
 				{
@@ -424,6 +440,7 @@ private:
 					}
 					res->success = doSwitch({}, js_all);
 					res->message = res->success ? "急停解除" : "解除失败";
+					if (res->success) estopped_ = false;
 				}
 			}, rmw_qos_profile_services_default, svc_group_);
 		// TCP 偏移 (法兰→TCP 固定偏移, 左右同时生效)
@@ -647,6 +664,10 @@ private:
 	geometry_msgs::msg::PoseStamped left_pose_, right_pose_;
 	bool have_left_{false}, have_right_{false};
 	double gripper_left_{0.0}, gripper_right_{0.0};
+	bool estopped_{false};
+	uint8_t current_mode_{0};
+	rclcpp::Publisher<unistackbot_interface::msg::RobotStatus>::SharedPtr status_pub_;
+	rclcpp::TimerBase::SharedPtr status_timer_;
 };
 
 }  // namespace mos_compat
