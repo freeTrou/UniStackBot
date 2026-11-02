@@ -1,0 +1,10 @@
+# 查询当前内存 FK 快照中的坐标变换
+# 不查询 TF2，直接使用内存快照，真机 FK 失效时立即返回空值
+
+string target_frame
+string source_frame
+bool use_real  # 是否使用真机 FK（默认 false，使用规划 FK）
+---
+bool success
+string message
+geometry_msgs/Transform transform  # target_frame 到 source_frame 的变换

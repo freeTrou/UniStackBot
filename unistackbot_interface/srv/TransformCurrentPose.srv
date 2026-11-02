@@ -1,0 +1,11 @@
+# 使用当前内存 FK 快照变换位姿
+# 不查询 TF2，直接使用内存快照，真机 FK 失效时立即返回空值
+
+geometry_msgs/Pose source_pose
+string source_frame
+string target_frame
+bool use_real  # 是否使用真机 FK（默认 false，使用规划 FK）
+---
+bool success
+string message
+geometry_msgs/Pose target_pose  # 转换后的位姿

@@ -1,0 +1,6 @@
+# 急停控制服务
+# enable: true 启用急停（保持当前位置），false 解除急停（恢复控制）
+bool enable
+---
+bool success
+string message

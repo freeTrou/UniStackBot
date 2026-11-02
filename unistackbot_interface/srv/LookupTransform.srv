@@ -1,0 +1,11 @@
+# 查询两个坐标系之间的变换
+# timestamp_ns=0 表示查询最新变换
+
+string target_frame
+string source_frame
+int64 timestamp_ns  # 纳秒时间戳，0 表示最新
+float64 timeout_sec  # 超时时间（秒），默认 0.05
+---
+bool success
+string message
+geometry_msgs/Transform transform  # target_frame 到 source_frame 的变换
