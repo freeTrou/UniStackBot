@@ -57,6 +57,7 @@ public:
 private:
 	std::unique_ptr<unistackbot_bus::MasterBase> master_;
 	std::vector<unistackbot_bus::NodeSnapshot> snap_;
+	double wait_ready_s_{0.0};   // >0: on_activate 等总线 state() 离开 kUnknown + 发使能意图; 0=不等
 	std::vector<unistackbot_protocol::NodeCommand> cmd_tx_;
 	std::vector<double> cmd_pos_;
 	std::vector<double> state_pos_;
