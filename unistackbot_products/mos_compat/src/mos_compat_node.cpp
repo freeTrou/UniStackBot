@@ -399,6 +399,14 @@ private:
 		set_mode_srv_ = create_service<SetControlMode>(
 			"/sdk/set_control_mode",
 			[this](const SetControlMode::Request::SharedPtr req, SetControlMode::Response::SharedPtr res) {
+				if (estopped_)
+				{
+					// mos 语义: 急停期间拒绝模式切换 (EMERGENCY_STOPPED 守卫)——否则外部
+					// 可借 set_control_mode 激活控制器绕过急停。解除走 /sdk/emergency_stop。
+					res->success = false;
+					res->message = "emergency stop is active";
+					return;
+				}
 				current_mode_ = static_cast<uint8_t>(req->mode);
 				switch (req->mode)
 				{
