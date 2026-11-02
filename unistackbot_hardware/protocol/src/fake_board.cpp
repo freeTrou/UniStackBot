@@ -16,7 +16,7 @@ ResponseFrameBits FakeBoard::process(const ControlFrameBits & cmd)
 		{
 			const MotorCmdBits & c = cmd.bus[b].motor[m];
 			MotorStateBits & s = rsp.bus[b].motor[m];
-			s.status = cmd.bus[b].ctrl_word;
+			s.status = catastrophe_ ? kCtrlWordCatastrophe : cmd.bus[b].ctrl_word;
 			s.enable = c.enable;
 			s.heart_beat = 1;
 			s.error = 0;
@@ -35,7 +35,7 @@ ResponseFrameBits FakeBoard::process(const ControlFrameBits & cmd)
 		s.cur_vel = static_cast<int32_t>(1000 + i);
 		s.cur_pos = static_cast<int32_t>(5000 + static_cast<int>(i) * 100);
 		s.cur_tor = static_cast<int16_t>(i);
-		s.status = kCtrlWordPdMit;
+		s.status = catastrophe_ ? kCtrlWordCatastrophe : kCtrlWordPdMit;
 		s.error = 0;
 	}
 

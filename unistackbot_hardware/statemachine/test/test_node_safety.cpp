@@ -22,6 +22,7 @@
 
 #include "unistackbot_statemachine/node_safety_factory.hpp"
 #include "unistackbot_protocol/unitree_im_core.hpp"
+#include "unistackbot_protocol/board_protocol.hpp"
 
 using unistackbot_protocol::NodeCommand;
 using unistackbot_protocol::NodeFeedback;
@@ -185,6 +186,31 @@ int main()
 	// ── 请求清理 ──
 	ns9->clear_requests();
 	check(!ns9->enable_requested() && !ns9->disable_requested(), "requests cleared");
+
+	// ── BoardSafety: 板灾难位 0x7E → kFault 粘性 (mos 吸收, 2026-11-02) ──
+	{
+		auto board = unistackbot_statemachine::createNodeSafety("udp_board");
+		check(board != nullptr, "board safety 工厂");
+		if (board)
+		{
+			NodeFeedback ok_fb;
+			ok_fb.state_raw = (1u << 8) | unistackbot_protocol::kCtrlWordPdMit;   // enable=1, status=0x3
+			board->update(ok_fb);
+			check(board->state() == NeutralState::kEnabled, "正常帧 kEnabled");
+
+			NodeFeedback cat_fb = ok_fb;
+			cat_fb.state_raw = (1u << 8) | unistackbot_protocol::kCtrlWordCatastrophe;   // status=0x7E
+			board->update(cat_fb);
+			check(board->state() == NeutralState::kFault, "灾难位 0x7E → kFault");
+
+			board->update(ok_fb);
+			check(board->state() == NeutralState::kFault, "灾难 FAULT 粘性");
+
+			board->request_fault_clear();
+			board->confirm_fault_cleared();
+			check(board->state() == NeutralState::kReady, "清握手后回 kReady");
+		}
+	}
 
 	std::printf("%s: %d cases, %d failed\n", g_fail == 0 ? "PASS" : "FAIL", g_case, g_fail);
 	return g_fail == 0 ? 0 : 1;
