@@ -25,6 +25,7 @@
 #include <vector>
 
 #include <ament_index_cpp/get_package_share_directory.hpp>
+#include "realtime_tools/realtime_helpers.hpp"
 #include <controller_manager/controller_manager.hpp>
 #include <robot_state_publisher/robot_state_publisher.hpp>
 #include <rclcpp/rclcpp.hpp>
@@ -270,6 +271,22 @@ int main(int argc, char ** argv)
 	cm_exec->add_node(cm);
 	std::thread cm_thread([&]()
 	{
+		// RT 调优 (官方 ros2_control_node 同款, 参数住机型 yaml controller_manager 段):
+		// thread_priority/cpu_affinity/lock_memory——真机线程纪律, 非 root 时 FIFO 失败仅告警
+		const int prio = static_cast<int>(cm->get_parameter_or<int64_t>("thread_priority", 80));
+		const int cpu = static_cast<int>(cm->get_parameter_or<int64_t>("cpu_affinity", -1));
+		if (cpu >= 0 && !realtime_tools::set_current_thread_affinity(cpu).first)
+		{
+			fprintf(stderr, "machine_main: CM 线程绑核 %d 失败 (非 root?)\n", cpu);
+		}
+		if (!realtime_tools::configure_sched_fifo(prio))
+		{
+			fprintf(stderr, "machine_main: CM 线程 FIFO(%d) 失败 (保险丝语义, 继续跑)\n", prio);
+		}
+		if (cm->get_parameter_or<bool>("lock_memory", false) && !realtime_tools::lock_memory().first)
+		{
+			fprintf(stderr, "machine_main: lock_memory 失败 (三档纪律保险丝档)\n");
+		}
 		const int hz = cm->get_update_rate();
 		const rclcpp::Duration period = rclcpp::Duration::from_seconds(1.0 / std::max(hz, 1));
 		while (rclcpp::ok())

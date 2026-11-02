@@ -17,6 +17,7 @@ find_package(controller_manager REQUIRED)
 find_package(robot_state_publisher REQUIRED)
 find_package(ament_index_cpp REQUIRED)
 find_package(unistackbot_sim_control REQUIRED)
+find_package(realtime_tools REQUIRED)
 find_package(tf2_geometry_msgs REQUIRED)
 find_package(unistackbot_interface REQUIRED)
 
@@ -40,7 +41,7 @@ target_include_directories(machine_main PRIVATE
 )
 ament_target_dependencies(machine_main
 	rclcpp controller_manager robot_state_publisher controller_manager_msgs ament_index_cpp unistackbot_interface
-	tf2_ros tf2_geometry_msgs sensor_msgs geometry_msgs std_msgs std_srvs unistackbot_sim_control
+	tf2_ros tf2_geometry_msgs sensor_msgs geometry_msgs std_msgs std_srvs unistackbot_sim_control realtime_tools
 )
 install(TARGETS mos_compat_node machine_main
 	DESTINATION lib/${PROJECT_NAME}
