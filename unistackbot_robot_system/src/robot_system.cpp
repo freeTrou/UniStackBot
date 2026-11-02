@@ -151,7 +151,17 @@ hardware_interface::CallbackReturn RobotSystem::on_activate(const rclcpp_lifecyc
 
 hardware_interface::CallbackReturn RobotSystem::on_deactivate(const rclcpp_lifecycle::State &)
 {
-	RCLCPP_INFO(logger(), "robot_system: 去激活");
+	// 断使能意图 (与 on_activate 的 enable 对称; MasterBase 契约: 泵经安全机守卫下一拍发协议
+	// 断能帧)。语义警示: 断能 = 无保持力 (BoardSafety disable=kStop), 无刹车关节会掉——
+	// ros2_control deactivate 本义即"停止控制", 这是正确的安全默认。
+	if (master_)
+	{
+		for (std::uint8_t i = 0; i < joint_names_.size(); ++i)
+		{
+			master_->disable(i);
+		}
+	}
+	RCLCPP_INFO(logger(), "robot_system: 去激活 (%zu 节点断使能意图已发)", joint_names_.size());
 	return hardware_interface::CallbackReturn::SUCCESS;
 }
 
