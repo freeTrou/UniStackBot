@@ -81,11 +81,12 @@ struct MiniBootCfg
 	char line[1024];
 	bool in_mm = false;
 	bool in_params = false;
+	bool saw_section = false;
 	while (fgets(line, sizeof(line), f) != nullptr)
 	{
 		std::string l(line);
 		if (!l.empty() && l.back() == '\n') { l.pop_back(); }
-		if (l.rfind("machine_main:", 0) == 0) { in_mm = true; in_params = false; continue; }
+		if (l.rfind("machine_main:", 0) == 0) { in_mm = true; in_params = false; saw_section = true; continue; }
 		if (!l.empty() && l[0] != ' ' && l[0] != '#') { in_mm = false; in_params = false; continue; }
 		if (!in_mm) { continue; }
 		if (l.rfind("  ros__parameters:", 0) == 0) { in_params = true; continue; }
@@ -112,7 +113,7 @@ struct MiniBootCfg
 		}
 	}
 	fclose(f);
-	return !out.xacro.empty();
+	return saw_section;
 }
 
 // 相对路径 → unistackbot_description share 下绝对路径
@@ -192,16 +193,30 @@ private:
 int main(int argc, char ** argv)
 {
 	// ---- 0. 参数文件定位 (命令行 --params-file; 供预扫描与后续全局注入) ----
-	std::string yaml_path;
+	// 全部 --params-file 逐个扫描、后文件覆盖先文件 (rcl 同款顺序语义; 多文件部署如
+	// 机型 yaml + 部署覆盖文件: xacro_args 可在后者覆写切 backend)
+	std::vector<std::string> yaml_paths;
 	for (int i = 1; i + 1 < argc; ++i)
 	{
 		if (std::string(argv[i]) == "--params-file")
 		{
-			yaml_path = argv[i + 1];
+			yaml_paths.push_back(argv[i + 1]);
 		}
 	}
 	MiniBootCfg mini;
-	if (yaml_path.empty() || !scanMini(yaml_path, mini))
+	bool have_section = false;
+	for (const auto & yp : yaml_paths)
+	{
+		MiniBootCfg part;
+		if (!scanMini(yp, part))
+		{
+			continue;
+		}
+		have_section = true;
+		if (!part.xacro.empty()) { mini.xacro = part.xacro; }
+		if (!part.xacro_args.empty()) { mini.xacro_args = part.xacro_args; }   // 字段级覆盖
+	}
+	if (!have_section || mini.xacro.empty())
 	{
 		fprintf(stderr, "machine_main: 预扫描失败 (须 --params-file <机型 yaml>, 含 machine_main 段)\n");
 		return 1;
