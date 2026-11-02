@@ -15,6 +15,9 @@
   <depend>std_msgs</depend>
   <depend>std_srvs</depend>
   <depend>controller_manager_msgs</depend>
+  <depend>ament_index_cpp</depend>
+  <depend>robot_state_publisher</depend>
+  <depend>controller_manager</depend>
   <depend>unistackbot_interface</depend>
 
   <exec_depend>unistackbot_controller</exec_depend>

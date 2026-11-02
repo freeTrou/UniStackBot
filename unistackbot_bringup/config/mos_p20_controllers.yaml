@@ -16,6 +16,14 @@ mos_sdk_interface:
     base_frame: body_link
     left_tip_frame: left_wrist_pitch_link
     right_tip_frame: right_wrist_pitch_link
+# 单进程整机主程序 (machine_main) 引导段——组合 CM+RSP+supervisor+/sdk 网关
+machine_main:
+  ros__parameters:
+    xacro: mobile_manipulators/mos_p20/urdf/mos_p20.urdf.xacro   # unistackbot_description 相对
+    # xacro_args 缺省=空 (rcl yaml 空数组无类型坑, 需要时才写; backend 切换单例见 machine_main.cpp 头注)
+    active_controllers: [joint_state_broadcaster, js_arms, js_head, js_torso, js_gripper, ee_state_broadcaster]
+    inactive_controllers: [cartesian_motion_controller, joint_trajectory_controller, whole_body_controller]
+
 /**:
   ros__parameters:
     update_rate: 500
