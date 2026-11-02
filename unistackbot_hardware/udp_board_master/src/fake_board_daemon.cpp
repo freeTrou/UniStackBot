@@ -6,6 +6,7 @@
 #include <arpa/inet.h>
 #include <csignal>
 #include <cstdio>
+#include <string>
 #include <netinet/in.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -24,6 +25,7 @@ static void on_sig(int) { g_run.store(false); }
 int main(int argc, char ** argv)
 {
 	uint16_t port = 10086;   // 默认
+	bool catastrophe = false;   // 注入模式: 全部 status=0x7E (板灾难仿真)
 	for (int i = 1; i < argc; ++i)   // 首个纯数字参数 (ros2 launch 注入 --ros-args 族不可作 port)
 	{
 		bool numeric = argv[i][0] != '\0';
@@ -31,7 +33,8 @@ int main(int argc, char ** argv)
 		{
 			if (*q < '0' || *q > '9') { numeric = false; break; }
 		}
-		if (numeric) { port = static_cast<uint16_t>(std::atoi(argv[i])); break; }
+		if (numeric) { port = static_cast<uint16_t>(std::atoi(argv[i])); continue; }
+		if (std::string(argv[i]) == "catastrophe") { catastrophe = true; }
 	}
 	std::signal(SIGINT, on_sig);
 	std::signal(SIGTERM, on_sig);
@@ -46,10 +49,11 @@ int main(int argc, char ** argv)
 		std::fprintf(stderr, "fake_board: bind 端口 %u 失败\n", port);
 		return 1;
 	}
-	std::printf("fake_board: 监听 127.0.0.1:%u (Ctrl+C 退出)\n", port);
+	std::printf("fake_board: 监听 127.0.0.1:%u%s (Ctrl+C 退出)\n", port, catastrophe ? " [灾难注入]" : "");
 	std::fflush(stdout);
 
 	FakeBoard board;
+	board.setCatastrophe(catastrophe);
 	uint8_t rxBuf[kControlFrameSize];
 	uint8_t txBuf[kResponseFrameSize];
 	uint64_t total = 0;

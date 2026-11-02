@@ -28,8 +28,13 @@ public:
 	// 处理帧计数 (观测用)
 	[[nodiscard]] uint64_t framesHandled() const { return frames_; }
 
+	// 灾难注入旋钮 (2026-11-02): true = 全部 motor status 强制 0x7E (板硬急停仿真,
+	// BoardSafety kFault 映射的注入测试口)
+	void setCatastrophe(bool on) { catastrophe_ = on; }
+
 private:
 	uint64_t frames_{0};
+	bool catastrophe_{false};
 };
 
 }  // namespace unistackbot_protocol
