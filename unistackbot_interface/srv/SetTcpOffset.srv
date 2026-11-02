@@ -1,0 +1,7 @@
+# 设置法兰到 TCP 的固定偏移（左右手同时生效）
+# Pose 为法兰坐标系下 TCP 的位姿（position 单位 m，orientation 为四元数）
+geometry_msgs/Pose left_tcp_offset
+geometry_msgs/Pose right_tcp_offset
+---
+bool success
+string message

@@ -1,0 +1,6 @@
+---
+uint8 BUILTIN=0
+uint8 FILE=1
+uint8 SERVICE=2
+uint8 source
+MotorInhibitPolicy policy

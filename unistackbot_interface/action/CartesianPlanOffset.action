@@ -1,0 +1,15 @@
+# 笛卡尔空间相对偏移规划 Action（简化版）
+# Goal: 左右手相对偏移量和速率
+float64[3] left_xyz_offset
+float64[3] left_rpy_offset
+float64[3] right_xyz_offset
+float64[3] right_rpy_offset
+float64 speed_rate
+bool tcp_frame
+---
+# Result: 本次参考轨迹是否正常结束；真机到位另见 status.target_reached。
+bool success
+string message
+PlanStatus status
+---
+PlanStatus status

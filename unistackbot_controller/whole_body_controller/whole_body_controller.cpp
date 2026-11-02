@@ -289,6 +289,13 @@ void WholeBodyController::workerLoop()
 		{
 			(void)seq;
 		}
+		// 无目标空窗保持 (2026-11-02 修: 激活后首条命令前不解算——零初始化目标会
+		// 把臂拉向原点; mos 语义 = 保持当前位姿直到首条命令。stamp_ms==0 = 从未收到目标)
+		if (goals_rx_.stamp_ms == 0)
+		{
+			worker_stamp_ms_.store(nowMs(), std::memory_order_relaxed);   // 心跳照常 (线程活着)
+			continue;
+		}
 		const size_t n = meas_rx_.n;
 		if (n == 0 || n > kMaxJointsWb)
 		{

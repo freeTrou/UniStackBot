@@ -16,20 +16,40 @@ find_package(unistackbot_algorithm REQUIRED)
 
 # 接口定义目录:
 #   msg/   话题与服务字段定义 (rosidl 生成 C++/Python 类型)
-#   action/ (预留)
+#   srv/ + action/
 # 纯 C++ 共享头 (非 rosidl) 放 include/unistackbot_interface/, 由消费方加 include 路径直引
+# mos_sdk_msgs 全量吸收 (2026-11-02 用户裁决: 吸收入本包, 后续融合为一仓)——外部 /sdk
+# 调用方类型面 = 本包单一事实源; SetControlMode 为吸收版 (int8 常量与 mos 对齐)。
 set(INTERFACE_FILES
 	msg/CartesianControl.msg
 	msg/JointCommand.msg
 	msg/CartesianMotionStatus.msg
 	msg/SystemAlert.msg
+	msg/CollisionStatus.msg
+	msg/MotorInhibitPolicy.msg
+	msg/MotorStatus.msg
+	msg/PlanStatus.msg
+	msg/RobotStatus.msg
+	msg/WheelTwist.msg
+	msg/WrenchStatus.msg
 	srv/SetControlMode.srv
+	srv/EmergencyStop.srv
+	srv/SetTcpOffset.srv
+	srv/LookupTransform.srv
+	srv/TransformPose.srv
+	srv/LookupCurrentTransform.srv
+	srv/TransformCurrentPose.srv
+	srv/SetMotorInhibitPolicy.srv
+	srv/GetMotorInhibitPolicy.srv
+	action/JointPlan.action
+	action/CartesianPlan.action
+	action/CartesianPlanOffset.action
 )
 if(INTERFACE_FILES)
 	rosidl_generate_interfaces(${PROJECT_NAME} ${INTERFACE_FILES}
-		DEPENDENCIES std_msgs geometry_msgs
+		DEPENDENCIES std_msgs geometry_msgs action_msgs
 	)
-	ament_export_dependencies(rosidl_default_runtime)
+	ament_export_dependencies(rosidl_default_runtime action_msgs)
 endif()
 
 install(DIRECTORY include/

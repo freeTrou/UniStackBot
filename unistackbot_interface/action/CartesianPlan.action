@@ -1,0 +1,12 @@
+# 笛卡尔空间规划 Action（简化版）
+# Goal: 左右手目标位姿和速率
+geometry_msgs/Pose left_target
+geometry_msgs/Pose right_target
+float64 speed_rate
+---
+# Result: 本次参考轨迹是否正常结束；真机到位另见 status.target_reached。
+bool success
+string message
+PlanStatus status
+---
+PlanStatus status

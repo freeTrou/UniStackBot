@@ -1,6 +1,9 @@
-# 控制模式切换 (mos SDK 兼容)
-# mode: 0=kIdle 1=kJointServo 2=kCartesianServo 3=kJointPlan 4=kCartesianPlan
-uint8 mode
+# 手臂控制模式切换，mode 取值与 sdk::Mode（mos_sdk/types.h）一致
+int8 JOINT_SERVO = 1
+int8 CARTESIAN_SERVO = 2
+int8 JOINT_PLAN = 3
+int8 CARTESIAN_PLAN = 4
+int8 mode
 ---
 bool success
 string message

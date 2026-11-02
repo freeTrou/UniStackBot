@@ -12,8 +12,10 @@ mos_sdk_interface:
     head_joints: [head_yaw_joint, head_pitch_joint]
     torso_joints: [body_joint]
     gripper_joints: [left_gripper_joint, right_gripper_joint]
-    gripper_scale: 0.001     # /sdk 输入 mm → URDF m
-    gripper_max_m: 0.1       # 行程上界 (与 URDF limit 一致)
+    gripper_travel_m: 0.1    # /sdk 开合比例 [0,1] × 行程 (mos 语义; 与 URDF limit 一致)
+    base_frame: body_link
+    left_tip_frame: left_wrist_pitch_link
+    right_tip_frame: right_wrist_pitch_link
 /**:
   ros__parameters:
     update_rate: 500
