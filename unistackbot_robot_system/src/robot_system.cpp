@@ -1,11 +1,13 @@
 #include "unistackbot_robot_system/robot_system.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdlib>
 
 #include "pluginlib/class_list_macros.hpp"
 #include "rclcpp/logging.hpp"
 #include "unistackbot_bus/master_factory.hpp"
+#include "unistackbot_statemachine/neutral_state.hpp"
 #include "unistackbot_udp_board/udp_master.hpp"
 
 namespace unistackbot_robot_system
@@ -55,6 +57,11 @@ hardware_interface::CallbackReturn RobotSystem::on_init(const hardware_interface
 	unistackbot_bus::MasterConfig cfg;
 	cfg.endpoint = params.at("endpoint");
 	cfg.rate_hz = rate_hz;
+	wait_ready_s_ = 0.0;
+	if ((it = params.find("wait_ready_s")) != params.end())
+	{
+		wait_ready_s_ = std::atof(it->second.c_str());
+	}
 	if ((it = params.find("protocol")) != params.end())
 	{
 		cfg.protocol = it->second;
@@ -107,6 +114,37 @@ hardware_interface::CallbackReturn RobotSystem::on_configure(const rclcpp_lifecy
 
 hardware_interface::CallbackReturn RobotSystem::on_activate(const rclcpp_lifecycle::State &)
 {
+	// 激活 = 走总线接口 (2026-11-02 用户纠偏): 等就绪用 state() (总线状态机持有 kNeverSeen
+	// → 首帧语义, 不自写探测循环), 使能走 enable() 意图 (协议语义住安全机)。
+	// wait_ready_s > 0 时: 等 state() 离开 kUnknown (首帧已喂状态机) → 逐节点发使能意图。
+	// 超时 = 板未上电/endpoint 不通, 拒激活 (诚实失败, 重试即活)。0 = 不等 (kinematic)。
+	if (wait_ready_s_ > 0.0 && master_)
+	{
+		RCLCPP_INFO(logger(), "robot_system: 等总线就绪 (上限 %.1fs)...", wait_ready_s_);
+		const auto deadline = std::chrono::steady_clock::now() +
+			std::chrono::duration<double>(wait_ready_s_);
+		while (std::chrono::steady_clock::now() < deadline)
+		{
+			if (master_->state() != unistackbot_statemachine::NeutralState::kUnknown)
+			{
+				break;
+			}
+			std::this_thread::sleep_for(std::chrono::milliseconds(5));
+		}
+		if (master_->state() == unistackbot_statemachine::NeutralState::kUnknown)
+		{
+			RCLCPP_ERROR(logger(),
+				"robot_system: %.1fs 内总线未就绪 (板未上电/endpoint 不通), 拒激活", wait_ready_s_);
+			return hardware_interface::CallbackReturn::ERROR;
+		}
+		for (std::uint8_t i = 0; i < joint_names_.size(); ++i)
+		{
+			master_->enable(i);   // 意图请求: 安全机守卫 (READY 才受), 泵下一拍发协议使能帧
+		}
+		RCLCPP_INFO(logger(), "robot_system: 总线就绪, %zu 节点使能意图已发, 激活",
+			joint_names_.size());
+		return hardware_interface::CallbackReturn::SUCCESS;
+	}
 	RCLCPP_INFO(logger(), "robot_system: 激活");
 	return hardware_interface::CallbackReturn::SUCCESS;
 }
