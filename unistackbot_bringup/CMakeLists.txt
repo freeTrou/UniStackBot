@@ -18,8 +18,15 @@ install(DIRECTORY launch config
 )
 
 # 编排层最小版 (0d, 2026-09-21): 非RT诊断汇聚 → /supervisor/alerts
+install(DIRECTORY include/ DESTINATION include)
+
 add_executable(supervisor_node src/supervisor_node.cpp)
 target_compile_features(supervisor_node PUBLIC cxx_std_17)
+target_include_directories(supervisor_node PRIVATE
+	${CMAKE_CURRENT_SOURCE_DIR}/include
+	${CMAKE_CURRENT_SOURCE_DIR}/../unistackbot_common
+	${CMAKE_CURRENT_SOURCE_DIR}/../unistackbot_interface/include
+)
 target_include_directories(supervisor_node PRIVATE
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/../unistackbot_common>              # ulog
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/../unistackbot_interface/include>
