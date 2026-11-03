@@ -17,12 +17,11 @@
 
 ## 挂账
 
-- **MosController C++/Python 库面兼容**（用户裁决 2026-11-02：需要做，排在后面）——
-  mos 仓内 `include/mos_sdk/mos_sdk.h`（46 方法 C++ API）+ Python 包（`from mos_sdk import
-  MosController, Mode, SE3`，包本体随部署发 /opt/lumos，仓内 16+ py 示例 + 14 cpp 示例为消费形态）。
-  兼容路径预判：MosController = /sdk ROS 面之上的薄封装库（connect/状态机 + set* 方法转发到
-  本网关话题/服务），C++ 与 py 双发，住本包（products 域）；ROS 面（本网关）已就绪即其地基。
-  触发时点：SDK 维护人/外部调用方迁移。
+- **MosSdk 库层归位**（2026-11-03 计划定稿：`docs/architecture/mos_compat_layering_plan.md`）——
+  网关与控制器之间的语义层缺位（模式守卫/TCP 放错层/speed_rate 丢弃，mos 实码对照全部实锤）。
+  新建 MosSdk 库层（mos 的 MosController 同款：守卫链+TCP 变换+waypoint+急停语义状态机，
+  零 ROS 进程内库），网关降为薄 ROS 适配；speed_rate 归控制器 OTG 缩放；C++/py 库面兼容
+  （mos 46 方法+30 示例）随批次 4 落地。计划含四批次与验收标准。
 - action 三件服务器（进度/取消；topic 路径已覆盖执行，定义已吸收进 unistackbot_interface）
 - speed_rate 执行缩放（全部解析+日志；JS/WB 按命令速度缩放能力归 M2a）
 - hand 执行域（M5+ 灵巧手接入）
