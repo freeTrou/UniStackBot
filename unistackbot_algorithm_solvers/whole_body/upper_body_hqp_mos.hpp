@@ -46,9 +46,12 @@
 #include <Eigen/Geometry>
 
 #include "urdf_fk/urdf_fk.hpp"
-#include "vendor/mos_wbc/wbc_solver.h"
+#ifdef UNISTACKBOT_HAS_MOS_WBC
+  #include "arm_controller/wbc_controller/wbc_solver.h"   // 仓库组合: arm_controller 真头
+#endif  // 无 mos WBC 环境时本头退化为纯声明 (编译哨兵只验证语法, 不链符号)
 #include "whole_body/whole_body.hpp"
 
+#ifdef UNISTACKBOT_HAS_MOS_WBC
 class UpperBodyHqpMos : public unistackbot_algorithm::WholeBodySolver
 {
 public:
@@ -109,6 +112,17 @@ public:
 		}
 		wbc_ = std::make_unique<core::WbcSolver>(mos_urdf_path, config.vendor_config_path);
 		end_frames_ = config.end_frames;   // goals 按名映射左右槽的依据 (序不承诺)
+		// 目标帧词汇校验 (2026-11-03 实锤防呆): mos 的笛卡尔目标定义在 vendor 配置的
+		// cartesian_control_frame 上, 喂别的帧位姿不报错但带刚性恒差 (wrist vs end_link
+		// 实测 0.11m)——错位必须 init 拒, 不许静默解。
+		const auto mos_frames = wbc_->getCartesianControlFrames();
+		if (config.end_frames[0] != mos_frames.first || config.end_frames[1] != mos_frames.second)
+		{
+			why = "end_frames 与 mos vendor 配置的 cartesian_control_frame 不符: yaml [" +
+				config.end_frames[0] + ", " + config.end_frames[1] + "] vs mos (" +
+				mos_frames.first + ", " + mos_frames.second + ")——目标位姿定义在控制帧上, 错帧=恒差";
+			return false;
+		}
 		if (wbc_->getJointNum() != static_cast<int32_t>(config.control_joints.size()))
 		{
 			why = "URDF nq(" + std::to_string(wbc_->getJointNum()) + ") 与 control_joints 数(" +
@@ -250,4 +264,5 @@ private:
 	size_t n_{0};
 };
 
+#endif  // UNISTACKBOT_HAS_MOS_WBC
 #endif  // UNISTACKBOT_ALGORITHM__UPPER_BODY_HQP_MOS_HPP_

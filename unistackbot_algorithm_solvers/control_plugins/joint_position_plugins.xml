@@ -1,0 +1,5 @@
+<library path="position_solvers">
+  <class name="joint_position_adapter" type="unistackbot_algorithm::JointPositionAdapter" base_class_type="unistackbot_algorithm::ControlAlgorithm">
+    <description>命名关节位置算法 (D3-B 腰插件): 同一 ControlAlgorithm 五方法承载命名关节目标/实测锚定/限位/停止保持; OtgStreamDyn 轨迹复用; 单位词表 rad|metre 不写死单轴; kLinearServo 仅单轴+metre 兼容 MOS setBody 绝对高度+speed_rate (rate=0=零速保持)</description>
+  </class>
+</library>

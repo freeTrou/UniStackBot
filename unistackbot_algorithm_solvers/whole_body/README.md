@@ -2,7 +2,7 @@
 
 > **算法域架构定稿**（2026-11-01）: 本目录住 Pkg 1 (SDK) 的 `whole_body.hpp`（契约）+ Pkg 2 (参考实现) 的三个实现示例。
 > 物理拆分后 `whole_body.hpp` 留 `unistackbot_algorithm`（SDK）; 实现文件迁 `unistackbot_algorithm_solvers`。
-> 详见 `docs/architecture/algorithm_architecture.md`（normative）。
+> 详见 `docs/architecture/history/discussions/algorithm_architecture.md`（normative）。
 
 ## 给算法作者的三步（维护者入口，从这读起）
 

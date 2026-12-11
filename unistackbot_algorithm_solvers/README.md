@@ -2,7 +2,7 @@
 
 > **定位**（2026-11-01 两包拆分定稿）：算法域参考实现之家。**同仓外部化**——归属臂算法组维护，
 > 框架组当租户对待；依赖只指 SDK（`unistackbot_algorithm`）+ 自选库，框架包对本包零改动。
-> SDK 契约、接入三步指南、归属终表：`docs/architecture/algorithm_architecture.md`（normative）。
+> SDK 契约、接入三步指南、归属终表：`docs/architecture/history/discussions/algorithm_architecture.md`（normative）。
 > 算法团队最小开发闭包 = **`unistackbot_algorithm` 一个包**（本包是"我们的参考实现"，不是他们的必需品）。
 
 ## 内容地图
@@ -61,7 +61,7 @@ cd UniStackBot_ws && colcon build --symlink-install --packages-select unistackbo
 2. `ik_plugins/` 加注册三件：EXPORT_CLASS + plugin.xml + CMake 一行
 3. 机型 yaml 改一行选用（`ik_solver:` / `solver:`），启动日志回显激活解
 
-外部团队同款路径（兄弟包或独立 clone 均可）：`docs/architecture/algorithm_architecture.md` §4。
+外部团队同款路径（兄弟包或独立 clone 均可）：`docs/architecture/history/discussions/algorithm_architecture.md` §4。
 
 ## 维护纪律
 

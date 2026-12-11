@@ -1,0 +1,5 @@
+<library path="chassis_solvers">
+  <class name="four_ws_mos" type="unistackbot_algorithm::FourWsMos" base_class_type="unistackbot_algorithm::ChassisSolver">
+    <description>mos chassis_controller 四舵轮整件重宿主（仓库组合: 链 libchassis_controller.so; yaml: chassis_solver: four_ws_mos）</description>
+  </class>
+</library>
