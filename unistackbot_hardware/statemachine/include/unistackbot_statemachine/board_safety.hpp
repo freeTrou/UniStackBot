@@ -14,10 +14,13 @@
  * NodeMode 落位 (kRun/kEnable→1, 其余→0)。故本类命令生成 = 纯模式词:
  *   enable  = kRun   (下一拍 enable 位拉起)
  *   disable = kStop  (三相释放; P20 臂自重下坠语义 = 板侧保护兜底, 真机批次复核)
- *   safety_stop/idle = kStop (同 disable; 板看门狗由帧节拍本身维持)
+ *   safety_stop = **软停保持** (A批 R3: kRun + 锚定实测位 + 零速——受控停不砸;
+ *                与 disable 显式断能分治)
+ *   idle = kStop (未使能驻留)
  *
  * 清故障: ctrl_word=Reset(0x1) 特殊拍 (主站发) → error 持续 0 → confirm_fault_cleared。
  * M4 真板批次验证该语义 (mos 侧无实测证据, provisional)。
+ * bus4 (底盘/升降) 反馈无使能位——勿用本类, 走 BoardChassisSafety (A批 R4)。
  */
 #include "unistackbot_protocol/protocol_core.hpp"
 #include "unistackbot_statemachine/node_safety.hpp"

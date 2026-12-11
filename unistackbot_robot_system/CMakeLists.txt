@@ -13,6 +13,7 @@ find_package(rclcpp_lifecycle REQUIRED)
 find_package(unistackbot_protocol REQUIRED)
 find_package(unistackbot_statemachine REQUIRED)
 find_package(unistackbot_bus REQUIRED)
+find_package(yaml-cpp REQUIRED)
 find_package(unistackbot_udp_board REQUIRED)
 
 # RobotSystem = 通用总线 SystemInterface 适配器 (组合根, 2026-11-02):
@@ -21,7 +22,12 @@ find_package(unistackbot_udp_board REQUIRED)
 add_library(${PROJECT_NAME} SHARED src/robot_system.cpp)
 target_compile_features(${PROJECT_NAME} PUBLIC cxx_std_17)
 target_include_directories(${PROJECT_NAME} PUBLIC
-	${CMAKE_CURRENT_SOURCE_DIR}/include
+	# D3-B 修: 源树路径须裹 BUILD_INTERFACE (EXPORT 目标含源树前缀路径 → CMake
+	# generate 期拒 "prefixed in the source directory"; 本批首次独立前缀构建实锤)
+	$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+	$<INSTALL_INTERFACE:include>
+)
+target_include_directories(${PROJECT_NAME} PRIVATE
 	${CMAKE_CURRENT_SOURCE_DIR}/../unistackbot_common
 )
 ament_target_dependencies(${PROJECT_NAME}
@@ -29,12 +35,16 @@ ament_target_dependencies(${PROJECT_NAME}
 	unistackbot_protocol unistackbot_statemachine unistackbot_bus unistackbot_udp_board
 )
 # 工厂注册符号 (老式 ament 包无导出目标: 经 LIBRARIES/LIBRARY_DIRS 变量取路径)
-target_link_libraries(${PROJECT_NAME} ${unistackbot_udp_board_LIBRARIES})
+target_link_libraries(${PROJECT_NAME} ${unistackbot_udp_board_LIBRARIES} yaml-cpp)
 target_link_directories(${PROJECT_NAME} PRIVATE ${unistackbot_udp_board_LIBRARY_DIRS})
 
 install(TARGETS ${PROJECT_NAME}
+	EXPORT export_${PROJECT_NAME}
 	ARCHIVE DESTINATION lib LIBRARY DESTINATION lib
 )
+# 正式导出面 (find_package 消费; 离线 write() 边界测试同源链接, D2-P1)
+ament_export_targets(export_${PROJECT_NAME} HAS_LIBRARY_TARGET)
+ament_export_libraries(${PROJECT_NAME})
 install(DIRECTORY include/ DESTINATION include)
 pluginlib_export_plugin_description_file(hardware_interface robot_system.xml)
 install(FILES robot_system.xml DESTINATION share/${PROJECT_NAME})

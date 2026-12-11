@@ -13,6 +13,7 @@
 
 #include "rt_tune/rt_tune.hpp"
 #include "sp_latest/dynamic_sp_latest.hpp"
+#include "sp_latest/spsc_exchange_buffer.hpp"
 
 namespace unistackbot_serial
 {
@@ -57,8 +58,11 @@ struct SerialMaster::Impl
 	std::vector<std::unique_ptr<unistackbot_protocol::ProtocolCore>> proto;
 
 	// ── 交换通道 (DynamicSpLatest: 装配期定容动态双缓冲 seqlock; publish/取最新零锁零分配) ──
-	unistackbot_common::DynamicSpLatest<unistackbot_protocol::NodeCommand> cmd_ch;
-	unistackbot_common::DynamicSpLatest<NodeSnapshot> state_ch;
+	// D1 FIX-4b: 槽所有权 CAS 交接 (无数据竞争; DynamicSpLatest 白名单不适用)
+	unistackbot_common::SpscExchangeBuffer<unistackbot_protocol::NodeCommand> cmd_ch;
+	unistackbot_common::SpscExchangeBuffer<NodeSnapshot> state_ch;
+	std::atomic<std::uint8_t> worst_state_cache{0};   // FIX-4b SPSC 归属修正: state() 独立聚合面
+	std::uint64_t state_last_seq = 0;   // R2 契约 (2026-11-04 A批): take_state 新帧判断
 
 	// ── 线程控制 ──
 	std::thread cycle_thread;
@@ -124,6 +128,10 @@ const NodeSafety &SerialMaster::node_safety(std::size_t index) const
 
 bool SerialMaster::start(const MasterConfig &cfg)
 {
+	// D1-R2: 重启复位新增观测面 (缓存聚合回 kUnknown / 已消费序号清零——
+	// 上一轮的快照身份不得泄漏进新一轮)
+	impl_->worst_state_cache.store(0, std::memory_order_relaxed);   // kUnknown
+	impl_->state_last_seq = 0;
 	if (impl_->started.load())
 	{
 		return false;
@@ -580,6 +588,31 @@ void SerialMaster::publishSnapshot()
 			: impl_->cycle_.safety[i]->state();
 	}
 	impl_->state_ch.publish(impl_->work_.snap);
+	{   // FIX-4b: 聚合粗态独立原子面 (state() 消费; 完整帧仅 take_state 单读者)。
+		// D1-R2 修: 恢复原实现三层规则 (kFault > kQuickStop > kUnknown > 首节点态)——
+		// 丢 kUnknown 层会让 [Ready, Unknown] 返回 Ready, 掩盖失鲜节点。
+		NeutralState agg = NeutralState::kReady;
+		bool any = false;
+		for (const auto & s : impl_->work_.snap)
+		{
+			const NeutralState st = s.state;
+			if (!any)
+			{
+				agg = st;
+				any = true;
+				continue;
+			}
+			if (st == NeutralState::kFault ||
+				(st == NeutralState::kQuickStop && agg != NeutralState::kFault) ||
+				(st == NeutralState::kUnknown && agg != NeutralState::kFault &&
+					agg != NeutralState::kQuickStop))
+			{
+				agg = st;
+			}
+		}
+		impl_->worst_state_cache.store(static_cast<std::uint8_t>(any ? agg : NeutralState::kUnknown),
+			std::memory_order_release);
+	}
 }
 
 void SerialMaster::resetCycleState()
@@ -620,9 +653,19 @@ void SerialMaster::publish_cmd(const unistackbot_protocol::NodeCommand *cmds, st
 
 bool SerialMaster::take_state(std::vector<NodeSnapshot> &out)
 {
+	// R2 契约: true = 自本调用方上次取到后有新发布——同一快照重读返回 false。
+	// FIX-4b: SpscExchangeBuffer::read 失败=未发布/竞争重试尽, 不触碰 dst (保持旧值)。
 	uint64_t seq = 0;
-	return impl_->state_ch.readLastFrame(out.data(), out.size(), seq) ==
-	       unistackbot_common::DynamicSpLatest<NodeSnapshot>::FrameKind::kLive;
+	if (!impl_->state_ch.read(out.data(), out.size(), seq))
+	{
+		return false;
+	}
+	if (seq == impl_->state_last_seq)
+	{
+		return false;
+	}
+	impl_->state_last_seq = seq;
+	return true;
 }
 
 void SerialMaster::quick_stop()
@@ -667,27 +710,8 @@ void SerialMaster::fault_clear()
 
 NeutralState SerialMaster::state() const
 {
-	std::vector<NodeSnapshot> st(impl_->cfg.nodes.size());
-	uint64_t seq = 0;
-	impl_->state_ch.read(st.data(), st.size(), seq);
-	NeutralState agg = NeutralState::kReady;
-	bool any = false;
-	for (std::size_t i = 0; i < impl_->cfg.nodes.size(); ++i)
-	{
-		const NeutralState s = st[i].state;
-		if (!any)
-		{
-			agg = s;
-			any = true;
-			continue;
-		}
-		if (s == NeutralState::kFault || (s == NeutralState::kQuickStop && agg != NeutralState::kFault) || (s == NeutralState::kUnknown && agg != NeutralState::kFault &&
-				agg != NeutralState::kQuickStop))
-		{
-			agg = s;
-		}
-	}
-	return any ? agg : NeutralState::kUnknown;
+	// FIX-4b: state() 读泵发布的原子聚合 (worst-of)——不再读 state_ch (SPSC 单读者=take_state)
+	return static_cast<NeutralState>(impl_->worst_state_cache.load(std::memory_order_acquire));
 }
 
 bool registerToMasterFactory()

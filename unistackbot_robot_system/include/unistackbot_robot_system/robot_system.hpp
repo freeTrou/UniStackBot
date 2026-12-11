@@ -14,7 +14,28 @@
  *   rate_hz      总线拍频 (默认 500)
  *   protocol     段级协议名 (默认空 → 主站自行校验; 节点级可覆写)
  *   statemachine 段级状态机名 (同上)
- * 节点表 = URDF joint 声明序 (槽位 = 序号; state-only 关节 = 只读节点)。
+ *   board_ctrl_words 每总线模式字 (聚合板总线; "0x04,0x04,0x04,0x00" 逗号十六进制;
+ *                  0x00=未配置→该总线永不开放运动——bus4 待现场即此态)
+ *   board_feedback_timeout_s 反馈新鲜度上限秒 (默认 0.5)
+ *
+ * 逐关节 <param> (槽位表 = 装配层; 缺失 → kUnused 空槽只读):
+ *   slot_kind        arm_head | wheel_drive | steer | lift
+ *   slot_bus / slot_motor  物理槽地址 (kind 须与通道匹配, 重复槽 start 拒)
+ *   slot_direction   ±1 (TX/RX 共用; HAL yaml 词表)
+ *   slot_rx_extra_sign ±1 (bus4 轮槽 0/3 RX 反号; 缺省 1)
+ *   slot_pcl_kp / slot_pcl_kd  PCL 增益 (vendor 单位; 主站注入帧面, 单一来源)
+ *   motion           true|false 运动权限 (profile 层; 缺省 false = 安全缺省。
+ *                    非权限轴: arm 类 = 实测位锚定保持 (禁用≠断电), 其余 = kStop 零占位)
+ *
+ * board_layout_file (D3-B 装配接缝, 可选): 物理整板槽位库存 yaml (全部已安装电机,
+ *   不伪装 kUnused)。设置时节点表 = 库存全集 (帧布局/禁用门控不变), URDF joint =
+ *   逻辑导出子集——逐名必须 ∈ 库存, URDF 声明了 slot param 时与库存逐字段对账,
+ *   不一致拒启 (双源漂移防线)。缺省 = 旧行为 (URDF joint 即物理库存)。
+ *
+ * 节点表 = URDF joint 声明序 (槽位 = 序号; state-only 关节 = 只读节点);
+ * board_layout_file 模式下节点表 = 库存序, 导出面仍按 URDF 声明序 (logical_phys_ 映射)。
+ * write() 门控 (§4 硬件资源适配): 只向 motion=true 关节转发命令值; 禁用轴不把
+ * 未知零值当目标 (首帧反馈前 kStop, 之后实测位锚定)。
  */
 #include <memory>
 #include <string>
@@ -63,7 +84,18 @@ private:
 	std::vector<double> state_pos_;
 	std::vector<double> state_vel_;
 	std::vector<double> state_eff_;
+	std::vector<double> valid_;
+	std::vector<double> stamp_;   // 源时间 (单调秒, double 载体)   // D2: 反馈有效伴生量 (1/0; 失鲜撤销旧值冒充)
 	std::vector<std::string> joint_names_;
+	// D3-B: 逻辑导出面 (URDF 声明序; board_layout_file 模式 = 物理库存的子集)。
+	// 缺省模式 = 恒等映射 (URDF joint 即物理节点), 行为与旧版逐字节一致。
+	std::vector<std::string> logical_names_;
+	std::vector<std::size_t> logical_phys_;
+	std::vector<bool> motion_;     // 运动权限 (URDF param; 缺省 false 安全缺省)
+	std::vector<bool> anchor_ok_;  // 已见首帧反馈 (实测位锚定可用; 禁"未知零值当目标")
+	std::vector<bool> seeded_;     // A批 R1: 首份有效快照已播种命令锚点 (=实测位)
+	std::vector<bool> arm_kind_;   // 槽类 = arm_head (禁用轴锚定保持策略适用)
+	std::vector<double> cruise_;   // max_velocity (URDF; PCL tar_vel 候选, 语义待实机确认)
 };
 
 }  // namespace unistackbot_robot_system

@@ -3,7 +3,7 @@
 > 2026-09-24 开包当日两定形：①用户裁决"每个功能包职责单一"——协议独立成包，不放
 > interface；②**拆轴**——状态翻译轴分家到姊妹包 `statemachine/`，本包瘦身为**纯
 > codec 轴**（字节 ↔ 物理量）。同容器同款组织（父类+子类+工厂）。
-> 设计依据：`docs/architecture/real_hardware_architecture.md` §2.1/§2.2/§2.3。
+> 设计依据：`docs/architecture/reference/real_hardware_architecture.md` §2.1/§2.2/§2.3。
 
 ## 职责（单一：codec——字节 ↔ 物理量）
 
