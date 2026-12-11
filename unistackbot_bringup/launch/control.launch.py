@@ -41,6 +41,7 @@ def _launch_setup(context):
         available = sorted(r for cat in CATEGORIES for r in os.listdir(os.path.join(desc_share, cat))
                            if os.path.isfile(os.path.join(desc_share, cat, r, 'urdf', f'{r}.urdf.xacro')))
         raise RuntimeError(f'未知机型 {robot!r}: 框架类别目录与 <robot>_description 包约定下均无。可用机型: {available}')
+    config_pkg = LaunchConfiguration('config_package').perform(context) or config_pkg
     xacro_path = os.path.join(robot_dir, 'urdf', f'{robot}.urdf.xacro')
 
     # 显式错误流: 机型不存在时报错并列出可用项, 不让 launch 深处崩一个难懂的面板
@@ -232,6 +233,7 @@ def generate_launch_description():
         # DDS 跟随机器默认配置 (~/cyclonedds.xml), launch 不再覆盖
         DeclareLaunchArgument('js_controllers', default_value='auto',
                               description="JS 实例列表: 'auto' = 推导 (udp_board 按配方允许集; kinematic 按 yaml type 发现); 或显式列表 (udp_board 下过权限校验)"),
+        DeclareLaunchArgument('config_package', default_value='', description='提供机型控制配置的 ROS 包'),
         DeclareLaunchArgument('robot',
                               description='机型名(必填), 对应 unistackbot_description/arms/<robot>/ 与 bringup config/<robot>_controllers.yaml'),
         DeclareLaunchArgument('use_rviz', default_value='false',

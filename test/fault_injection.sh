@@ -30,7 +30,7 @@ case "$ROBOT" in
 	piper)  # vmax 5.0; joint1 限位 ±2.618 → F6 目标 2.4 流 0.1s → 断流后收敛到 2.4 保持
 		export BED_VMAX=5.0 BED_F6_TARGET=2.4 BED_F6_STREAM=0.1
 		;;
-	*) echo "未知机型 '$ROBOT' (本分支仅 piper; stationlite/mos_p20 账未建——机型清理 2026-11-02)"; exit 2 ;;
+	*) echo "未知机型 '$ROBOT' (仅支持 piper)"; exit 2 ;;
 esac
 
 # ---- 命令关节集 (按 机型×链: piper 手指在 mock 可直令 / 在 mujoco 为 equality 被动) ----

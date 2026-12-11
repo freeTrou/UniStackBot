@@ -6,8 +6,8 @@ torso_host) + EEB。只加载本批宿主及 JSB/EEB; 旧 js_arms/js_torso/WBC/C
 不认领本批资源。只回环模拟, 不启动真机链 (实机 bus4 模式未知 = 拒开)。
 
 用法:
-  ros2 launch unistackbot_bringup d3_b_debug.launch.py robot:=mos_p20
-  ros2 launch unistackbot_bringup d3_b_debug.launch.py robot:=mos_p20 hosts:=false   # 反馈链先行
+  ros2 launch mos_compat d3_b_debug.launch.py robot:=mos_p20
+  ros2 launch mos_compat d3_b_debug.launch.py robot:=mos_p20 hosts:=false   # 反馈链先行
 
 参数:
   robot          机型 (必填; 部位目录/topology/板库存按机型资产取)
@@ -61,8 +61,8 @@ def _launch_setup(context):
     if fake_board and not bus4_open:
         print('[d3_b_debug] WARN: 模拟链 bus4=拒开字, 模拟升降不会经过允许运动模式')
 
-    bringup_share = get_package_share_directory('unistackbot_bringup')
-    config_dir = os.path.join(bringup_share, 'config')
+    mos_share = get_package_share_directory('mos_compat')
+    config_dir = os.path.join(mos_share, 'config')
 
     # ── parts 装配派生 (deploy 配方单一权威; deploy_assemble 校验同源) ──
     from unistackbot_bringup.recipe_assembly import RecipeError, assemble_parts_deployment
@@ -79,8 +79,7 @@ def _launch_setup(context):
           f"(物理板库存 {a['physical_count']} 槽); 派生 → {D3_B_ASSEMBLY_DIR}")
 
     # ── xacro (backend=udp_board; parts/profile_file/board_layout_file 由装配注入) ──
-    desc_share = get_package_share_directory('unistackbot_description')
-    xacro_path = os.path.join(desc_share, 'mobile_manipulators', robot, 'urdf', f'{robot}.urdf.xacro')
+    xacro_path = a['paths']['model']
     if not os.path.isfile(xacro_path):
         raise RuntimeError(f'缺机型 xacro: {xacro_path}')
     from launch.substitutions import Command, FindExecutable

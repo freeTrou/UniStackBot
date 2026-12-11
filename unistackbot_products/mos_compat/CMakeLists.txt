@@ -47,7 +47,8 @@ install(TARGETS mos_compat_node machine_main
 	DESTINATION lib/${PROJECT_NAME}
 )
 install(DIRECTORY include/ DESTINATION include)
-install(DIRECTORY launch DESTINATION share/${PROJECT_NAME})
+install(PROGRAMS scripts/d3_chain_start.sh scripts/m1_e2e_verify.py DESTINATION lib/${PROJECT_NAME})
+install(DIRECTORY launch config DESTINATION share/${PROJECT_NAME})
 
 if(BUILD_TESTING)
 	find_package(ament_lint_auto REQUIRED)

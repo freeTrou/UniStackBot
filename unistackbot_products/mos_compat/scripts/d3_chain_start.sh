@@ -40,7 +40,7 @@ case "${1:-start}" in
     export ROS_DOMAIN_ID=$DOMAIN
     export MOS_ARM_PREFIX=/home/work/project/git_project/UniStackBot_ws/src/mos_sources/.install/arm_controller
     export LD_LIBRARY_PATH="$MOS_ARM_PREFIX/lib:$MOS_DEPS/pino_install/lib:$MOS_DEPS/qp_install/lib:$MOS_DEPS/ml_install/lib:$MOS_DEPS/ruckig_lib/lib:${LD_LIBRARY_PATH:-}"
-    setsid ros2 launch unistackbot_bringup d3_b_debug.launch.py \
+    setsid ros2 launch mos_compat d3_b_debug.launch.py \
       robot:="${2:-mos_p20}" \
       board_port:="$BOARD_PORT" bind_port:="$BIND_PORT" \
       > "$LOG" 2>&1 < /dev/null &

@@ -27,6 +27,7 @@ from launch_ros.actions import Node
 
 def generate_launch_description():
     bringup_share = get_package_share_directory('unistackbot_bringup')
+    product_share = get_package_share_directory('mos_compat')
     robot = LaunchConfiguration('robot')
 
     # 网关参数文件 = 随机型控制器 yaml (内含 mos_sdk_interface 段; 路径含机型名须 OpaqueFunction 内解析)
@@ -34,10 +35,16 @@ def generate_launch_description():
 
     def _gateway_node(context):
         robot_name = LaunchConfiguration('robot').perform(context)
-        yaml_path = os.path.join(bringup_share, 'config', f'{robot_name}_controllers.yaml')
+        filename = f'{robot_name}_controllers.yaml'
+        config_package = 'mos_compat'
+        yaml_path = os.path.join(product_share, 'config', filename)
+        if not os.path.isfile(yaml_path):
+            config_package = 'unistackbot_bringup'
+            yaml_path = os.path.join(bringup_share, 'config', filename)
         if not os.path.isfile(yaml_path):
             raise RuntimeError(f'缺机型配置 (含 mos_sdk_interface 段): {yaml_path}')
         return [
+            control_chain(config_package),
             Node(
                 package='mos_compat',
                 executable='mos_compat_node',
@@ -55,19 +62,21 @@ def generate_launch_description():
             )]),
         ]
 
-    chain = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(os.path.join(bringup_share, 'launch', 'control.launch.py')),
-        launch_arguments={
-            'robot': robot,
-            'backend': LaunchConfiguration('backend'),
-            'board_ip': LaunchConfiguration('board_ip'),
-            'board_port': LaunchConfiguration('board_port'),
-            'bind_port': LaunchConfiguration('bind_port'),
-            'js_controllers': LaunchConfiguration('js_controllers'),
-            'motion_profile': LaunchConfiguration('motion_profile'),
-            'use_rviz': LaunchConfiguration('use_rviz'),
-        }.items(),
-    )
+    def control_chain(config_package):
+        return IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(os.path.join(bringup_share, 'launch', 'control.launch.py')),
+            launch_arguments={
+                'robot': robot,
+                'config_package': config_package,
+                'backend': LaunchConfiguration('backend'),
+                'board_ip': LaunchConfiguration('board_ip'),
+                'board_port': LaunchConfiguration('board_port'),
+                'bind_port': LaunchConfiguration('bind_port'),
+                'js_controllers': LaunchConfiguration('js_controllers'),
+                'motion_profile': LaunchConfiguration('motion_profile'),
+                'use_rviz': LaunchConfiguration('use_rviz'),
+            }.items(),
+        )
 
     fake_board = Node(
         package='unistackbot_udp_board',
@@ -91,7 +100,6 @@ def generate_launch_description():
         DeclareLaunchArgument('js_controllers', default_value='auto',
                               description='JS 实例列表: auto = control.launch 按配方推导 (arms→[js_arms]; arm_lift→[js_arms, js_torso]); 显式列表过权限校验'),
         DeclareLaunchArgument('use_rviz', default_value='false'),
-        chain,
         fake_board,
         OpaqueFunction(function=_gateway_node),
     ])

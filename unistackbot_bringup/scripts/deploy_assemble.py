@@ -135,26 +135,11 @@ def assemble_parts(deploy_path, out_dir):
 
 def main():
     ap = argparse.ArgumentParser(description="统一配置装配入口 (deploy/1 profile | deploy/2 parts)")
-    ap.add_argument("--deploy", default=None, help="deploy yaml 路径")
+    ap.add_argument("--deploy", required=True, help="deploy yaml 路径")
     ap.add_argument("--out", default=None, help="派生文件输出目录 (deploy/2; 缺省仅校验不落盘)")
     args = ap.parse_args()
 
-    deploy_path = args.deploy
-    if not deploy_path:
-        candidates = [
-            os.path.join(os.path.dirname(__file__), "..", "..", "unistackbot_bringup", "config"),
-            os.path.join(os.path.dirname(__file__), "config"),
-        ]
-        for c in candidates:
-            p = os.path.join(os.path.abspath(c), "mos_p20_deploy.yaml")
-            if os.path.isfile(p):
-                deploy_path = p
-                break
-    if not deploy_path:
-        err("deploy yaml 未找到")
-        sys.exit(1)
-
-    deploy_path = os.path.abspath(deploy_path)
+    deploy_path = os.path.abspath(args.deploy)
     print(f"deploy: {deploy_path}")
 
     try:
