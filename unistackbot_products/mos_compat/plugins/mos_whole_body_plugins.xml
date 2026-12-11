@@ -1,0 +1,5 @@
+<library path="mos_whole_body_solvers">
+  <class name="upper_body_hqp" type="UpperBodyHqpMos" base_class_type="unistackbot_algorithm::WholeBodySolver">
+    <description>mos arm_controller WBC 重宿主（仓库组合: 链 libarm_controller.so; yaml: solver: upper_body_hqp）</description>
+  </class>
+</library>

@@ -4,6 +4,6 @@
 #include "pluginlib/class_list_macros.hpp"
 
 #ifdef UNISTACKBOT_HAS_MOS_CHASSIS
-  #include "chassis/four_ws_mos.hpp"
+  #include "four_ws_mos.hpp"
   PLUGINLIB_EXPORT_CLASS(unistackbot_algorithm::FourWsMos, unistackbot_algorithm::ChassisSolver)
 #endif

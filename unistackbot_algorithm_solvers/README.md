@@ -14,8 +14,8 @@
 | `analytic_piper/` | piper 球腕 6 轴闭式解（IKFast 生成 + 结构指纹选拒） | `analytic_piper` | `test/run_wrist_check_test.sh` |
 | `analytic_stationlite/` | stationlite 平行轴闭式解（IKFast + 指纹选拒 + 周期折叠） | `analytic_stationlite` | `test/run_stationlite_ik_test.sh` |
 | `trac_ik_solver/` | TRAC-IK 适配层（vendored，**回调线程专用**——契约 4b：内部起线程+分配，禁入 RT 环） | `trac_ik` | `test/run_trac_ik_test.sh [robot]` |
-| `whole_body/` | 全身/多臂解算：`dualarm_dls`（双臂占位，mos_p20 WB 在用）/ `upper_body_hqp_mos`（mos HQP 适配，见其 README） | `dualarm_dls` | `whole_body/README.md`（实例验证路径） |
-| `base_kinematics/` | 底盘运动学（n_steer；diff 已出清 2026-11-02——A3 示范件零真实消费者，住 dev/main。**mos 4WS 机制重述（M3）落地时在此挂注册**） | — | `test_base_kinematics.cpp`（g++ 直编） |
+| `whole_body/` | 通用双臂 DLS 实现（dualarm_dls） |
+| `base_kinematics/` | 底盘运动学（n_steer；diff 已出清 2026-11-02——A3 示范件零真实消费者，住 dev/main。） | — | `test_base_kinematics.cpp`（g++ 直编） |
 
 ## 依赖与构建
 
@@ -53,7 +53,6 @@ cd UniStackBot_ws && colcon build --symlink-install --packages-select unistackbo
 | vendor | 许可 | 来源与 patch |
 |---|---|---|
 | `trac_ik_solver/vendor/trac_ik/` | BSD-3 | traclabs rolling 快照 + Humble 兼容 patch（urdf::Model→urdfdom parseURDF）；`kdl_tl.cpp`/`dual_quaternion.h`/`math3d.h` 为传递依赖补入 |
-| `whole_body/vendor/mos_wbc/` | Lumos | mos WbcSolver 接口头快照，唯一 patch = include 改同目录相对（详见 `whole_body/README.md`） |
 
 ## 加一个新实现（三步）
 
@@ -68,3 +67,5 @@ cd UniStackBot_ws && colcon build --symlink-install --packages-select unistackbo
 - 实现契约在 SDK 头里，本包**永不反向定义**契约词汇（IkResult/Redundancy 已迁 SDK，2026-11-02）
 - g++ 直编脚本的路径解析基 = 包根与 SDK 兄弟包相对路径——**两包拆分时曾整批断掉**（2026-11-02 修复），动目录结构须同改脚本
 - 求解器实例线程私有；RT-capable 与否必须在类注释自声明
+
+产品专属插件见 [mos_compat](../unistackbot_products/mos_compat/plugins/)。
