@@ -279,7 +279,7 @@ ros2 launch unistackbot_bringup control.launch.py robot:=<robot> backend:=udp_bo
 
 ## 11. 算法域包结构（2026-11-01 定稿）
 
-> 详见 `docs/architecture/algorithm_architecture.md`（normative）。
+> 详见 `docs/architecture/history/discussions/algorithm_architecture.md`（normative）。
 
 | 包 | 内容 | ROS | 维护者 |
 |---|---|---|---|

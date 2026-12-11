@@ -1,0 +1,6 @@
+# 当前架构
+
+- [总体架构基线](robot_control_architecture_baseline_v1.0.md)：v2：CM/RM唯一管理、原内核单步、薄SDK及硬件职责。
+- [多自由度躯干](torso_multidof_design.md)：torso资源、三自由度折叠腰及独立/联合算法。
+
+字段规范见[interfaces](../interfaces/README.md)，实施安排见[plans](../plans/README.md)。旧架构讨论已移入history，不与本目录并列作为现行方案。

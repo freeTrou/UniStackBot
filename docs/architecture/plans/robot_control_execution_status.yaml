@@ -1,0 +1,511 @@
+# 当前执行状态；historical_tasks保留原证据，不再作为本轮任务入口。
+schema: robot_control_execution_status/2
+updated: '2026-11-06'
+plan: robot_control_execution_plan_v1.1.md
+current_batch: RC-00..RC-05
+current_focus: 先RC-00R/H0：导入既有mos_sources/robot_control并将19个unistackbot_*包及跨仓引用统一robot_control_*；之后继续单一管理RC-01～05。本轮补充计划，未复制源码或执行改名。
+parallel_execution_plan: d3_two_terminal_parallel_plan.md
+active_refinement:
+  name: 单一管理终态实施
+  status: todo
+  plan: robot_control_execution_plan_v1.1.md RC-00～05及SM-01～12
+  supersedes: 旧五步小幅收敛；只切模式/保留原库自主线程不再作为完成条件
+  cpp_abi_current_observed: 1
+  cpp_abi_target: 2
+  code_changes_in_this_planning_turn: false
+  wrong_mode_reason: kNotReady(19)
+  native_advance_entry: ArmController::advanceOneCycle
+  parallel_plan: d3_two_terminal_parallel_plan.md
+  acceptance: SM-01～12全部本地满足后统一回报，不逐项等待用户审核
+source_workspace:
+  root: /home/work/project/git_project/UniStackBot_ws/src/mos_sources
+  manifest: /home/work/project/git_project/UniStackBot_ws/src/mos_sources/source_manifest.json
+  repositories:
+  - mos_sdk
+  - arm_controller
+  - mos_hal2.0
+  - chassis_controller
+  - gripper_controller
+  branch: unistackbot
+  framework_branch: unistackbot
+  legacy_preserved: 用户已清理mos_sources外旧备份；当前只使用内部集中副本，不依赖旧备份
+  build_switch: 执行方报告已切mos_sources/.install/arm_controller及MOS_ARM_PREFIX，见D3-H1_report.md；实际运行环境加载路径仍须核对，清环境ldd仅作补充
+  branch_rule: 各仓工作测试分支仅unistackbot；arm旧本地unistackbot-a246228已删除，其提交已包含
+  arm_review_head: 1acfaa8
+  manifest_note: 复制时快照；当前HEAD/dirty及实际安装/加载来源随报告登记
+  framework_current: /home/work/project/git_project/UniStackBot_ws/src/UniStackBot
+  framework_target: /home/work/project/git_project/UniStackBot_ws/src/mos_sources/robot_control
+  framework_switch: pending RC-00R/H0；目标.git保留，旧树退出发现后仅新仓继续开发
+debug_candidate:
+  name: mos_arms_debug_v0.1
+  status: in_progress
+  plan: mos_arms_debug_v0.1_plan.md
+  requested: 本地跑通真实算法链后部署MOS实机双臂＋腰15轴控制和反馈；必须包含原ArmController统一接口适配
+  selected_parts:
+  - arms
+  - torso
+  torso_binding: 通用torso在本次MOS映射内部body_lift组/body_joint；第二机型torso为3自由度折叠链，具体轴型及模型待提供
+  selected_joint_count: 15
+  initial_motion: 用户已明确双臂14轴＋腰升降1轴全部控制＋反馈，不再待确认
+  selected_command_count: 15
+  lift_delivery: 原SDK腰目标路由、单一腰命令拥有者、真实腰观测送臂算法；实机前确认bus4模式/握手和lift换算/保持，查询门控不动不算升降通过
+  observation_scope: 本次15关节，不创建头/夹爪/底盘关节状态；算法若仍要求头观测须维护者提供匹配模型或契约，不填零或隐式加资源
+  head_dependency_check: 已只读核对clean稳定仓a246228；手臂初始化/运行不以head_initialized为前置，头规划独立且需head_plan_active，头控制非手臂运行必需；头碰撞几何准确性仍按真实头姿或经确认固定模型关系处理，未做运行验证
+  reuse_boundary: 不复制数学；原运动内核改外部单步、零自主线程；SDK无本地执行器。
+  branch_rule: 指定稳定分支及SHA为来源；MOS副本集中src/mos_sources，各仓及UniStackBot统一unistackbot测试分支；旧StationPro引用及旧仓dirty保留，不修改稳定来源
+  priority: RC-00～05本地统一审核→RC-06对应实机；不以旧17/17或仅原线程适配关闭新完成条件。
+  limits: 控制代码未随本轮计划修改；新目标字段和状态不伪装已完成。
+status_vocabulary:
+  todo: 尚未实现
+  partial: 已有部分接缝，剩余按执行单
+  foundation_closed: 基础搭建范围收口，非完整发布验收
+  seam_accepted: 当前接缝收口，非全功能完成
+  implemented: 代码完成但对应验证未完成
+  locally_verified: 对应本地断言及产物已验证
+  done: 所登记任务范围完成，后续新增装配需求及发布验证仍单列
+  field_pending: 待现场证据或实机验证
+  in_progress: 里程碑执行中，尚未满足全部完成条件
+  review_ready: 执行方已满足里程碑完成条件并提交总报告，等待审核，不等于已通过审核
+  accepted: 里程碑已由用户/方案负责人审核通过，不由执行方自行置位
+evidence_rule: 代码审核、执行方报告、审核者重跑分列；未跑不继承旧数字
+dependency_rule: needs表示开工最小前置，功能完整验收还须满足执行单对应模块和验证条件；不是全阶段串行闸门
+review_policy: 按总计划v2完成大里程碑再审核；普通修复/构建/相关验收继续，外部缺口如实登记且独立工作不停止。
+configuration_rule: deploy/2选择robot/parts/motion及必要连接，mode明确mock/production；有效逻辑状态仅选中关节，固定14维臂命令/27位LUT不改；CM多通道拥有权与最终门控同源。
+torso_design: torso为任意实际关节数的具名组；3DoF折叠链需模型同步FK/Jacobian/目标系/碰撞/重力，单scalar扩vector不能作已支持证明；不因首测预写联合WBC。
+stages:
+  D0:
+    status: foundation_closed
+    note: 总体及详细契约结构收口
+  D1:
+    status: foundation_closed
+    note: ABI与Finalizer尾项由D3/D5承接
+  D2:
+    status: partial
+    note: EEB/C1接缝/H1迁移/O1盘点/P1权限一致性收口（报告=D2-P1_report.md）；转D3真实算法适配。D2整体partial余项=xacro过渡双源与B1/release对拍记账
+  D3:
+    status: partial
+    note: 现有适配/宿主有实现与旧链证据；本路线按RC-01/02改为无自主线程内核和CM所属worker，不重新做D1演示。
+  D4:
+    status: todo
+    note: 已有BackendClient接缝但SDK仍有本地算法环；RC-04完成业务目标直达和公共面闭环后才验收。
+  D5:
+    status: todo
+  D6:
+    status: field_pending
+  D7:
+    status: todo
+accepted_seams:
+- id: D2-profile-groups
+  status: seam_accepted
+  evidence: topology组引用、arms14/arm_lift15、未知组/允许关节校验，已有源码核对
+- id: D2-motion-observation-split
+  status: seam_accepted
+  evidence: read保留反馈、write门控普通目标；非实机完整库存证明
+- id: D2-jsb-health
+  status: seam_accepted
+  evidence: 预分配/漏配前置已有源码核对；最新执行方报告受控复验exit=0、断流valid撤销及stamp冻结、恢复更新，mock29/4同基线；审核者未独立重跑
+  limits: 恢复valid按三关节抽样；不扩展为全库存逐项验收或实机通过
+- id: D2-eeb-health
+  status: seam_accepted
+  evidence: 执行方报告/tmp/d2r5_verify.sh受控复验14项断言零失败exit=0，EEB正常输出、断流静默、恢复续发；审核者未独立重跑
+  limits: 最小健康接入收口，不代表全部观测边界或D2整体完成
+- id: D2-deploy-skeleton
+  status: seam_accepted
+  evidence: 审核者独立运行deploy_assemble.py显式--deploy正例exit=0及缺deploy负例exit=1，15轴允许集和4轴反馈专用组输出符合现有组目录
+  limits: 离线校验骨架；model的ROS路径尚跳过解析，脚本尚未安装及接入launch，19关节不代表实机完整库存
+- id: D2-backend-slot-parser
+  status: seam_accepted
+  evidence: 审核者源码核对board_assembly.cpp已进入UDP库源清单、SlotConv.kind正确、RobotSystem已调用parseJointSlot并消费返回的statemachine；构建及mock29/4为执行方报告
+  limits: 槽位解析及逐节点状态机选择已迁移；mock回归不代替UDP运行链验证，整段H1仍partial
+carryovers:
+- issue: A1到宿主的输入与输出接线
+  owner_batch: D3-H1
+  limit: 原适配直接缺陷已随MAINT-1补齐；当前承接宿主事务、输入健康与输出信封的端到端实际消费，不重复旧评审
+- issue: A1冻结能力及停用语义
+  owner_batch: D3-R1
+  limit: 冻结能力已诚实false；生产宿主须非RT协调退出，超时保有对象与线程，不宣称所有卸载边界已验证
+- issue: 稳定HAL的0.05rad臂步长过滤语义
+  owner_batch: D2-B1
+  limit: release/1.0实际delta小于0.05更新而大步长拦截，注释方向不一致；与维护者核对新框架的等效策略及反馈，不盲删保护或据此重跑全部矩阵，见mos_original_architecture_tradeoffs.md
+- issue: sidecar真实写入及目标编译指纹
+  owner_batch: D3-H1
+  limit: 所选插件创建前修正，不回堵D1
+- issue: Finalizer真实退出及配额归还
+  owner_batch: D3-R1
+  limit: 隔离例子不直接充生产实现
+- issue: 剩余旧SpLatest通道
+  owner_batch: D3-R1
+  limit: 按消费者迁移及实际读写者验证
+- issue: RR轮完整库存与绑定
+  owner_batch: D2-O1
+  limit: 未确认不能冒充reserved或已验证
+- issue: 观测依赖及idle执行
+  owner_batch: D3-L1
+  limit: YAML声明尚不等于策略生效
+- issue: 完整ABI及容器矩阵
+  owner_batch: D5-V1
+  limit: 正式冻结及候选前完成
+- issue: 旧业务二进制ABI
+  owner_batch: D7-F1
+  limit: F0资料并行，源码兼容不代替二进制验证
+- issue: EEB门控边界及缓存细节
+  owner_batch: D2-O1
+  limit: 观测实际使用前处理必要项，不阻塞D2-C1；并发性能归D5
+- issue: 四态脚本抽样及精确清理
+  owner_batch: D5-V2
+  limit: 集成验证时整理，不持续阻塞配置框架
+- issue: C1包路径解析及安装启动消费
+  owner_batch: D2-H1
+  limit: C1离线骨架已接收；接入启动时完成同一解析器复用，不要求当前一次补完整schema及digest
+- issue: topology组目录与模型及完整库存对照
+  owner_batch: D2-O1
+  limit: 当前19关节仅组目录；允许集从同组展开再查同组不是独立模型校验，完整库存另核
+- issue: H1重复解析与残留板级知识
+  owner_batch: D2-P1
+  limit: RobotSystem旧模式字/超时解析以及arm_kind_/板布局校验仍存在，随相关后端边界改动清理，不阻塞O1
+- issue: xacro按配方名表达权限的过渡双源
+  owner_batch: D2-P1
+  limit: 当前仅冻结arms/arm_lift并逐名集合核验；扩展或修改权限前由同一allow_set生成声明，不增加解析器
+- issue: 首测15资源装配落实
+  owner_batch: D3-H1
+  limit: B由同一部署解析派生15状态/15普通command及控制器；A最终汇合，不重开旧26状态P1
+- issue: P1临时复验脚本归档
+  owner_batch: D5-V2
+  limit: 现有E2E及helper在tmp；随交付保存必要原脚本与命令即可，不新建测试框架或阻塞D3
+- issue: arms腰idle声明未执行
+  owner_batch: D6-A1
+  limit: 不阻塞本地适配；实机双臂前确认实际kStop/查询下腰保持及制动，必要最小保持先接入，通用idle执行器仍归D3
+known_failures:
+- id: D2-controlled-script-preflight
+  status: closed_by_executor_report
+  evidence: /tmp/d2r5_verify.sh启动探针timeout4小于jshealth内部6秒；57/71行Python三元表达式语法错且stdout/退出码混用
+  disposition: 最新执行方报告修正版脚本受控复验exit=0，关闭本次复验阻塞；脚本通用清理及覆盖细节由D5-V2承接
+- id: D2-health-injection
+  status: closed_by_executor_report
+  evidence: 复测exit=1；态2源stamp仍推进；当前脚本pgrep -x fake_board_daemon未校验匹配和STOP成功
+  finding: 审核者独立休眠进程复现17字符名称被截为fake_board_daem，完整comm名称匹配不到；未对真实网络进程发信号
+  disposition: 最新执行方报告comm核验daemon唯一、STOP状态T成立、断流valid撤销和stamp冻结、恢复续发；本次注入链关闭
+- id: D2-arms-source-isolation
+  evidence: /tmp/health_arms.log中FakeBoard绑定10086失败，RobotSystem主站start拒绝，hardware初始化失败
+  disposition: 旧arms运行证据仍无效；最新独立域/端口链已报告通过，不要求重跑旧脚本，历史同次arms允许集及腰反馈证明在D5-V2按需覆盖
+- id: mos_p20-mock-4
+  evidence: 执行方报告29通过4失败
+  disposition: D5-V2逐项关联，未自动关闭
+- id: stationlite-1
+  evidence: 历史报告1项失败
+  disposition: D5-V2实际复核
+- id: F6
+  evidence: 历史rclpy投递断
+  disposition: 独立在账，进入当前必须路径时再处理
+- id: legacy-wbc-load
+  evidence: 健康链日志缺Pinocchio库
+  disposition: D3-A1核对真实安装依赖，非JSB验收内容
+field_evidence:
+  status: field_pending
+  guide: ../reference/mos_s0b_field_capture_guide.md
+  needs:
+  - 实际HAL配置、校准模型与已安装节点库存
+  - 模式、PCL参数、固件及升降方向零偏证据
+  - 实际启动入口、旧业务二进制与remote_hal配套版本
+  rule: 需要启停或运动的确认归D6，不以F0只读名义执行
+documentation_index:
+  plan: robot_control_execution_plan_v1.1.md
+  status: robot_control_execution_status.yaml
+  parallel: d3_two_terminal_parallel_plan.md
+  design: ../design/robot_control_architecture_baseline_v1.0.md
+  contract: ../interfaces/control_algorithm_contract_v1.md
+  archive: ../history/2026-11-05_single_manager_decision/README.md
+interfaces:
+  algorithm: ../interfaces/control_algorithm_contract_v1.md
+  ros: ../interfaces/robot_control_ros_api_v1.md
+  lifecycle: ../interfaces/lifecycle_and_safety_contract_v1.md
+  configuration: ../interfaces/robot_configuration_schema_v1.md
+  external_baseline: ../interfaces/mos_sdk_external_baseline_c54fc11.json
+  note: 目标v2已定义，当前实现ABI=1；本轮未修改实际头或IDL。
+current_milestone: M1
+execution_mode: two_glm_terminals_single_manager_v2
+milestones:
+  M1:
+    name: 本地单一管理臂腰调试版
+    status: in_progress
+    scope: RC-00～05；无原库自主线程、无SDK本地算法、15轴真实所需通道及原业务闭环
+    completion_contract: robot_control_execution_plan_v1.1.md SM-01～12
+    report: ../reports/M1_report.md
+    report_status: single_manager_v2_not_submitted
+    review_trigger: SM-01～12、可执行调试入口和总报告齐备后一次审核
+    coordinator: A
+    terminal_a: RC-00/01/02与最终集成；原臂、契约、IDL、宿主
+    terminal_b: RC-00/03/04；硬件/配置、SDK/原遥操作与注册构建
+    next: 先RC-00R/H0，随后按A/B连续完成RC-01～05和SM-01～12；旧17/17不证明命名或单一管理已通过。
+    historical_evidence: M1_report.md旧17/17及其他旧成绩保留，非本次终态完成
+  M2:
+    name: MOS实机臂腰
+    status: todo
+    scope: RC-06；lumos-dev正式候选与F0后手臂→腰→组合实机
+    needs:
+    - M1审核结论
+    - 现场参数及实际执行条件
+    report: ../reports/M2_report.md
+  M3:
+    name: 底盘到全身及扩展
+    status: todo
+    scope: RC-07；同一接口接底盘/头/夹爪/灵巧手、第二形态；底盘→全身
+    report: ../reports/M3_report.md
+  M4:
+    name: 全量兼容与交付
+    status: todo
+    scope: RC-08；原公共面、旧业务/二进制、故障/性能/持久化与发布回退
+    report: ../reports/M4_report.md
+decision:
+  route: ros2_control_single_manager
+  status: authorized
+  authorization: 用户2026-11-05明确确定ros2_control框架并要求完整执行方案、不要过渡设计
+  production: 一台机器人一套CM/RM；ControlAlgorithm由CM所属worker单步调用；SDK无本地算法/HAL/整机环
+  legacy: 旧仓和Git历史保留；旧控制链不作生产回退；未实现能力明确不可用
+  evidence: ../reports/control_management_route_review.md
+historical_tasks:
+  D2-E1:
+    status: seam_accepted
+    needs:
+    - D2-jsb-health
+    implemented: FK链三通道命名索引及缺项检查、valid门控、初步源时间缓存/未变抑制、UDP开启/mock关闭
+    parameter: publish_feedback_health
+    parameter_note: 沿用当前私有实现名；EEB中表示消费健康门控，不要求为了命名另造参数或发布器
+    evidence: 执行方最新报告修正版受控复验exit=0，独立域40/端口11086，daemon唯一且STOP状态确认、stamp冻结及恢复、EEB静默续发；mock29/4同基线；审核者未独立重跑
+    remaining: valid/stamp边界、缓存及预分配细节随D2-O1实际消费处理；更完整集成矩阵归D5-V2，不重开最小接入验收
+    next: 本批最小接入收口，继续D2-C1；dependencies撤权及idle执行随D3接入
+  D2-C1:
+    status: seam_accepted
+    needs: []
+    evidence: deploy只引用现有资产；审核者复跑离线正例与缺文件负例通过；mock29/4为执行方报告
+    remaining: 包路径解析、正式安装及launch消费、模型关节独立校验、完整digest按实际接入承接；当前组内自校验不等于模型反向校验
+    next: 最小离线骨架收口，转D2-H1，不追加完整C1验收
+  D2-H1:
+    status: foundation_closed
+    needs:
+    - D2-C1
+    implemented: 后端解析槽位及逐节点状态机选择，parseBoardParams返回模式字和反馈超时；RobotSystem实际消费结果，旧parseSlot已删除
+    evidence: 审核者源码核对入口与消费；执行方报告构建绿、mock29/4同基线及UDP链15轴允许集/26项健康/ee_state有帧通过，审核者未独立重跑
+    remaining: 旧board_ctrl_words/timeout解析块尚未删除；arm_kind_及validateBoardLayout等板级知识仍在通用层，assembleBoard和通用后端工厂边界后续清理，不宣称完全通用化
+    next: 当前迁移范围基础收口，转D2-O1；重复解析及板级判断随后端边界或D2-P1/B1实际变更清理，不单开一轮验收
+  D2-O1:
+    status: foundation_closed
+    needs:
+    - D2-H1
+    evidence: d2_o1_inventory_and_feedback.md纯盘点；审核者按xacro26项及V2反馈源码修正文档中的RR名称、轮端槽号、effort来源及伴生话题，无代码改动/无测试重跑
+    remaining: 实机完整库存、逐字段支持及物理单位定标、保真身份等随D3实际消费与F0/D5承接；盘点收口不等于元数据全部实现
+    next: 转D2-P1；保留26=19组目录+7轮端、RR驱动轮未声明的事实，不重验EEB
+  D2-P1:
+    status: done
+    needs:
+    - D2-C1
+    - D2-H1
+    implemented: export按motion_与URDF能力约束裁剪；启动复用recipe_assembly推导JS，sdk_machine默认auto；UDP xacro按两种配方条件化，kinematic保留旧19轴能力面；URDF有效command声明=配方导出面（RM硬约束实测）
+    evidence: 执行方报告docs/architecture/reports/D2-P1_report.md；离线write边界stub测试、arms24/24及arm_lift24/24通过，含三方逐名集合相等及卸载前无越权claims；mock29/4同基线。审核者已阅读报告，未独立重跑；本批保留26项状态，不能算新15资源装配已完成
+    remaining: xacro按配方名表达权限的过渡双源（扩展或修改权限前由同一allow_set生成声明，owner_batch=D2-P1尾项）；实机双臂运动前确认腰保持/制动/断流（idle_policy仍sim_only，bus4门控不推断腰保持）
+    next: 转D3-A1真实ArmController统一接口适配，不重开P1；新双臂＋腰15资源装配在D3集成时复用解析器落实
+  D2-B1:
+    status: todo
+    needs:
+    - D2-C1
+    - D2-H1
+    remaining: release参考与硬件参数来源闭合
+  D3-I1:
+    status: todo
+    needs: []
+    remaining: A在unistackbot_interface落本批IDL并转换，迁入已起草新包类型；公共语义和原mos_sdk_msgs身份不变
+  D3-R1:
+    status: todo
+    needs: []
+    remaining: 进程级RuntimeContext与两阶段生命周期
+  D3-H1:
+    status: partial
+    review_note: MAINT-1审阅版1acfaa8已补生产身份、全部命令受理代次和内部失效停止关联；旧值比较/输出类epoch评审不再作为当前缺陷
+    needs:
+    - D3-I1
+    - D3-R1
+    implemented: 来源切换及臂适配接线已完成；原仓审阅版交付见MAINT-1_report.md
+    evidence: 报告docs/architecture/reports/D3-H1_report.md；离线测试全断言过含4组新断言(逆序名字表-0.1800/+0.1800精确、腰门控ref_count=0序不变、tx777→echo777且888不再echo、1ns预算kTimeout保所有权二次停用kOk)；审核者未独立重跑
+    remaining: A最小宿主/运行时/真实双臂链；B十五资源及腰插件；A汇合当前链验收。内部ROS定义收敛到既有接口包
+    next: M1内A持续宿主与集成、B装配/腰插件后直接接D4；D3汇合是内部自验，八项齐备后A提交M1总报告
+  D3-A1:
+    status: locally_verified
+    maintainer_handoff:
+      status: maintainer_review_version_accepted
+      guide: /home/work/project/git_project/UniStackBot_ws/src/mos_sources/arm_controller/docs/robot_control_integration.md
+      scope: 原库必要出口、单一适配实现归位、可独立构建测试和使用说明；不等待ROS宿主及实机
+      delivered: 适配归仓adapters/robot_control(ArmControllerAdapter)+框架仅剩注册薄壳；生产身份同版读取(同值≠无新帧)；epoch=受理命令代次(审阅版小修:规划受理漏推进已补,内部失效停以代次+事件关联不冒充tx回执)；失效受控停不自动续跑；pc按安装前缀生成；本仓测试入口全断言过。措辞修正=数学实现未重写(出口与元数据有增量)。原仓提交271f5b9/3bedaaf/786a9c1/9de6366/1acfaa8(分支unistackbot)
+      next: 审核者已核源码与提交链未重跑；下一步直接进入真实宿主集成五步批(见D3-H1)
+    needs: []
+    integration_needs:
+    - D3-H1
+    implemented: ArmControllerAdapter归原仓、框架注册薄壳、生产参考身份、受理代次、失效受控停及安装导出；维护者审阅版1acfaa8
+    evidence: 报告docs/architecture/reports/D3-A1_report.md与MAINT-1_report.md；离线真实算法链全绿(mock29/4同基线)；审核者阅读报告与源码，未独立重跑
+    remaining: 头模型、域内笛卡尔证据、bool拒因及target_reached=false记账；注册TU inline副本说明见MAINT-1_report §4
+    next: 原仓供维护者审阅；A直接消费安装产物，不重开归仓
+  D3-L1:
+    status: todo
+    needs:
+    - D3-A1
+    remaining: 计划回执、会话、停止及恢复闭合
+  D3-M1:
+    status: todo
+    needs:
+    - D3-H1
+    remaining: 其他模块逐项适配，按实际功能分补丁
+  D4-C1:
+    status: todo
+    needs:
+    - D3-I1
+    - D3-H1
+    remaining: SDK私有BackendClient
+  D4-R1:
+    status: todo
+    needs:
+    - D4-C1
+    remaining: 全外部面逐项对账及单门面切换
+  D4-T1:
+    status: todo
+    needs:
+    - D4-C1
+    remaining: 原teleop监控及LUT迁移
+  D5-V1:
+    status: todo
+    needs:
+    - D3-H1
+    - D4-C1
+    remaining: lumos-dev产物及正式ABI冻结，按正式候选时点执行
+  D5-V2:
+    status: todo
+    needs:
+    - D3-L1
+    - D3-M1
+    - D4-R1
+    - D4-T1
+    remaining: 本地原业务整链和第二形态
+  D5-V3:
+    status: todo
+    needs:
+    - D5-V1
+    - D5-V2
+    remaining: 故障时序及可回滚候选
+  D6-A1:
+    status: field_pending
+    needs:
+    - D5-V3
+    remaining: 双臂实机
+  D6-L1:
+    status: field_pending
+    needs:
+    - D6-A1
+    remaining: 腰部及臂腰组合
+  D6-B1:
+    status: field_pending
+    needs:
+    - D6-L1
+    remaining: 底盘实机
+  D6-W1:
+    status: field_pending
+    needs:
+    - D6-B1
+    remaining: 全身组合
+  D7-F1:
+    status: todo
+    needs:
+    - D6-W1
+    remaining: 原业务及全部功能最终验收
+tasks:
+  RC-00:
+    name: RC-00R仓库导入/统一19包前缀/跨仓引用与H0，再完成来源/环境/依赖核对
+    status: todo
+    owner: A/B
+    needs: []
+    evidence: 目标新仓已存在并只读核对；迁移及源码改名前缀未执行，本轮仅计划补充。
+    subtasks:
+    - RC-00R/H0：A先串行迁移与验收
+    - 各仓来源/remote_hal与候选环境：A/B并行
+  RC-01:
+    name: 原内核单步与适配
+    status: todo
+    owner: A
+    needs:
+    - RC-00
+    evidence: 方案已定义；本轮未写控制实现，既有成果按变更范围复用并新增验证
+  RC-02:
+    name: ABI/IDL、CM宿主与真实状态
+    status: todo
+    owner: A
+    needs:
+    - RC-00
+    - RC-01最终产物
+    evidence: 方案已定义；本轮未写控制实现，既有成果按变更范围复用并新增验证
+  RC-03:
+    name: 装配、硬件通道和CM拥有权
+    status: todo
+    owner: B
+    needs:
+    - RC-00
+    - H1契约
+    evidence: 方案已定义；本轮未写控制实现，既有成果按变更范围复用并新增验证
+  RC-04:
+    name: 真薄SDK、原ROS/Py/遥操作
+    status: todo
+    owner: B
+    needs:
+    - H1契约
+    - RC-02/03运行接口
+    evidence: 方案已定义；本轮未写控制实现，既有成果按变更范围复用并新增验证
+  RC-05:
+    name: SM-01～12整链与M1报告
+    status: todo
+    owner: A汇总，B修所属范围
+    needs:
+    - RC-01
+    - RC-02
+    - RC-03
+    - RC-04
+    evidence: 方案已定义；本轮未写控制实现，既有成果按变更范围复用并新增验证
+  RC-06:
+    name: 正式候选与MOS实机臂腰
+    status: field_pending
+    owner: A/B及现场
+    needs:
+    - M1审核
+    - 现场证据
+    evidence: 方案已定义；本轮未写控制实现，既有成果按变更范围复用并新增验证
+  RC-07:
+    name: 原其余模块、第二形态、底盘到全身
+    status: todo
+    owner: 按模块分工
+    needs:
+    - 对应能力前置
+    evidence: 方案已定义；本轮未写控制实现，既有成果按变更范围复用并新增验证
+  RC-08:
+    name: 全量兼容及发布验收
+    status: todo
+    owner: A/B
+    needs:
+    - 对应能力到齐
+    evidence: 方案已定义；本轮未写控制实现，既有成果按变更范围复用并新增验证
+repository_relocation:
+  status: todo
+  task: RC-00R（RC-00子步骤）
+  owner: A先串行迁移，H0后A/B并行
+  source: /home/work/project/git_project/UniStackBot_ws/src/UniStackBot
+  target: /home/work/project/git_project/UniStackBot_ws/src/mos_sources/robot_control
+  target_observed:
+    head: 02a1740beb96
+    branch: unistackbot
+    state: clean，仅.git和空README，执行时重核
+  prefix_from: unistackbot_
+  prefix_to: robot_control_
+  prefixed_package_count: 19
+  keep:
+  - 目标.git和远端
+  - 唯一unistackbot分支
+  - UniStackBot_ws工作区名
+  - 原MOS公开类型/接口/话题身份
+  - 源dirty与新增/删除事实
+  discovery: H0后旧src/UniStackBot以COLCON_IGNORE退出；不得由父级ignore遮住新仓
+  handoff: H0：来源/映射/前缀、发现及构建/IDL/插件/launch验收；此后只维护新仓
+  code_changes_in_this_supplement: false
