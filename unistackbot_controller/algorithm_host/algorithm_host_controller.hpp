@@ -66,8 +66,13 @@ private:
 	std::vector<std::string> joints_;              // 命令资源 (参数键 command_resources)
 	std::vector<std::string> obs_res_, obs_kind_, obs_unit_;   // 观测绑定平行数组
 	std::vector<std::string> ee_frames_;
+	RuntimeCapacityConfig capacity_;
+	std::vector<std::string> obs_interfaces_;
+	std::string health_mode_;
+	std::vector<std::array<int, 3>> routes_;
+	std::vector<std::size_t> loan_indices_;
+	CommandSlot io_storage_;
 	std::string command_iface_ = "position";
-	std::vector<std::string> obs_only_res_;        // 纯观测资源 (无命令面; 如臂宿主的腰)
 
 	// 接口引用 (on_configure 后定址; update 直用)
 	std::vector<std::string> cmd_iface_names_;
@@ -91,9 +96,14 @@ private:
 	// RT↔宿主缓存
 	std::vector<double> last_refs_;      // 命令接口序的参考值
 	bool refs_valid_ = false;
-	bool anchored_ = false;
-	bool protection_latched_ = false;
-	std::string protection_reason_;
+	std::atomic<bool> anchored_ = false;
+	struct TelemetryField {
+		std::atomic<double> value{0.};
+		std::atomic<bool> valid{false};
+		std::atomic<std::uint64_t> stamp{0};
+	};
+	std::unique_ptr<TelemetryField[]> telemetry_;
+	std::mutex lifecycle_io_;
 	std::uint64_t observation_snapshot_counter_ = 0;
 
 	// ── 内部 ──
@@ -101,8 +111,8 @@ private:
 	void handleCommand(const unistackbot_interface::msg::Command::SharedPtr msg);
 	bool handleSubmit(const unistackbot_interface::msg::Command & cmd,
 		unistackbot_interface::srv::SubmitCommand::Response & res);
-	void buildAlgorithmCommand(const unistackbot_interface::msg::Command & msg,
-		unistackbot_algorithm::AlgorithmCommand & out) const;
+	bool buildAlgorithmCommand(const unistackbot_interface::msg::Command & msg,
+		unistackbot_algorithm::AlgorithmCommand & out);
 	[[nodiscard]] bool buildObservationView(unistackbot_algorithm::ObservationView & view);
 	void publishState();
 };

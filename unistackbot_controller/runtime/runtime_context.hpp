@@ -4,9 +4,9 @@
 /*
  * AlgorithmRuntime —— ControlAlgorithm 插件的进程级运行时 (D3-PAR-A, R1)。
  * 单一非 RT 执行线程串行调用五方法 (契约 D0-R2); RT 只交接快照:
- *   RT → worker: ObservationView (SpscExchangeBuffer, 槽所有权交接)
- *   worker → RT: CycleOutput  (SpscExchangeBuffer)
- *   I/O  → worker: 命令队列 (SpscRing) + 停止快路径 (原子旗, 不排在慢 submit 之后)
+ *   RT → worker: ObservationView (三槽所有权交接)
+ *   worker → RT: CycleOutput (三槽所有权交接)
+ *   I/O  → worker: 预分配命令槽队列 + 停止快路径 (原子旗, 不排在慢 submit 之后)
  *
  * 生命周期: configure/activate/deactivate 全在非 RT 上下文 (宿主回调);
  * deactivate 有界等待, 超时**保留对象所有权** (不析构不冒充线程已停)。
@@ -25,37 +25,14 @@
 #include <mutex>
 #include <string>
 #include <thread>
-#include <unordered_map>
 #include <vector>
 
-#include "pluginlib/class_loader.hpp"
-#include "sp_latest/spsc_exchange_buffer.hpp"
-#include "sp_ring/sp_ring.hpp"
+#include "runtime/slot_arena.hpp"
 #include "unistackbot_algorithm/control/algorithm.hpp"
 #include "unistackbot_algorithm/control/contract_version.hpp"
 
-// pluginlib::UniquePtr 的可拷贝持有盒 (std::function 闭包要求拷贝构造)
-namespace unistackbot_plugin
-{
-struct UniquePtrBox
-{
-	explicit UniquePtrBox(pluginlib::UniquePtr<unistackbot_algorithm::ControlAlgorithm> && p)
-		: ptr(std::move(p))
-	{
-	}
-	pluginlib::UniquePtr<unistackbot_algorithm::ControlAlgorithm> ptr;
-};
-}  // namespace unistackbot_plugin
-
 namespace unistackbot_controller
 {
-
-// 命令队列条目 (ticket = 受理回执信箱键)
-struct RuntimeCommand
-{
-	unistackbot_algorithm::AlgorithmCommand cmd;
-	std::uint64_t ticket = 0;
-};
 
 // 受理结果信箱 (服务线程等待; 非 RT)
 struct AdmissionMailbox
@@ -90,11 +67,11 @@ public:
 	// ── 非 RT 生命周期 (宿主回调上下文) ──
 	// 进程级加载器创建 + 插件 create + configure; 失败清理并返 false (why 带原因)
 	[[nodiscard]] bool configure(const std::string & plugin_name,
-		const unistackbot_algorithm::AlgorithmConfig & config, std::string & why);
+		const unistackbot_algorithm::AlgorithmConfig & config, std::string & why, RuntimeCapacityConfig capacity = {});
 	// 直连构造 (绕过 pluginlib; 共享注册库被他终端构建阻塞时的测试/A专用路径,
 	// 所有权仍归 runtime)
 	[[nodiscard]] bool configureDirect(unistackbot_algorithm::ControlAlgorithm * owned,
-		const unistackbot_algorithm::AlgorithmConfig & config, std::string & why);
+		const unistackbot_algorithm::AlgorithmConfig & config, std::string & why, RuntimeCapacityConfig capacity = {});
 	// 启动 worker 线程并 activate (锚定观测); 线程名/优先级由宿主 OS 层自理
 	[[nodiscard]] bool activate(const unistackbot_algorithm::ObservationView & anchor,
 		std::string & why);
@@ -103,7 +80,10 @@ public:
 		std::string & why);
 
 	// ── RT 侧 (update; 无锁) ──
-	void rtPushObservation(const unistackbot_algorithm::ObservationView & view);
+	ObservationSlot & observationSlot() { return obs_ch_.write(); }
+	void rtPublishObservation() { obs_ch_.publish(); }
+	void latchProtection() { protection_latched_.store(true); }
+	void clearProtection() { protection_latched_.store(false); }
 	// 取最新参考帧; 无新帧返回 false 且不触碰 dst
 	[[nodiscard]] bool rtTakeOutput(unistackbot_algorithm::CycleOutput & dst);
 
@@ -135,19 +115,16 @@ public:
 
 private:
 	void workerMain();
-	void drainCommandsLocked();
+	unistackbot_algorithm::Admission submitCommand(const unistackbot_algorithm::AlgorithmCommand & command,
+		const unistackbot_algorithm::ObservationView & observation);
 	void accountPlanResults(unistackbot_algorithm::CycleOutput & out);
-	bool configureCommon(const unistackbot_algorithm::AlgorithmConfig & config, std::string & why);
-
-	static pluginlib::ClassLoader<unistackbot_algorithm::ControlAlgorithm> &
-	loader();   // 进程级单例 (故意泄漏: 静态析构期 dlclose 会让其余静态对象悬挂跨 dso)
+	bool configureCommon(const unistackbot_algorithm::AlgorithmConfig & config, std::string & why, RuntimeCapacityConfig capacity = {});
 
 	std::string plugin_name_;
 	// 持有形态: 裸指针 + 销毁闭包 (pluginlib 路径闭包持有 UniquePtr 本体;
 	// 直连路径闭包 delete——两路径统一 plugin_-> 调用面)
 	unistackbot_algorithm::ControlAlgorithm * plugin_raw_ = nullptr;
 	std::function<void()> plugin_destroy_;
-	bool via_loader_ = false;
 	double dt_s_ = 0.002;
 
 	// worker 线程与生命周期
@@ -158,17 +135,18 @@ private:
 	std::atomic<std::uint64_t> ticket_counter_{0};
 
 	// RT ↔ worker 交换 (装配期定容 = 1 槽最新语义; 槽所有权交接组件)
-	unistackbot_common::SpscExchangeBuffer<unistackbot_algorithm::ObservationView> obs_ch_;
-	unistackbot_common::SpscExchangeBuffer<unistackbot_algorithm::CycleOutput> out_ch_;
-
-	// I/O → worker 命令队列 + 停止快路径
-	unistackbot_common::SpscRing<RuntimeCommand, 16> cmd_q_;   // 编译期容量 (2 的幂)
+	SlotArena<ObservationSlot> obs_ch_;
+	SlotArena<OutputSlot> out_ch_;
+	std::vector<CommandSlot> commands_;
+	std::size_t resource_capacity_ = 0, ee_capacity_ = 0;
+	std::atomic<std::uint64_t> head_{0}, tail_{0};
+	struct Receipt { std::uint64_t ticket = 0; bool ready = false; AdmissionMailbox result; };
+	std::vector<Receipt> receipts_;
 	std::atomic<std::uint64_t> host_stop_tx_{0};
 
 	// 受理信箱 (服务线程 ↔ worker; 非 RT)
 	std::mutex mailbox_mu_;
 	std::condition_variable mailbox_cv_;
-	std::unordered_map<std::uint64_t, AdmissionMailbox> mailboxes_;
 
 	// 计划账本 (worker 写, 查询读; 非 RT 互斥)
 	mutable std::mutex ledger_mu_;

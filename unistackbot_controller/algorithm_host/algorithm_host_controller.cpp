@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstring>
+#include <cmath>
 
 #include "hardware_interface/types/hardware_interface_return_values.hpp"
 #include "pluginlib/class_list_macros.hpp"
@@ -29,7 +30,6 @@ void uuidFromMsg(const std::array<uint8_t, 16> & in, unistackbot_algorithm::Uuid
 	std::memcpy(out.bytes, in.data(), 16);
 }
 
-constexpr std::size_t kBindPerJoint = 1;   // 本批绑定 = 每关节 position (腰额外 vel 见下)
 }   // namespace
 
 controller_interface::CallbackReturn AlgorithmHost::on_init()
@@ -72,31 +72,36 @@ controller_interface::CallbackReturn AlgorithmHost::on_init()
 	obs_res_ = get_vec("observation_bindings.resource");
 	obs_kind_ = get_vec("observation_bindings.kind");
 	obs_unit_ = get_vec("observation_bindings.unit");
-	if (joints_.empty())
-	{
-		RCLCPP_ERROR(node->get_logger(), "algorithm_host: 缺 command_resources (认领序)");
-		return controller_interface::CallbackReturn::ERROR;
+	auto resources = get_vec("command_bindings.resource");
+	auto channels = get_vec("command_bindings.channel");
+	if (resources.empty() && channels.empty()) {
+		resources = joints_;
+		channels.assign(resources.size(), command_iface_);
 	}
-	if (obs_res_.size() != obs_kind_.size() || obs_res_.size() != obs_unit_.size())
-	{
-		RCLCPP_ERROR(node->get_logger(), "algorithm_host: observation_bindings 平行数组长度不一致");
-		return controller_interface::CallbackReturn::ERROR;
+	get_str("health_source_mode", health_mode_, "strict");
+	obs_interfaces_ = get_vec("observation_bindings.interface");
+	if (obs_interfaces_.empty()) obs_interfaces_.resize(obs_res_.size());
+	if (resources.empty() || channels.size() != resources.size() ||
+		obs_res_.size() != obs_kind_.size() || obs_res_.size() != obs_unit_.size() ||
+		obs_interfaces_.size() != obs_res_.size()) return controller_interface::CallbackReturn::ERROR;
+	joints_.clear();
+	for (std::size_t i = 0; i < resources.size(); ++i) {
+		const auto & name = resources[i];
+		auto it = std::find(joints_.begin(), joints_.end(), name);
+		std::size_t j = it - joints_.begin();
+		if (it == joints_.end()) { joints_.push_back(name); routes_.push_back({-1,-1,-1}); }
+		int c = channels[i] == "position" ? 0 : channels[i] == "velocity" ? 1 : channels[i] == "effort" ? 2 : -1;
+		if (c < 0 || routes_[j][c] >= 0 || name.empty() || name.size() >= unistackbot_algorithm::kMaxResourceName)
+			return controller_interface::CallbackReturn::ERROR;
+		routes_[j][c] = static_cast<int>(i);
+		cmd_iface_names_.push_back(name + "/" + channels[i]);
 	}
-	// 命令接口名 (认领序)
-	for (const auto & j : joints_)
-	{
-		cmd_iface_names_.push_back(j + "/" + command_iface_);
+	for (std::size_t i = 0; i < obs_interfaces_.size(); ++i) {
+		if (obs_res_[i].empty() || obs_res_[i].size() >= unistackbot_algorithm::kMaxResourceName)
+			return controller_interface::CallbackReturn::ERROR;
+		if (obs_interfaces_[i].empty()) obs_interfaces_[i] = obs_kind_[i];
 	}
-	// 观测绑定序 = observation_bindings.resource 逐行; 纯观测资源 (不在命令面) 单列
 	obs_names_ = obs_res_;
-	for (const auto & r : obs_res_)
-	{
-		if (std::find(joints_.begin(), joints_.end(), r) == joints_.end() &&
-			std::find(obs_only_res_.begin(), obs_only_res_.end(), r) == obs_only_res_.end())
-		{
-			obs_only_res_.push_back(r);
-		}
-	}
 	return controller_interface::CallbackReturn::SUCCESS;
 }
 
@@ -112,68 +117,86 @@ controller_interface::InterfaceConfiguration AlgorithmHost::state_interface_conf
 {
 	controller_interface::InterfaceConfiguration conf;
 	conf.type = controller_interface::interface_configuration_type::INDIVIDUAL;
-	for (const auto & j : joints_)
-	{
-		conf.names.push_back(j + "/position");
-		conf.names.push_back(j + "/velocity");
-		conf.names.push_back(j + "/effort");
+	auto add = [&](std::string name) {
+		if (std::find(conf.names.begin(), conf.names.end(), name) == conf.names.end())
+			conf.names.push_back(std::move(name));
+	};
+	for (std::size_t i = 0; i < obs_res_.size(); ++i) {
+		add(obs_res_[i] + "/" + obs_interfaces_[i]);
+		if (health_mode_ == "strict") {
+			add(obs_res_[i] + "/feedback_valid");
+			add(obs_res_[i] + "/feedback_stamp");
+		}
 	}
-	for (const auto & j : obs_only_res_)
-	{
-		conf.names.push_back(j + "/position");
-		conf.names.push_back(j + "/velocity");
-	}
-	// [RC-02] 健康伴生接口 (RobotSystem D2 导出): 存在才认领 (kinematic 后端无——
-	// 不硬需求, 行级回退 valid 按数值接口存在性)
-	for (const auto & j : joints_)
-	{
-		conf.names.push_back(j + "/feedback_valid");
-		conf.names.push_back(j + "/feedback_stamp");
-	}
-	for (const auto & j : obs_only_res_)
-	{
-		conf.names.push_back(j + "/feedback_valid");
-		conf.names.push_back(j + "/feedback_stamp");
-	}
+	for (std::size_t i = 0; i < joints_.size(); ++i)
+		if (routes_[i][0] >= 0) add(joints_[i] + "/position");
 	return conf;
 }
 
 controller_interface::CallbackReturn AlgorithmHost::on_configure(
 	const rclcpp_lifecycle::State &)
 {
+	std::lock_guard<std::mutex> lock(lifecycle_io_);
 	// 注: Humble 流程 = configure 成功后 CM 才认领接口 → 状态/命令接口定址在 on_activate
-	last_refs_.assign(cmd_iface_names_.size(), 0.0);
+	if (runtime_ && runtime_->activated()) return controller_interface::CallbackReturn::ERROR;
 
 	// ── AlgorithmConfig 装配 (宿主参数映射: 见 D3-PAR-A 报告 §2) ──
 	AlgorithmConfig cfg{};
 	cfg.abi_version = unistackbot_algorithm::kAlgorithmAbiVersion;
-	cfg.command_resource_count = joints_.size() <= unistackbot_algorithm::kMaxResources
-		? joints_.size()
-		: unistackbot_algorithm::kMaxResources;
-	for (std::size_t i = 0; i < cfg.command_resource_count; ++i)
+	auto read_capacity = [&](const char * name, std::size_t & value) {
+		if (!get_node()->has_parameter(name)) return true;
+		const auto n = get_node()->get_parameter(name).get_parameter_value();
+		if (n.get_type() != rclcpp::ParameterType::PARAMETER_INTEGER) return false;
+		const auto count = n.get<int64_t>();
+		if (count <= 0) return false;
+		value = static_cast<std::size_t>(count);
+		return true;
+	};
+	if ((health_mode_ != "strict" && health_mode_ != "derived_from_host_clock") ||
+		!read_capacity("capacity.safety_resource_guard", capacity_.safety_resource_guard) ||
+		!read_capacity("capacity.command_queue_depth", capacity_.command_queue_depth) ||
+		!read_capacity("capacity.max_plan_results_per_cycle", capacity_.max_plan_results_per_cycle) ||
+		!read_capacity("capacity.max_events_per_cycle", capacity_.max_events_per_cycle) ||
+		std::max({cmd_iface_names_.size(), obs_res_.size(), ee_frames_.size()}) > capacity_.safety_resource_guard)
+		return controller_interface::CallbackReturn::ERROR;
+	last_refs_.assign(cmd_iface_names_.size(), 0.0);
+	capacity_.resource_capacity = joints_.size();
+	capacity_.observation_capacity = obs_res_.size();
+	capacity_.end_effector_capacity = ee_frames_.size();
+	capacity_.interface_ref_capacity = cmd_iface_names_.size();
+	auto names = std::make_unique<unistackbot_algorithm::ResourceName[]>(joints_.size());
+	std::vector<unistackbot_algorithm::EndEffectorBinding> frames(ee_frames_.size());
+	std::vector<unistackbot_algorithm::ObservationBinding> bindings(obs_res_.size());
+	telemetry_ = std::make_unique<TelemetryField[]>(obs_res_.size());
+	cfg.command_resources = {names.get(), joints_.size()};
+	cfg.end_effectors = {frames.data(), frames.size()};
+	cfg.observation_bindings = {bindings.data(), bindings.size()};
+	io_storage_.names.reset(new unistackbot_algorithm::ResourceName[joints_.size()]);
+	io_storage_.targets.resize(frames.size());
+	io_storage_.offsets.resize(frames.size());
+	for (std::size_t i = 0; i < cfg.command_resources.count; ++i)
 	{
-		std::snprintf(cfg.command_resources[i], unistackbot_algorithm::kMaxResourceName, "%s",
+		std::snprintf(names[i], unistackbot_algorithm::kMaxResourceName, "%s",
 			joints_[i].c_str());
 	}
 	// EE 帧绑定 (参数 ee_frames; 双臂适配要求恰 2 = vendor 控制帧, 笛卡尔目标定义帧)
-	cfg.end_effector_count = std::min(ee_frames_.size(), unistackbot_algorithm::kMaxEndEffectors);
-	for (std::size_t i = 0; i < cfg.end_effector_count; ++i)
+
+	for (std::size_t i = 0; i < frames.size(); ++i)
 	{
-		std::snprintf(cfg.end_effectors[i].frame, unistackbot_algorithm::kMaxResourceName, "%s",
+		std::snprintf(frames[i].frame, unistackbot_algorithm::kMaxResourceName, "%s",
 			ee_frames_[i].c_str());
 	}
 	// 观测绑定: 平行数组逐行 (resource/kind/unit 字符串 → 契约枚举)
-	std::size_t b = 0;
-	for (std::size_t i = 0; i < obs_res_.size() && b < unistackbot_algorithm::kMaxObsFields; ++i)
+
+	for (std::size_t i = 0; i < obs_res_.size(); ++i)
 	{
-		std::snprintf(cfg.observation_bindings[b].resource,
+		std::snprintf(bindings[i].resource,
 			unistackbot_algorithm::kMaxResourceName, "%s", obs_res_[i].c_str());
-		cfg.observation_bindings[b].kind = obs_res_[i].empty() ? FieldKind::kPosition
-			: (obs_kind_[i] == "velocity" ? FieldKind::kVelocity
+		bindings[i].kind = (obs_kind_[i] == "velocity" ? FieldKind::kVelocity
 			: (obs_kind_[i] == "effort" ? FieldKind::kEffort
 			: (obs_kind_[i] == "discrete" ? FieldKind::kDiscrete
 			: (obs_kind_[i] == "raw" ? FieldKind::kRaw : FieldKind::kPosition))));
-		cfg.observation_bindings[b].unit =
+		bindings[i].unit =
 			obs_unit_[i] == "metre" ? Unit::kMetre
 			: obs_unit_[i] == "metre_per_s" ? Unit::kMetrePerS
 			: obs_unit_[i] == "nm" ? Unit::kNm
@@ -182,9 +205,8 @@ controller_interface::CallbackReturn AlgorithmHost::on_configure(
 			: obs_unit_[i] == "raw" ? Unit::kRawUnit
 			: obs_unit_[i] == "rad_per_s" ? Unit::kRadPerS
 			: Unit::kRad;
-		++b;
 	}
-	cfg.observation_binding_count = b;
+
 	cfg.dt_s = dt_s_;
 	std::snprintf(cfg.model_path, unistackbot_algorithm::kMaxNameLen, "%s", model_path_.c_str());
 	std::snprintf(cfg.private_config_path, unistackbot_algorithm::kMaxNameLen, "%s",
@@ -192,14 +214,7 @@ controller_interface::CallbackReturn AlgorithmHost::on_configure(
 
 	runtime_ = std::make_unique<AlgorithmRuntime>();
 	std::string why;
-	runtime_->setEventCallback([this](const unistackbot_algorithm::EventOut & e) {
-		if (e.code == 5)
-		{
-			protection_latched_ = true;
-			protection_reason_ = e.detail;
-		}
-	});
-	if (!runtime_->configure(algorithm_name_, cfg, why))
+	if (!runtime_->configure(algorithm_name_, cfg, why, capacity_))
 	{
 		RCLCPP_ERROR(get_node()->get_logger(), "algorithm_host: runtime configure 失败: %s",
 			why.c_str());
@@ -208,7 +223,7 @@ controller_interface::CallbackReturn AlgorithmHost::on_configure(
 	}
 	setupIo();
 	RCLCPP_INFO(get_node()->get_logger(), "algorithm_host: '%s' 已配置 (%zu 命令资源, %zu 观测绑定)",
-		algorithm_name_.c_str(), cfg.command_resource_count, cfg.observation_binding_count);
+		algorithm_name_.c_str(), cfg.command_resources.count, bindings.size());
 	return controller_interface::CallbackReturn::SUCCESS;
 }
 
@@ -229,6 +244,7 @@ void AlgorithmHost::setupIo()
 	receipt_srv_ = node->create_service<CommandReceipt>(
 		"~/command_receipt",
 		[this](const CommandReceipt::Request::SharedPtr req, CommandReceipt::Response::SharedPtr res) {
+			std::lock_guard<std::mutex> lock(lifecycle_io_);
 			unistackbot_algorithm::Uuid rid;
 			uuidFromMsg(req->request_id, rid);
 			unistackbot_controller::PlanLedgerEntry e;
@@ -251,6 +267,7 @@ void AlgorithmHost::setupIo()
 	recover_srv_ = node->create_service<Recover>(
 		"~/recover",
 		[this](const Recover::Request::SharedPtr req, Recover::Response::SharedPtr res) {
+			std::lock_guard<std::mutex> lock(lifecycle_io_);
 			(void)req;
 			if (runtime_ == nullptr || !runtime_->activated())
 			{
@@ -288,8 +305,8 @@ void AlgorithmHost::setupIo()
 				res->reason = why;
 				return;
 			}
-			protection_latched_ = false;
-			protection_reason_.clear();
+
+			runtime_->clearProtection();
 			res->accepted = true;
 			res->mode_epoch = runtime_->lastEpoch();
 			res->checklist_mask = 1;   // bit0 = 有效反馈 (本批简化位)
@@ -315,6 +332,7 @@ void AlgorithmHost::handleCommand(const Command::SharedPtr msg)
 
 bool AlgorithmHost::handleSubmit(const Command & cmd, SubmitCommand::Response & res)
 {
+	std::lock_guard<std::mutex> lock(lifecycle_io_);
 	if (runtime_ == nullptr || !runtime_->activated())
 	{
 		res.admission = 2;
@@ -322,8 +340,12 @@ bool AlgorithmHost::handleSubmit(const Command & cmd, SubmitCommand::Response & 
 		res.detail = "runtime not activated";
 		return false;
 	}
-	AlgorithmCommand out;
-	buildAlgorithmCommand(cmd, out);
+	AlgorithmCommand out{};
+	if (!buildAlgorithmCommand(cmd, out)) {
+		res.admission = 2;
+		res.reason_code = static_cast<uint8_t>(unistackbot_algorithm::AdmissionReason::kInputInvalid);
+		return false;
+	}
 	const std::uint64_t ticket = runtime_->submitAsync(out);
 	unistackbot_controller::AdmissionMailbox m;
 	if (!runtime_->waitAdmission(ticket, 2000, m))
@@ -343,7 +365,7 @@ bool AlgorithmHost::handleSubmit(const Command & cmd, SubmitCommand::Response & 
 	return m.admission.kind == unistackbot_algorithm::AdmissionKind::kAccepted;
 }
 
-void AlgorithmHost::buildAlgorithmCommand(const Command & msg, AlgorithmCommand & out) const
+bool AlgorithmHost::buildAlgorithmCommand(const Command & msg, AlgorithmCommand & out)
 {
 	out.type = static_cast<unistackbot_algorithm::CommandType>(msg.cmd_type);
 	uuidFromMsg(msg.identity.request_id, out.request_id);
@@ -353,22 +375,16 @@ void AlgorithmHost::buildAlgorithmCommand(const Command & msg, AlgorithmCommand 
 	out.valid_for_ns = msg.identity.valid_for_ns;
 	out.speed_rate = msg.speed_rate;
 	out.mode = msg.mode;
-	out.joint_target_count = std::min(msg.joint_targets.size(),
-		unistackbot_algorithm::kMaxResources);
-	for (std::size_t i = 0; i < out.joint_target_count; ++i)
-	{
-		std::snprintf(out.joint_targets[i], unistackbot_algorithm::kMaxResourceName, "%s",
-			msg.joint_targets[i].c_str());
+	if (msg.joint_targets.size() > joints_.size() || msg.values.size() > joints_.size() ||
+		msg.ee_targets.size() > ee_frames_.size() || msg.ee_offsets.size() > ee_frames_.size()) return false;
+	for (std::size_t i = 0; i < msg.joint_targets.size(); ++i) {
+		if (msg.joint_targets[i].size() >= unistackbot_algorithm::kMaxResourceName) return false;
+		std::strcpy(io_storage_.names[i], msg.joint_targets[i].c_str());
 	}
-	out.value_count = std::min(msg.values.size(), unistackbot_algorithm::kMaxResources);
-	for (std::size_t i = 0; i < out.value_count; ++i)
-	{
-		out.values[i] = msg.values[i];
-	}
-	// EE 目标透传: msg 携带帧名 → 宿主按 ee_frames 绑定序换 index (适配器按 index 取帧)
-	out.ee_target_count = std::min(msg.ee_targets.size(),
-		unistackbot_algorithm::kMaxEndEffectors);
-	for (std::size_t i = 0; i < out.ee_target_count; ++i)
+	out.joint_targets = {io_storage_.names.get(), msg.joint_targets.size()};
+	out.values = {msg.values.data(), msg.values.size()};
+	out.ee_targets = {io_storage_.targets.data(), msg.ee_targets.size()};
+	for (std::size_t i = 0; i < msg.ee_targets.size(); ++i)
 	{
 		const auto & t = msg.ee_targets[i];
 		std::size_t idx = ee_frames_.size();
@@ -382,81 +398,74 @@ void AlgorithmHost::buildAlgorithmCommand(const Command & msg, AlgorithmCommand 
 		}
 		if (idx == ee_frames_.size())
 		{
-			continue;   // 未知帧: 跳过 (适配器按 count 校验拒)
+			return false;
 		}
-		out.ee_targets[i].end_effector_index = static_cast<std::uint16_t>(idx);
+		io_storage_.targets[i].end_effector_index = idx;
 		for (int k = 0; k < 3; ++k)
 		{
-			out.ee_targets[i].position[k] = t.position[k];
+			io_storage_.targets[i].position[k] = t.position[k];
 		}
 		for (int k = 0; k < 4; ++k)
 		{
-			out.ee_targets[i].quaternion[k] = t.quaternion[k];   // [x,y,z,w]
+			io_storage_.targets[i].quaternion[k] = t.quaternion[k];   // [x,y,z,w]
 		}
 	}
+	out.ee_offsets = {io_storage_.offsets.data(), msg.ee_offsets.size()};
+	for (std::size_t i = 0; i < msg.ee_offsets.size(); ++i) {
+		const auto & src = msg.ee_offsets[i];
+		auto it = std::find(ee_frames_.begin(), ee_frames_.end(), src.frame);
+		if (it == ee_frames_.end()) return false;
+		auto & dst = io_storage_.offsets[i];
+		dst.end_effector_index = it - ee_frames_.begin();
+		std::copy(src.xyz.begin(), src.xyz.end(), dst.xyz);
+		std::copy(src.rpy.begin(), src.rpy.end(), dst.rpy);
+	}
+	std::copy(msg.linear.begin(), msg.linear.end(), out.linear);
+	std::copy(msg.twist.begin(), msg.twist.end(), out.twist);
+	out.mode_epoch = msg.identity.mode_epoch;
+	out.plan_duration_s = msg.plan_duration_s;
 	out.tcp_frame = msg.tcp_frame;
 	if (msg.cmd_type == static_cast<uint8_t>(unistackbot_algorithm::CommandType::kCancelPlan))
 	{
 		uuidFromMsg(msg.cancel_target, out.cancel_target);
 	}
+	return true;
 }
 
 bool AlgorithmHost::buildObservationView(ObservationView & view)
 {
-	// fields[i] 按**绑定行序**取值 (on_activate 的行→状态接口映射; 未映射行 valid=0,
-	// 不冒充实测)。适配器按 (resource,kind) 查行, 行序与计数由 B 装配派生。
-	// [RC-02] 真实 valid/stamp: 每绑定行先查 <joint>/feedback_valid——有则消费硬件
-	// 健康位 (失鲜=0, 不冒充); 无该接口 (kinematic 后端) 回退"数值接口存在即有效"。
-	// stamp 优先 feedback_stamp (源单调接收时间), 缺席用快照计数 (宿主时间轴, 非设备时戳)。
-	view = ObservationView{};
-	const std::uint64_t now = static_cast<std::uint64_t>(
-		std::chrono::duration_cast<std::chrono::nanoseconds>(
-			std::chrono::steady_clock::now().time_since_epoch()).count());
-	for (std::size_t i = 0; i < obs_res_.size() && i < unistackbot_algorithm::kMaxObsFields; ++i)
-	{
-		const std::string & res = obs_res_[i];
-		const long si = i < obs_row_state_idx_.size() ? obs_row_state_idx_[i] : -1;
-		const bool has_value_iface = si >= 0 && static_cast<std::size_t>(si) < state_refs_.size();
-		// 健康接口索引 (on_activate 已定址)
-		const long vi = i < obs_row_valid_idx_.size() ? obs_row_valid_idx_[i] : -1;
-		const long ti = i < obs_row_stamp_idx_.size() ? obs_row_stamp_idx_[i] : -1;
-		if (has_value_iface)
-		{
-			view.fields[i].value = state_refs_[static_cast<std::size_t>(si)].get().get_value();
-		}
-		if (vi >= 0 && static_cast<std::size_t>(vi) < state_refs_.size())
-		{
-			view.fields[i].valid = state_refs_[static_cast<std::size_t>(vi)].get().get_value() > 0.5
-				? 1.0 : 0.0;   // 硬件健康位权威 (失鲜撤销→0)
-		}
-		else
-		{
-			view.fields[i].valid = has_value_iface ? 1.0 : 0.0;   // 回退: 数值接口存在即有效
-		}
-		view.fields[i].supported = true;
-		view.fields[i].stamp_ns = (ti >= 0 && static_cast<std::size_t>(ti) < state_refs_.size())
-			? static_cast<std::uint64_t>(state_refs_[static_cast<std::size_t>(ti)].get().get_value() * 1e9)
-			: now;
-		view.fields[i].sample_id = view.fields[i].stamp_ns;   // 源身份 (单调)
-	}
-	view.field_count = obs_res_.size();
+	auto & fields = runtime_->observationSlot().fields;
+	view = {};
+	view.fields = {fields.data(), fields.size()};
 	view.snapshot_id = ++observation_snapshot_counter_;
-	// 锚定有效 = 全部必需行 valid (缺任一行即无有效锚——适配器按行再核必需集)
-	bool all_valid = true;
-	for (std::size_t i = 0; i < view.field_count; ++i)
-	{
-		if (view.fields[i].valid < 0.5)
-		{
-			all_valid = false;
-			break;
+	view.anchor_valid = true;
+	const auto now = std::chrono::duration_cast<std::chrono::nanoseconds>(
+		std::chrono::steady_clock::now().time_since_epoch()).count();
+	for (std::size_t i = 0; i < fields.size(); ++i) {
+		auto & f = fields[i];
+		f.value = state_refs_[obs_row_state_idx_[i]].get().get_value();
+		f.supported = true;
+		f.valid = std::isfinite(f.value);
+		f.stamp_ns = now;
+		if (health_mode_ == "strict") {
+			const double stamp = state_refs_[obs_row_stamp_idx_[i]].get().get_value() * 1e9;
+			const bool stamp_ok = stamp >= 0 && stamp < 0x1p64;
+			const double health = state_refs_[obs_row_valid_idx_[i]].get().get_value();
+			f.valid = f.valid && stamp_ok && std::isfinite(health) && health > 0.5;
+			f.stamp_ns = stamp_ok ? static_cast<std::uint64_t>(stamp) : 0;
 		}
+		f.sample_id = f.stamp_ns;
+		view.anchor_valid &= f.valid;
+		telemetry_[i].value.store(f.value, std::memory_order_relaxed);
+		telemetry_[i].valid.store(f.valid, std::memory_order_relaxed);
+		telemetry_[i].stamp.store(f.stamp_ns, std::memory_order_relaxed);
 	}
-	view.anchor_valid = all_valid;
 	return true;
 }
 
 controller_interface::CallbackReturn AlgorithmHost::on_activate(const rclcpp_lifecycle::State &)
 {
+	std::lock_guard<std::mutex> lock(lifecycle_io_);
 	if (runtime_ == nullptr)
 	{
 		return controller_interface::CallbackReturn::ERROR;
@@ -472,11 +481,11 @@ controller_interface::CallbackReturn AlgorithmHost::on_activate(const rclcpp_lif
 	}
 	for (const auto & s : state_interfaces_)
 	{
-		state_ref_names_.push_back(s.get_full_name());
+		state_ref_names_.push_back(s.get_name());
 		state_refs_.push_back(std::cref(s));
 	}
 	// 绑定行 → 状态接口索引映射 (fields[i] 按绑定行序取值; 行名 = 资源/kind)
-	// [RC-02] valid/stamp 行同步定址 (缺接口 = -1 → 回退语义)
+	// strict 模式要求每一行均有健康接口。
 	obs_row_valid_idx_.assign(obs_res_.size(), -1);
 	obs_row_stamp_idx_.assign(obs_res_.size(), -1);
 	obs_row_state_idx_.assign(obs_res_.size(), -1);
@@ -496,7 +505,7 @@ controller_interface::CallbackReturn AlgorithmHost::on_activate(const rclcpp_lif
 				obs_row_stamp_idx_[i] = static_cast<long>(k);
 			}
 		}
-		const std::string want = obs_res_[i] + "/" + obs_kind_[i];
+		const std::string want = obs_res_[i] + "/" + obs_interfaces_[i];
 		for (std::size_t k = 0; k < state_ref_names_.size(); ++k)
 		{
 			if (state_ref_names_[k] == want)
@@ -505,19 +514,22 @@ controller_interface::CallbackReturn AlgorithmHost::on_activate(const rclcpp_lif
 				break;
 			}
 		}
+		if (obs_row_state_idx_[i] < 0 || (health_mode_ == "strict" &&
+			(obs_row_valid_idx_[i] < 0 || obs_row_stamp_idx_[i] < 0))) return controller_interface::CallbackReturn::ERROR;
 	}
-	// 命令接口初值 = 实测位 (激活即"保持当前位", 不跳零)
-	for (std::size_t i = 0; i < cmd_iface_names_.size(); ++i)
-	{
-		// 找同名状态接口的 position 作为初值
-		const std::string want = joints_[i] + "/position";
-		for (std::size_t k = 0; k < state_ref_names_.size(); ++k)
-		{
-			if (state_ref_names_[k] == want)
-			{
-				last_refs_[i] = state_refs_[k].get().get_value();
-				break;
-			}
+	loan_indices_.clear();
+	for (std::size_t i = 0; i < cmd_iface_names_.size(); ++i) {
+		const auto & name = cmd_iface_names_[i];
+		auto it = std::find_if(command_interfaces_.begin(), command_interfaces_.end(),
+			[&](auto & loan){return loan.get_name() == name;});
+		if (it == command_interfaces_.end()) return controller_interface::CallbackReturn::ERROR;
+		loan_indices_.push_back(it - command_interfaces_.begin());
+		last_refs_[i] = 0;
+		if (it->get_interface_name() == "position") {
+			auto pos = std::find(state_ref_names_.begin(), state_ref_names_.end(), name);
+			if (pos == state_ref_names_.end()) return controller_interface::CallbackReturn::ERROR;
+			last_refs_[i] = state_refs_[pos-state_ref_names_.begin()].get().get_value();
+			if (!std::isfinite(last_refs_[i])) return controller_interface::CallbackReturn::ERROR;
 		}
 	}
 	refs_valid_ = true;
@@ -542,6 +554,7 @@ controller_interface::CallbackReturn AlgorithmHost::on_activate(const rclcpp_lif
 controller_interface::CallbackReturn AlgorithmHost::on_deactivate(
 	const rclcpp_lifecycle::State &)
 {
+	std::lock_guard<std::mutex> lock(lifecycle_io_);
 	if (runtime_ != nullptr && runtime_->activated())
 	{
 		unistackbot_algorithm::DeactivateRequest req{};
@@ -571,23 +584,28 @@ controller_interface::return_type AlgorithmHost::update(const rclcpp::Time &,
 		return controller_interface::return_type::OK;
 	}
 	// RT → worker: 观测快照
-	ObservationView view;
+	auto & view = runtime_->observationSlot().meta;
 	if (buildObservationView(view))
 	{
-		runtime_->rtPushObservation(view);
+		runtime_->rtPublishObservation();
 	}
 	// worker → RT: 参考帧
 	unistackbot_algorithm::CycleOutput out;
 	if (runtime_->rtTakeOutput(out))
 	{
-		for (std::size_t i = 0; i < out.ref_count && i < last_refs_.size(); ++i)
-		{
-			const std::size_t idx = out.refs[i].resource_index;
-			if (idx < last_refs_.size())
-			{
-				last_refs_[idx] = out.refs[i].value;
+		for (std::size_t i = 0; i < out.refs.count; ++i) {
+			const auto & ref = out.refs[i];
+			if (ref.resource_index >= routes_.size() || ref.channel >= 3 ||
+				routes_[ref.resource_index][ref.channel] < 0 || !std::isfinite(ref.value)) {
+				runtime_->latchProtection();
+				return controller_interface::return_type::ERROR;
 			}
 		}
+		if (!runtime_->protectionLatched() || out.output_class != unistackbot_algorithm::OutputClass::kNormal)
+			for (std::size_t i = 0; i < out.refs.count; ++i) {
+				const auto & ref = out.refs[i];
+				last_refs_[routes_[ref.resource_index][ref.channel]] = ref.value;
+			}
 		refs_valid_ = true;
 	}
 	// 参考下发 (激活期每拍写"保持/参考", 驱动器看门狗永远有帧)
@@ -595,7 +613,7 @@ controller_interface::return_type AlgorithmHost::update(const rclcpp::Time &,
 	{
 		for (std::size_t i = 0; i < command_interfaces_.size() && i < last_refs_.size(); ++i)
 		{
-			command_interfaces_[i].set_value(last_refs_[i]);
+			command_interfaces_[loan_indices_[i]].set_value(last_refs_[i]);
 		}
 	}
 	return controller_interface::return_type::OK;
@@ -603,6 +621,7 @@ controller_interface::return_type AlgorithmHost::update(const rclcpp::Time &,
 
 void AlgorithmHost::publishState()
 {
+	std::lock_guard<std::mutex> lock(lifecycle_io_);
 	if (state_pub_ == nullptr || !state_pub_->trylock())
 	{
 		return;
@@ -622,25 +641,17 @@ void AlgorithmHost::publishState()
 	s.joint_positions.clear();
 	s.joint_velocities.clear();
 	s.joint_efforts.clear();
-	for (const auto & r : state_refs_)
-	{
-		const std::string & n = r.get().get_name();
-		if (n == "position")
-		{
-			s.joint_positions.push_back(r.get().get_value());
-		}
-		else if (n == "velocity")
-		{
-			s.joint_velocities.push_back(r.get().get_value());
-		}
-		else if (n == "effort")
-		{
-			s.joint_efforts.push_back(r.get().get_value());
-		}
+	for (std::size_t i = 0; i < obs_res_.size(); ++i) {
+		s.observation_valid[i] = telemetry_[i].valid.load();
+		s.observation_stamps_ns[i] = telemetry_[i].stamp.load();
+		const auto value = telemetry_[i].value.load();
+		if (obs_interfaces_[i] == "position") s.joint_positions.push_back(value);
+		if (obs_interfaces_[i] == "velocity") s.joint_velocities.push_back(value);
+		if (obs_interfaces_[i] == "effort") s.joint_efforts.push_back(value);
 	}
-	s.protection_latched = protection_latched_;
-	s.protection_reason = protection_reason_;
-	state_pub_->unlock();
+	s.protection_latched = runtime_ && runtime_->protectionLatched();
+	s.protection_reason = s.protection_latched ? "algorithm host protection" : "";
+	state_pub_->unlockAndPublish();
 }
 
 }  // namespace unistackbot_controller

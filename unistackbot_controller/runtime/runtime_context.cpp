@@ -1,6 +1,8 @@
 #include "runtime/runtime_context.hpp"
 
 #include <cstring>
+#include <algorithm>
+#include <cmath>
 
 namespace unistackbot_controller
 {
@@ -16,58 +18,13 @@ using unistackbot_algorithm::ObservationView;
 
 AlgorithmRuntime::~AlgorithmRuntime()
 {
-	// 收尾兜底: 有界收线程; 超时不销毁插件 (所有权保留, 不阻塞进程退出路径)
-	if (running_.load(std::memory_order_acquire))
-	{
-		running_.store(false, std::memory_order_release);
-		if (worker_.joinable())
-		{
-			worker_.join();
-		}
-	}
-}
-
-pluginlib::ClassLoader<unistackbot_algorithm::ControlAlgorithm> &
-AlgorithmRuntime::loader()
-{
-	// 进程级单例 (Humble 构造即 dlopen 全部插件库; 创建成本一次性)。
-	// **故意泄漏**: 静态析构期 dlclose 插件 dso 会让其余静态对象 (spdlog sink 等)
-	// 悬挂跨 dso 段错误 (实测 SIGSEGV @ _M_release this=0x301)——loader 永不销毁,
-	// 插件 dso 保留至进程退出, 析构在映射内完成。
-	static auto * loader_instance =
-		new pluginlib::ClassLoader<unistackbot_algorithm::ControlAlgorithm>(
-			"unistackbot_algorithm", "unistackbot_algorithm::ControlAlgorithm");
-	return *loader_instance;
-}
-
-bool AlgorithmRuntime::configure(const std::string & plugin_name,
-	const AlgorithmConfig & config, std::string & why)
-{
-	if (plugin_raw_ != nullptr)
-	{
-		why = "runtime 已 configure (重复配置拒)";
-		return false;
-	}
-	try
-	{
-		// 闭包持有 pluginlib::UniquePtr 本体 (销毁走其自带删除器)
-		auto up = loader().createUniqueInstance(plugin_name);
-		plugin_raw_ = up.get();
-		auto held = std::make_shared<unistackbot_plugin::UniquePtrBox>(std::move(up));
-		plugin_destroy_ = [held]() { held->ptr.reset(); };
-		via_loader_ = true;
-	}
-	catch (const std::exception & e)
-	{
-		why = "插件创建失败 '" + plugin_name + "': " + e.what();
-		return false;
-	}
-	plugin_name_ = plugin_name;
-	return configureCommon(config, why);
+	running_.store(false);
+	if (worker_.joinable()) worker_.join();
+	if (plugin_raw_ && plugin_destroy_) plugin_destroy_();
 }
 
 bool AlgorithmRuntime::configureDirect(unistackbot_algorithm::ControlAlgorithm * owned,
-	const AlgorithmConfig & config, std::string & why)
+	const AlgorithmConfig & config, std::string & why, RuntimeCapacityConfig capacity)
 {
 	// 直连构造 (共享注册库被他终端构建阻塞时的 A 专用验证路径; 所有权归 runtime)
 	if (plugin_raw_ != nullptr || owned == nullptr)
@@ -77,13 +34,60 @@ bool AlgorithmRuntime::configureDirect(unistackbot_algorithm::ControlAlgorithm *
 	}
 	plugin_raw_ = owned;
 	plugin_destroy_ = [owned]() { delete owned; };
-	via_loader_ = false;
 	plugin_name_ = "direct";
-	return configureCommon(config, why);
+	return configureCommon(config, why, capacity);
 }
 
-bool AlgorithmRuntime::configureCommon(const AlgorithmConfig & config, std::string & why)
+bool AlgorithmRuntime::configureCommon(const AlgorithmConfig & config, std::string & why, RuntimeCapacityConfig capacity) try
 {
+	resource_capacity_ = config.command_resources.count;
+	ee_capacity_ = config.end_effectors.count;
+	if ((capacity.resource_capacity && capacity.resource_capacity != resource_capacity_) ||
+		(capacity.observation_capacity && capacity.observation_capacity != config.observation_bindings.count) ||
+		(capacity.end_effector_capacity && capacity.end_effector_capacity != ee_capacity_) ||
+		!std::isfinite(config.dt_s) || config.dt_s <= 0 ||
+		(resource_capacity_ && !config.command_resources.data) ||
+		(ee_capacity_ && !config.end_effectors.data) ||
+		(config.observation_bindings.count && !config.observation_bindings.data)) {
+		why = "invalid cycle time or configuration span";
+		plugin_destroy_(); plugin_raw_ = nullptr; return false;
+	}
+	if (!capacity.interface_ref_capacity) capacity.interface_ref_capacity = resource_capacity_;
+	for (auto n : {resource_capacity_, ee_capacity_, config.observation_bindings.count,
+		capacity.interface_ref_capacity, capacity.command_queue_depth,
+		capacity.max_plan_results_per_cycle, capacity.max_events_per_cycle})
+	{
+		if (n > capacity.safety_resource_guard || !capacity.command_queue_depth ||
+			!resource_capacity_ || config.abi_version != unistackbot_algorithm::kAlgorithmAbiVersion)
+		{
+			why = "invalid ABI or configured capacity";
+			plugin_destroy_();
+			plugin_raw_ = nullptr;
+			return false;
+		}
+	}
+	obs_ch_.configure([&](ObservationSlot & s) { s.fields.resize(config.observation_bindings.count); });
+	out_ch_.configure([&](OutputSlot & s) {
+		s.refs.resize(capacity.interface_ref_capacity);
+		s.plans.resize(capacity.max_plan_results_per_cycle);
+		s.events.resize(capacity.max_events_per_cycle);
+	});
+	commands_.resize(capacity.command_queue_depth);
+	receipts_.clear();
+	receipts_.resize(capacity.command_queue_depth);
+	for (auto & c : commands_) {
+		c.names.reset(new unistackbot_algorithm::ResourceName[resource_capacity_]);
+		c.values.resize(resource_capacity_);
+		c.targets.resize(ee_capacity_);
+		c.offsets.resize(ee_capacity_);
+	}
+	ledger_.clear();
+	ledger_.reserve(capacity.safety_resource_guard);
+	head_.store(0); tail_.store(0);
+	host_stop_tx_.store(0);
+	last_epoch_.store(0);
+	last_state_.store(unistackbot_algorithm::AlgorithmState::kReady);
+	protection_latched_.store(false);
 	dt_s_ = config.dt_s;
 	const auto r = plugin_raw_->configure(config);
 	if (r.code != unistackbot_algorithm::Status::kOk)
@@ -93,11 +97,15 @@ bool AlgorithmRuntime::configureCommon(const AlgorithmConfig & config, std::stri
 		plugin_raw_ = nullptr;
 		return false;
 	}
-	// 交换通道装配期定容: n_ = **每帧元素数** (本运行时每帧恰 1 个快照; publish/read
-	// 尺寸契约 n==n_ 否则静默丢弃——实测踩坑)。cmd_q_ 编译期容量, 无需 init。
-	obs_ch_.init(1, ObservationView{});
-	out_ch_.init(1, CycleOutput{});
 	return true;
+}
+
+catch (const std::exception & e)
+{
+	plugin_destroy_();
+	plugin_raw_ = nullptr;
+	why = e.what();
+	return false;
 }
 
 bool AlgorithmRuntime::activate(const ObservationView & anchor, std::string & why)
@@ -112,12 +120,23 @@ bool AlgorithmRuntime::activate(const ObservationView & anchor, std::string & wh
 		why = "已激活";
 		return false;
 	}
-	const auto r = plugin_raw_->activate(anchor);
+	auto & seed = obs_ch_.write();
+	if (anchor.fields.count != seed.fields.size() || (anchor.fields.count && !anchor.fields.data)) {
+		why = "anchor binding count mismatch";
+		return false;
+	}
+	if (seed.fields.data() != anchor.fields.data && anchor.fields.count)
+		std::copy_n(anchor.fields.data, anchor.fields.count, seed.fields.data());
+	seed.meta = anchor;
+	seed.meta.fields = {seed.fields.data(), seed.fields.size()};
+	const auto r = plugin_raw_->activate(seed.meta);
 	if (r.code != unistackbot_algorithm::Status::kOk)
 	{
 		why = std::string("插件 activate 拒: ") + r.reason;
 		return false;
 	}
+	obs_ch_.publish();
+	worker_exited_.store(false);
 	running_.store(true, std::memory_order_release);
 	worker_ = std::thread([this]() { workerMain(); });
 	activated_.store(true, std::memory_order_release);
@@ -154,32 +173,29 @@ bool AlgorithmRuntime::deactivate(const DeactivateRequest & request, std::string
 		worker_.join();
 	}
 	const auto r = plugin_raw_->deactivate(request);
-	activated_.store(false, std::memory_order_release);
 	if (r.code != unistackbot_algorithm::Status::kOk)
 	{
 		why = std::string("插件 deactivate 异常: ") + r.detail;
 		return false;
 	}
-	if (request.allow_brake && !r.brake_state_reported)
+	if (!r.threads_stopped || (request.allow_brake && !r.brake_state_reported))
 	{
 		// 插件侧停止未完成 → 同样保留所有权 (不销毁不冒充)
 		why = "插件软停未在预算内完成; 对象保留";
 		return false;
 	}
+	activated_.store(false, std::memory_order_release);
 	plugin_destroy_();
 	plugin_raw_ = nullptr;   // 全部收尾完成才归还
 	return true;
 }
 
-void AlgorithmRuntime::rtPushObservation(const ObservationView & view)
-{
-	obs_ch_.publish(&view, 1);
-}
-
 bool AlgorithmRuntime::rtTakeOutput(CycleOutput & dst)
 {
-	std::uint64_t seq = 0;
-	return out_ch_.read(&dst, 1, seq);
+	const auto * slot = out_ch_.take();
+	if (!slot) return false;
+	dst = slot->meta;
+	return true;
 }
 
 void AlgorithmRuntime::setHostStopTransaction(std::uint64_t tx_id)
@@ -189,36 +205,40 @@ void AlgorithmRuntime::setHostStopTransaction(std::uint64_t tx_id)
 
 std::uint64_t AlgorithmRuntime::submitAsync(const AlgorithmCommand & cmd)
 {
-	const std::uint64_t ticket = ++ticket_counter_;
-	RuntimeCommand entry;
-	entry.cmd = cmd;
+	std::lock_guard<std::mutex> lk(mailbox_mu_);
+	const auto tail = tail_.load(std::memory_order_relaxed);
+	if (!running_.load() || tail - head_.load(std::memory_order_acquire) >= commands_.size() ||
+		cmd.joint_targets.count > resource_capacity_ || cmd.values.count > resource_capacity_ ||
+		cmd.ee_targets.count > ee_capacity_ || cmd.ee_offsets.count > ee_capacity_ ||
+		(cmd.joint_targets.count && !cmd.joint_targets.data) || (cmd.values.count && !cmd.values.data) ||
+		(cmd.ee_targets.count && !cmd.ee_targets.data) || (cmd.ee_offsets.count && !cmd.ee_offsets.data)) return 0;
+	const auto ticket = ticket_counter_.load() + 1;
+	auto & receipt = receipts_[ticket % receipts_.size()];
+	if (receipt.ticket) return 0;
+	ticket_counter_.store(ticket);
+	receipt.ticket = ticket;
+	receipt.ready = false;
+	auto & entry = commands_[tail % commands_.size()];
+	entry.assign(cmd);
 	entry.ticket = ticket;
-	if (!cmd_q_.push(entry))
-	{
-		// 队列满: 直接拒 (信箱给拒绝结果, 不静默丢)
-		std::lock_guard<std::mutex> lk(mailbox_mu_);
-		AdmissionMailbox & m = mailboxes_[ticket];
-		m.admission.kind = AdmissionKind::kRejected;
-		m.admission.reason = unistackbot_algorithm::AdmissionReason::kCapacity;
-		m.detail = "command queue full";
-		mailbox_cv_.notify_all();
-	}
+	tail_.store(tail + 1, std::memory_order_release);
 	return ticket;
 }
 
 bool AlgorithmRuntime::waitAdmission(std::uint64_t ticket, int timeout_ms, AdmissionMailbox & out)
 {
-	std::unique_lock<std::mutex> lk(mailbox_mu_);
-	const bool ok = mailbox_cv_.wait_for(lk, std::chrono::milliseconds(timeout_ms), [&] {
-		return mailboxes_.count(ticket) != 0;
-	});
-	if (!ok)
-	{
-		return false;
+	if (!ticket) {
+		out.admission = {AdmissionKind::kRejected, unistackbot_algorithm::AdmissionReason::kCapacity, 0, false};
+		return true;
 	}
-	out = mailboxes_[ticket];
-	mailboxes_.erase(ticket);
-	return true;
+	std::unique_lock<std::mutex> lk(mailbox_mu_);
+	if (receipts_.empty()) return false;
+	auto & r = receipts_[ticket % receipts_.size()];
+	if (r.ticket != ticket) return false;
+	bool ready = mailbox_cv_.wait_for(lk, std::chrono::milliseconds(timeout_ms), [&]{ return r.ready; });
+	if (ready) out = r.result;
+	r.ticket = 0;
+	return ready;
 }
 
 bool AlgorithmRuntime::queryReceipt(const unistackbot_algorithm::Uuid & request_id,
@@ -240,10 +260,11 @@ void AlgorithmRuntime::workerMain()
 {
 	CycleInput input{};
 	input.actual_dt_s = dt_s_;
-	CycleOutput out{};
+
 	while (running_.load(std::memory_order_acquire))
 	{
 		const auto cycle_start = std::chrono::steady_clock::now();
+		if (const auto * latest = obs_ch_.take()) input.observation = latest->meta;
 		// ① 停止快路径优先 (不排在慢 submit 之后): 宿主停止旗 → 立即经唯一 submit(kStop)
 		const std::uint64_t tx = host_stop_tx_.exchange(0, std::memory_order_acq_rel);
 		if (tx != 0)
@@ -266,35 +287,33 @@ void AlgorithmRuntime::workerMain()
 		// ② 命令队列排空 (有界: 每循环至多 8 条, 余量下循环续)
 		for (int n = 0; n < 8; ++n)
 		{
-			RuntimeCommand entry;
-			if (!cmd_q_.pop(entry))
+			const auto head = head_.load(std::memory_order_relaxed);
+			if (head == tail_.load(std::memory_order_acquire))
 			{
 				break;
 			}
-			const Admission a = plugin_raw_->submit(entry.cmd, input.observation);
+			const auto & entry = commands_[head % commands_.size()];
+			const auto ticket = entry.ticket;
+			const Admission a = submitCommand(entry.cmd, input.observation);
+			head_.store(head + 1, std::memory_order_release);
 			std::lock_guard<std::mutex> lk(mailbox_mu_);
-			AdmissionMailbox & m = mailboxes_[entry.ticket];
-			m.admission = a;
-			if (a.kind == AdmissionKind::kAccepted)
-			{
-				m.mode_epoch = last_epoch_.load(std::memory_order_acquire) + 1;   // 适配器受理恰 +1
-			}
-			m.detail = "ok";
+			auto & r = receipts_[ticket % receipts_.size()];
+			if (r.ticket != ticket) continue;
+			r.result.admission = a;
+			r.result.mode_epoch = last_epoch_.load() + (a.kind == AdmissionKind::kAccepted);
+			r.ready = true;
 			mailbox_cv_.notify_all();
 		}
 		// ③ 最新观测快照 (无新帧沿用旧值——RT 侧持续 publish 则每循环有新帧)
-		ObservationView view{};
-		std::uint64_t oseq = 0;
-		if (obs_ch_.read(&view, 1, oseq))
-		{
-			input.observation = view;
-		}
 		input.stop_transaction_id = tx;   // 本拍若消费了宿主停止旗, 带入事务号供 echo 绑定
 		// ④ 单一串行 step (同版快照进出)
-		out = CycleOutput{};
+		auto & slot = out_ch_.write();
+		slot.prepare();
+		auto & out = slot.meta;
 		const auto sr = plugin_raw_->step(input, out);
-		if (sr == unistackbot_algorithm::StepResult::kFault)
+		if (!slot.valid() || sr == unistackbot_algorithm::StepResult::kFault)
 		{
+			latchProtection();
 			// 故障: 状态置 Fault, 循环保 (插件自持安全语义), 不再外发新参考
 			last_state_.store(unistackbot_algorithm::AlgorithmState::kFault,
 				std::memory_order_release);
@@ -302,11 +321,11 @@ void AlgorithmRuntime::workerMain()
 		else
 		{
 			// ⑤ 输出发布 (RT 取) + 状态/代次缓存 + 账本 + 事件
-			(void)out_ch_.publish(&out, 1);
+
 			last_state_.store(out.state, std::memory_order_release);
 			last_epoch_.store(out.output_epoch, std::memory_order_release);
 			accountPlanResults(out);
-			for (std::size_t i = 0; i < out.event_count; ++i)
+			for (std::size_t i = 0; i < out.events.count; ++i)
 			{
 				if (event_cb_)
 				{
@@ -317,6 +336,7 @@ void AlgorithmRuntime::workerMain()
 					protection_latched_.store(true, std::memory_order_release);   // 内部失效停 → 保护锁存
 				}
 			}
+			out_ch_.publish();
 		}
 		// ⑥ 节拍 (非 RT 线程 sleep; 相位漂移可容忍, 五方法串行是硬约束)
 		const auto next = cycle_start + std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -326,54 +346,53 @@ void AlgorithmRuntime::workerMain()
 	worker_exited_.store(true, std::memory_order_release);
 }
 
+Admission AlgorithmRuntime::submitCommand(const AlgorithmCommand & command, const ObservationView & observation)
+{
+	using unistackbot_algorithm::CommandType;
+	const bool plan = command.type == CommandType::kJointPlan || command.type == CommandType::kCartesianPlan ||
+		command.type == CommandType::kCartesianPlanOffset;
+	if (!plan) return plugin_raw_->submit(command, observation);
+
+	// Only the worker inserts entries. Reserve room before allowing a new plan to execute.
+	PlanLedgerEntry entry;
+	const bool known = queryReceipt(command.request_id, entry);
+	if (!known && ledger_.size() == ledger_.capacity())
+		return {AdmissionKind::kRejected, unistackbot_algorithm::AdmissionReason::kCapacity, 0, false};
+
+	const Admission admission = plugin_raw_->submit(command, observation);
+	if (!known && admission.kind == AdmissionKind::kAccepted) {
+		entry.request_id = command.request_id;
+		entry.module_sequence = admission.module_sequence;
+		entry.state = 2;
+		std::lock_guard<std::mutex> lock(ledger_mu_);
+		ledger_.push_back(entry);
+	}
+	return admission;
+}
+
 void AlgorithmRuntime::accountPlanResults(CycleOutput & out)
 {
-	for (std::size_t i = 0; i < out.plan_result_count; ++i)
-	{
-		const auto & d = out.plan_results[i];
-		std::lock_guard<std::mutex> lk(ledger_mu_);
-		bool found = false;
-		for (auto & e : ledger_)
-		{
-			if (std::memcmp(e.request_id.bytes, d.request_id.bytes, sizeof(e.request_id.bytes)) == 0)
-			{
-				e.final_state = d;
-				e.state = 4;   // Completed (终态入账)
-				e.completed_ns = static_cast<std::uint64_t>(
-					std::chrono::duration_cast<std::chrono::nanoseconds>(
-						std::chrono::steady_clock::now().time_since_epoch()).count());
-				found = true;
-				break;
-			}
-		}
-		if (!found)
-		{
-			PlanLedgerEntry e;
-			e.request_id = d.request_id;
-			e.module_sequence = d.module_sequence;
-			e.final_state = d;
-			e.state = 4;
-			e.completed_ns = static_cast<std::uint64_t>(
-				std::chrono::duration_cast<std::chrono::nanoseconds>(
-					std::chrono::steady_clock::now().time_since_epoch()).count());
-			ledger_.push_back(e);
-		}
+	for (std::size_t i = 0; i < out.plan_results.count; ++i) {
+		const auto & delivery = out.plan_results[i];
+		PlanLedgerEntry completed;
+		completed.request_id = delivery.request_id;
+		completed.module_sequence = delivery.module_sequence;
+		completed.final_state = delivery;
+		completed.state = 4;
+		completed.completed_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+			std::chrono::steady_clock::now().time_since_epoch()).count();
+		std::lock_guard<std::mutex> lock(ledger_mu_);
+		auto it = std::find_if(ledger_.begin(), ledger_.end(), [&](const auto & entry) {
+			return std::memcmp(entry.request_id.bytes, delivery.request_id.bytes, sizeof(delivery.request_id.bytes)) == 0;
+		});
+		if (it != ledger_.end()) *it = completed;
+		else if (ledger_.size() < ledger_.capacity()) ledger_.push_back(completed);
+		else { latchProtection(); return; }
 	}
-	// 终态先入账后通知 (账本更新完成才回调)
-	if (out.plan_result_count != 0 && plan_cb_)
-	{
-		std::lock_guard<std::mutex> lk(ledger_mu_);
-		for (std::size_t i = 0; i < out.plan_result_count; ++i)
-		{
-			for (const auto & e : ledger_)
-			{
-				if (std::memcmp(e.request_id.bytes, out.plan_results[i].request_id.bytes,
-						sizeof(e.request_id.bytes)) == 0)
-				{
-					plan_cb_(e);
-					break;
-				}
-			}
+	if (plan_cb_) {
+		for (std::size_t i = 0; i < out.plan_results.count; ++i) {
+			PlanLedgerEntry entry;
+			if (queryReceipt(out.plan_results[i].request_id, entry)) plan_cb_(entry);
 		}
 	}
 }

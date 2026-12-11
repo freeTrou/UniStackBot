@@ -172,6 +172,7 @@ install(FILES uni_joint_state_broadcaster/uni_joint_state_broadcaster.xml
 # RT 只交换快照。参数定插件与资源 (arms_host/torso_host 同一类型)。
 add_library(algorithm_host SHARED
   algorithm_host/algorithm_host_controller.cpp
+  runtime/plugin_loader.cpp
   runtime/runtime_context.cpp
 )
 target_compile_features(algorithm_host PUBLIC cxx_std_17)
