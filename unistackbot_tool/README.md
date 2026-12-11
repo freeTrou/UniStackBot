@@ -1,9 +1,11 @@
 # unistackbot_tool · 工具程序容器包
 
-> 2026-10-10 立项（用户裁决）: 工程工具程序统一落点。首件 = **数据录制规范 v1.1**
+> 2026-10-10 立项（用户裁决）: 工程工具程序统一落点。首件 = **数据录制规范 v1.2**
 > 的实现工具; 后续工具（标定辅助/诊断/批量分析）都进本包。纯脚本零编译, 链路契约的独立消费者。
 
-## 数据录制规范 v1.1
+## 数据录制规范 v1.2
+
+运行 `ros2 run unistackbot_tool record_verify.sh tracking --duration 15` 会保留标准话题，并按当前 ROS 图发现宿主的 command/state 话题。能读取控制器生命周期时，仅自动选择 active 实例。用 `--host left_arm_host --host right_arm_host` 可显式选择多个宿主，包括计划在录制期间激活的实例。`metadata.yaml` 的 `hosts` 和 `topics` 都是 YAML 列表；无宿主时 `hosts` 为空列表。
 
 > v1.1 (2026-10-12): 必录集 +4 (笛卡尔域意图/分段 + 错误板 + EE 真值);
 > sidecar +sim_time 字段。话题名同步当日接口定名 (CM target→command, control→pause)。
