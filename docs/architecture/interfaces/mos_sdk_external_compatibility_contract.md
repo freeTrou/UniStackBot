@@ -1,6 +1,6 @@
 # MOS SDK外部兼容性约束
 
-状态：**完整保留外部接口是用户已确定的硬性条件**。2026-11-05已确定ros2_control唯一管理，实施按[总计划v2](../plans/robot_control_execution_plan_v1.1.md)连续推进；本文件是外部兼容约束，不是暂停指令。
+状态：**完整保留外部接口是用户已确定的硬性条件**。2026-11-05已确定ros2_control唯一管理，实施按[总计划v2](../history/2026-11-06_rc00r_migration_plans/robot_control_execution_plan_v1.1.md)连续推进；本文件是外部兼容约束，不是暂停指令。
 
 **评审配套**：[统一接口评审稿](../history/reviews/robot_control_interface_spec_v0.1.md)、[固定源码基线全文](mos_sdk_external_baseline_c54fc11.md)和[来源/hash清单](mos_sdk_external_baseline_c54fc11.json)。公共头、实际Python绑定和全部IDL已从固定Git对象提取；它们提供对比依据，不替代原业务运行及ABI验收。
 

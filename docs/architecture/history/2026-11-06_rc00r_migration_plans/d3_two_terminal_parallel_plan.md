@@ -32,7 +32,7 @@ B 如需 IDL 增补，把具体字段交给 A；A 如需装配/CMake 改动交�
 
 ### A 第一段：RC-00/01 与契约交接
 
-1. 记录工作区 arm HEAD/dirty 与来源，保留现有所有修复。按[算法规范](../interfaces/control_algorithm_contract_v1.md)发布 ABI=2 目标字段及通道掩码，先让 B 获得可编译头/IDL，不先做完整卸载压力。
+1. 记录工作区 arm HEAD/dirty 与来源，保留现有所有修复。按[算法规范](../../interfaces/control_algorithm_contract_v1.md)发布 ABI=2 目标字段及通道掩码，先让 B 获得可编译头/IDL，不先做完整卸载压力。
 2. ArmController 原锁域中落实完整目标校验后提交；保留相同模式计划替代/拒绝/取消事实。
 3. 抽 advanceOneCycle，生产内核移除自主线程/start/sleep/CPU 绑定；mode、soft-stop、计划状态继续由真实执行维护。实现同版 ExecutionSnapshot。
 4. 适配 step 直接喂观测→推进一次→读快照。显式 kSetMode，普通目标错模式=19；删除 ensureMode/ModeSnapshot/rollback/cache 重放。

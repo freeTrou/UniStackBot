@@ -1,6 +1,6 @@
 # 实施与退出责任清单 v2
 
-更新：2026-11-06。按[总计划RC-00～08](../plans/robot_control_execution_plan_v1.1.md)执行；旧D0～D7编号仅留历史定位，不另起任务路线。当前状态查[状态表](../plans/robot_control_execution_status.yaml)。
+更新：2026-11-06。按[总计划RC-00～08](../history/2026-11-06_rc00r_migration_plans/robot_control_execution_plan_v1.1.md)执行；旧D0～D7编号仅留历史定位，不另起任务路线。当前状态查[状态表](../history/2026-11-06_rc00r_migration_plans/robot_control_execution_status.yaml)。
 
 ## 1. 改动清单
 

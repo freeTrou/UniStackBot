@@ -1,6 +1,6 @@
 # robot_control 内部 ROS API v2：业务目标与真实状态
 
-更新：2026-11-06。内部未发布接口按本目标一次落位；外部mos_sdk_msgs、SDK和三个原Action不改。[总计划](../plans/robot_control_execution_plan_v1.1.md)规定实施顺序，[算法契约](control_algorithm_contract_v1.md)规定ABI=2；旧D0草案已归档，不据此同时实现另一套管理面。
+更新：2026-11-06。内部未发布接口按本目标一次落位；外部mos_sdk_msgs、SDK和三个原Action不改。[总计划](../history/2026-11-06_rc00r_migration_plans/robot_control_execution_plan_v1.1.md)规定实施顺序，[算法契约](control_algorithm_contract_v1.md)规定ABI=2；旧D0草案已归档，不据此同时实现另一套管理面。
 
 ## 1. 归属与唯一入口
 

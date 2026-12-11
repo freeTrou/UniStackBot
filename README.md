@@ -1,10 +1,6 @@
 # UniStackBot
 
-> **当前仓库维护说明**：
-> - **日志组件**：本仓统一保持自研 [`unistackbot_common/ulog/`](unistackbot_common/README.md)（不采用 `mos_log`，工作区临时引入的 `mos_log` 改动需完整回退到 `ulog`）。
-> - **模型资产边界**：本仓不内置 MOS 机型 URDF/mesh（`unistackbot_description/mobile_manipulators/mos_p20/` 与 `rviz_mos_p20.rviz` 移出本仓，按需由外部路径提供）。
-> - **本仓整理任务单（Codex）**：见 [codex_repo_cleanup_and_ulog_task.md](docs/architecture/plans/codex_repo_cleanup_and_ulog_task.md)；总体控制栈改造架构见 [架构与计划导航](docs/architecture/README.md)。
-> - **工作区状态注意**：当前 `unistackbot` 分支存在较多未提交改动，且根目录存在 `COLCON_IGNORE`（如在本仓直接 `colcon build` 需确认忽略标记与构建前缀）。
+19 个通用框架包可通过 `colcon build --packages-skip mos_compat` 单独构建。唯一产品示范包 [mos_compat](unistackbot_products/mos_compat/README.md) 承接 MOS 配置、网关和插件，模型资产由外部提供。日志统一使用 `unistackbot_common/ulog`。
 
 面向通用机器人的实时控制框架（ROS 2 Humble）。分层架构：硬件抽象、运动控制、模型描述、系统启动解耦。当前仓内参考本体：**Piper**（6 关节 + 夹爪）、**arm7_test**（7 关节测试臂）与 **StationLite**（双臂，Lumos）。
 

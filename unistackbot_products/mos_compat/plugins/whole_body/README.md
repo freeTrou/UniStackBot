@@ -1,15 +1,13 @@
-# whole_body/ —— 全身/上身多任务解算缝 (契约 + 参考实现)
+# MOS 全身 HQP 适配器
 
-> **算法域架构定稿**（2026-11-01）: 本目录住 Pkg 1 (SDK) 的 `whole_body.hpp`（契约）+ Pkg 2 (参考实现) 的三个实现示例。
-> 物理拆分后 `whole_body.hpp` 留 `unistackbot_algorithm`（SDK）; 实现文件迁 `unistackbot_algorithm_solvers`。
-> 详见 `docs/architecture/history/discussions/algorithm_architecture.md`（normative）。
+本目录包含产品插件的 HQP 适配器、编译哨兵与厂商接口头快照。WholeBodySolver 契约位于 `unistackbot_algorithm/whole_body`，通用双臂 DLS 实现位于 `unistackbot_algorithm_solvers/whole_body`。
 
 ## 给算法作者的三步（维护者入口，从这读起）
 
 如果你是带着自己求解器算法来的（如 mos arm_controller 作者），迁移路径只有三步，全程**不需要学 ros2_control/launch/总线**：
 
 1. **读契约**：`whole_body.hpp`（50 行）——你的数学要套进去的全部形状；你的线程/锁/模式机不搬（宿主壳已备等价物，对照表在你家仓 `mos/docs/00-lumos-unified-base-ode.md` 附录 E.2）。
-2. **审适配层**：`upper_body_hqp_mos.hpp` 是框架侧已替你写好的适配件（mos 数学零改动）——你要做的是审它，特别是下面这张**行为变更对照表**（co-sign 签的就是这张）：
+2. **审适配层**：`upper_body_hqp_mos.hpp` 是产品包的适配件（mos 数学零改动）——你要做的是审它，特别是下面这张**行为变更对照表**（co-sign 签的就是这张）：
 3. **做手术**：手术清单行级版在 ODE 附录 E.4（你家仓 docs/）；净效果是你的代码变小。
 
 **行为变更对照表（重宿管 vs mos 原行为）**
@@ -22,7 +20,7 @@
 | 不可达 | bool 混杂所有失败 | `UNREACHABLE` 独立分类（预检） | 上层可向用户反馈"目标给远了" |
 | 目标映射 | 左右手双参数焊死 | goals **按名**映射左右槽（序无关） | 拓扑出签名（同实现可服务单臂手术后形态） |
 
-**仿真层验证路径**：验证阶段**直接实例化**（`new UpperBodyHqpMos` + 喂 input 对拍），零 ROS 零插件；插件注册是 M6 壳的事，届时三行照 `ik_plugins/` 抄。链接需 mos 实现体（vendor 头只保编译）。
+插件注册文件为 `../mos_whole_body_plugins.xml`，使用厂商求解器时须提供配套的 arm 安装前缀。
 
 ---
 
@@ -40,14 +38,6 @@
 - 来源: `mos/arm_controller/include/arm_controller/{types.h, wbc_controller/wbc_solver.h}`, 快照 2026-10-29 (合并过渡期资产; 维护者吸收后按外部仓模式收敛, 届时本目录可删)。
 - **唯一 patch**: `wbc_solver.h` 的 `#include "arm_controller/types.h"` → `#include "types.h"` (同目录相对引用, 脱离 mos 目录树编译)。
 - 依赖闭包: 两头只需 Eigen (pimpl 把 pinocchio/qpOASES/yaml-cpp 藏在实现侧)——**编译适配层零额外依赖; 链接需 mos 实现体** (在 mos 仓, 或未来可选子库)。
-
-## 规范检查命令 (g++ 直编, 零 ROS)
-
-```bash
-cd unistackbot_algorithm
-g++ -std=c++17 -Wall -Wextra -fsyntax-only -I. -I/usr/include/eigen3 \
-    whole_body/upper_body_hqp_mos.hpp
-```
 
 ## 实例暴露的契约缺口
 

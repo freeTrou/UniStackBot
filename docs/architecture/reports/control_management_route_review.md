@@ -1,6 +1,6 @@
 # 控制管理路线复核：原 MOS 主干与 ros2_control
 
-日期：2026-11-05。本文保留路线裁决前的源码评估；用户随后已确定ros2_control唯一管理，执行以[总计划v2](../plans/robot_control_execution_plan_v1.1.md)为准。本文不是另一份执行计划。本轮未改控制代码、未构建或连接设备，不以历史 E2E 成绩证明本建议已实现。
+日期：2026-11-05。本文保留路线裁决前的源码评估；用户随后已确定ros2_control唯一管理，执行以[总计划v2](../history/2026-11-06_rc00r_migration_plans/robot_control_execution_plan_v1.1.md)为准。本文不是另一份执行计划。本轮未改控制代码、未构建或连接设备，不以历史 E2E 成绩证明本建议已实现。
 
 ## 1. 结论与适用条件
 

@@ -1,6 +1,6 @@
 # 配置所有权与装配 v2
 
-更新：2026-11-06。沿用各仓配置、用户一份deploy的设计，按ros2_control唯一管理实施。字段见[schema](robot_configuration_schema_v1.md)，步骤见[总计划RC-03](../plans/robot_control_execution_plan_v1.1.md)。
+更新：2026-11-06。沿用各仓配置、用户一份deploy的设计，按ros2_control唯一管理实施。字段见[schema](robot_configuration_schema_v1.md)，步骤见[总计划RC-03](../history/2026-11-06_rc00r_migration_plans/robot_control_execution_plan_v1.1.md)。
 
 ## 1. 原MOS怎么做
 

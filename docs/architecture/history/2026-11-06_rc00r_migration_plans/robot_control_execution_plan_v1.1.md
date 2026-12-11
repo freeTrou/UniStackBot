@@ -104,7 +104,7 @@ flowchart TD
 
 配套 remote_hal 另有版本缺口：当前原目录 main@83584f864f0e 的 VRData 没有 SDK 使用的 mode/timestamp。已读引用中 feature/trro-mode@bf0ce2ae73e3 等含这些字段，但不能据此随意改基线。RC-00 核对实际 pkg-config/安装包来源，绑定匹配源码再放入 mos_sources/remote_hal 的 unistackbot；控制主链可先行，原遥操作验收前必须关闭。源码副本清单是时点记录，不代替当前 HEAD/dirty 和实际加载库检查。
 
-详细证据见[路线复核](../reports/control_management_route_review.md)。release 构造器中的旧查询循环已注释，不能继续拿“构造期 1000 次查询/退出进程”否定该基线；本方案选择已有 UDP 后端是为了单一路径和复用已完成工作。
+详细证据见[路线复核](../../reports/control_management_route_review.md)。release 构造器中的旧查询循环已注释，不能继续拿“构造期 1000 次查询/退出进程”否定该基线；本方案选择已有 UDP 后端是为了单一路径和复用已完成工作。
 
 ## 3. 按仓/模块的最终职责
 
@@ -148,7 +148,7 @@ configure / activate / submit / step / deactivate 五方法保留；它们是 CM
 
 - 原适配 step 先同步有效观测，再 advanceOneCycle，再读同版快照；停止期间观测不断。activate 只用真实观测初始化，不 start 线程。
 - InterfaceReference 已能表达位置、速度、力矩/前馈；按通道绑定，不能忽略 channel，也不能只按 resource_index 覆盖同一个 position；装配声明实际 command 通道，能力声明可用 reference 通道，两者校验后区分 reference-only 输出。
-- CycleOutput 一次补齐真实模式、原软停和碰撞事实的最小字段；已有参考序号/时间/结果端口继续复用。与 ControlState/SubmitCommand 响应同批对齐，细项见[算法规范](../interfaces/control_algorithm_contract_v1.md)。内部 ABI 目标=2，全部消费者重编；外部 mos_sdk_msgs/SDK 布局不变。
+- CycleOutput 一次补齐真实模式、原软停和碰撞事实的最小字段；已有参考序号/时间/结果端口继续复用。与 ControlState/SubmitCommand 响应同批对齐，细项见[算法规范](../../interfaces/control_algorithm_contract_v1.md)。内部 ABI 目标=2，全部消费者重编；外部 mos_sdk_msgs/SDK 布局不变。
 - 非计划命令 module_sequence=0；每次实际 Accepted 才推进命令代次。输出参考 epoch/时间只在真实新生产点绑定，NoNewReference 不刷新旧参考年龄。仅模式变化也须有真实状态/同步应答。
 - PlanResultDelivery 必须在 worker 中先入账、再发布通知，不能只经“最新参考”覆盖通道。拒绝、被替代、取消、执行失败分开。
 
@@ -307,6 +307,6 @@ RC-08。按固定基线逐文件核对公共头、pybind、IDL/身份、QoS/TF/�
 - 记录代码完成、本地通过、部署、实机通过四层；本计划批准的是实现路线，文档更新不代表代码已完成。未经验证不把任何目标字段写成当前事实。
 - 每个里程碑报告包含：最终改动/退出入口、源码与实际产物来源、逐项验收命令/结果、未覆盖能力及下一步；现场数值不能靠猜测补齐。
 
-接口细项分别见[算法规范](../interfaces/control_algorithm_contract_v1.md)、[生命周期](../interfaces/lifecycle_and_safety_contract_v1.md)、[内部ROS](../interfaces/robot_control_ros_api_v1.md)和[迁移清单](../interfaces/migration_change_list_v1.md)。本轮单一管理条款覆盖它们的旧“原模块自带线程/整件托管”措辞；字段语义按更新后的对应正文执行。冻结外部基线和历史证据不改。
+接口细项分别见[算法规范](../../interfaces/control_algorithm_contract_v1.md)、[生命周期](../../interfaces/lifecycle_and_safety_contract_v1.md)、[内部ROS](../../interfaces/robot_control_ros_api_v1.md)和[迁移清单](../../interfaces/migration_change_list_v1.md)。本轮单一管理条款覆盖它们的旧“原模块自带线程/整件托管”措辞；字段语义按更新后的对应正文执行。冻结外部基线和历史证据不改。
 
 CM/RM 职责依据 [Humble 架构](https://control.ros.org/humble/doc/getting_started/getting_started.html)；实时回调与接口声明依据[控制器开发说明](https://control.ros.org/humble/doc/ros2_controllers/doc/writing_new_controller.html)；硬件生命周期和模式切换依据[硬件组件说明](https://control.ros.org/humble/doc/ros2_control/hardware_interface/doc/writing_new_hardware_component.html)。不依赖未核实的更新版异步控制器特性。

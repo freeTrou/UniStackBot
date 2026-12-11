@@ -1,6 +1,6 @@
 # 生命周期与停止契约 v2：CM 委派与单步计算
 
-更新：2026-11-06。当前终态规范，替代旧“原模块线程＋宿主线程”的组织。实际状态查[状态表](../plans/robot_control_execution_status.yaml)，实施与范围见[总计划](../plans/robot_control_execution_plan_v1.1.md)。
+更新：2026-11-06。当前终态规范，替代旧“原模块线程＋宿主线程”的组织。实际状态查[状态表](../history/2026-11-06_rc00r_migration_plans/robot_control_execution_status.yaml)，实施与范围见[总计划](../history/2026-11-06_rc00r_migration_plans/robot_control_execution_plan_v1.1.md)。
 
 ## 1. 管理关系与局部状态
 

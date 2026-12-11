@@ -1,10 +1,12 @@
 # mos_compat —— /sdk 接口网关（产品线 API 层）
 
-> **定位**：纯词汇翻译层（零控制逻辑，安全全在控制器）；存在理由 = 框架不学产品词汇。
+> **SDK 网关职责**：词汇翻译（零控制逻辑，安全全在控制器）；存在理由 = 框架不学产品词汇。
 > **/sdk 面 = mos_sdk SDK_V2 逐项对齐**：13 订阅 + 9 服务 + `/sdk/status` 状态板
 > （QoS 精确对齐：命令 best_effort / 规划 reliable）。机型差异住参数
-> （bringup `config/<robot>_controllers.yaml` 的 `mos_sdk_interface:` 段）——新机型 = 新 yaml 段，代码零改动。
+> （本包 `config/<robot>_controllers.yaml` 的 `mos_sdk_interface:` 段）——新机型 = 新 yaml 段，代码零改动。
 > 一键整机：`ros2 launch mos_compat sdk_machine.launch.py robot:=mos_p20 [backend:=udp_board fake_board:=true]`。
+
+MOS 专属算法由 `plugins/` 导出，配置与调试入口分别位于 `config/`、`launch/` 和 `scripts/`。部署时将配方的模型路径指向外部资产。未配置厂商库前缀时可构建产品包；启用相应插件需提供配套前缀。
 
 ## 已对齐面（2026-11-02 实测）
 

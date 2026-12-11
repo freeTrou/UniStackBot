@@ -1,6 +1,6 @@
 # robot_control 架构基线 v2：单一管理
 
-更新：2026-11-06。用户已确定；文件名保留现有引用。替代旧“完整 ArmController 自主线程经 Runtime 再宿主化”的运行组织，保留原算法、外部兼容和配置归属。实施只读[总计划](../plans/robot_control_execution_plan_v1.1.md)，实际状态只查[状态表](../plans/robot_control_execution_status.yaml)。
+更新：2026-11-06。用户已确定；文件名保留现有引用。替代旧“完整 ArmController 自主线程经 Runtime 再宿主化”的运行组织，保留原算法、外部兼容和配置归属。实施只读[总计划](../history/2026-11-06_rc00r_migration_plans/robot_control_execution_plan_v1.1.md)，实际状态只查[状态表](../history/2026-11-06_rc00r_migration_plans/robot_control_execution_status.yaml)。
 
 ## 1. 不变目标
 

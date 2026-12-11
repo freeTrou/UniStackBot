@@ -1,12 +1,6 @@
 # 项目文档
 
-## 本仓整理与当前任务（Codex）
-
-当前 `UniStackBot` 仓保持自研 `unistackbot_common/ulog`、不内置 MOS URDF/mesh。具体代码回退、模型移除、dirty 状态保护与验收清单见 [Codex 本仓整理任务单](architecture/plans/codex_repo_cleanup_and_ulog_task.md)。
-
-## 控制架构与当前实施
-
-从[架构与计划总入口](architecture/README.md)开始。开工仅需[实施总计划](architecture/plans/robot_control_execution_plan_v1.1.md)、[执行状态表](architecture/plans/robot_control_execution_status.yaml)和[双终端任务单](architecture/plans/d3_two_terminal_parallel_plan.md)。接口字段按[规范目录](architecture/interfaces/README.md)查阅，不从历史报告恢复“下一步”。
+框架由 19 个通用包组成，产品示范包 mos_compat 单向消费框架。开发入口见 [架构导航](architecture/README.md) 和 [执行任务单](architecture/plans/README.md)。
 
 ## 专题资料
 

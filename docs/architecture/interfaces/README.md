@@ -1,6 +1,6 @@
 # 当前接口规范
 
-更新：2026-11-06。配合[总计划v2](../plans/robot_control_execution_plan_v1.1.md)执行；目标字段尚待实现，进度只查[状态表](../plans/robot_control_execution_status.yaml)。
+更新：2026-11-06。配合[总计划v2](../history/2026-11-06_rc00r_migration_plans/robot_control_execution_plan_v1.1.md)执行；目标字段尚待实现，进度只查[状态表](../history/2026-11-06_rc00r_migration_plans/robot_control_execution_status.yaml)。
 
 | 文件 | 职责 |
 |---|---|

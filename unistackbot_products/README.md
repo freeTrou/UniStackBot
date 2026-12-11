@@ -1,12 +1,5 @@
-# unistackbot_products/ —— 产品域（ODE §3.6 一仓两域）
+# 产品域
 
-> 2026-10-30 随 Phase 0A 立骨架（首次实使用）。**框架域（UniStackBot 各包）只进机制；
-> 机型资产/兼容门面/出货技能住本域**——外部贡献者 PR 不触框架包的物理落点。
+[mos_compat](mos_compat/README.md) 是本仓唯一产品示范包。MOS 配方和控制配置位于 `config/`，启动与调试入口位于 `launch/` 和 `scripts/`，专属求解器位于 `plugins/`。MOS 模型由外部路径提供。
 
-| 子域 | 内容 | 首件 |
-|---|---|---|
-| `mos_compat/` | MosCompat 门面 + /sdk ROS 面节点（Phase 2 落） | — |
-
-> **资产边界更新**：本仓库不再在 `unistackbot_description/mobile_manipulators/mos_p20/` 中内置 MOS URDF/mesh 资产（由 Codex 任务移除，改由外部资产路径按需提供）；本目录仅保留产品软件兼容层（如 `mos_compat`）。
-
-约定：机型包命名 `<machine>_description`；CODEOWNERS 随第一个外部维护者进来时补。
+产品包单向依赖框架。只构建 19 个通用包时使用 `colcon build --packages-skip mos_compat`。

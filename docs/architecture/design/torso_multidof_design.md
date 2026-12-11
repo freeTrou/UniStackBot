@@ -1,4 +1,4 @@
-> 2026-11-05单一管理更新：躯干与双臂均是同一CM所属AlgorithmHost实例，原计算内核无自主线程。按[总计划v2](../plans/robot_control_execution_plan_v1.1.md)实施，本文不另设执行步骤。
+> 2026-11-05单一管理更新：躯干与双臂均是同一CM所属AlgorithmHost实例，原计算内核无自主线程。按[总计划v2](../history/2026-11-06_rc00r_migration_plans/robot_control_execution_plan_v1.1.md)实施，本文不另设执行步骤。
 
 # 多自由度躯干与部分装配设计补充
 
