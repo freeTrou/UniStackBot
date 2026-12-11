@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>unistackbot_common</name>
+  <version>0.1.0</version>
+  <description>Portable real-time utilities and vendored Ruckig.</description>
+  <maintainer email="todo@todo.todo">UniStackBot</maintainer>
+  <license>TODO: Declaration of license</license>
+  <buildtool_depend>cmake</buildtool_depend>
+  <export>
+    <build_type>cmake</build_type>
+  </export>
+</package>
