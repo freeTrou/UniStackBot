@@ -1,0 +1,7 @@
+# mos_p20 UDP 配方健康伴生开关 (mock 共用 yaml 不加载本文件)
+joint_state_broadcaster:
+  ros__parameters:
+    publish_feedback_health: true   # /joint_state_broadcaster/joint_states_health (DynamicJointState)
+ee_state_broadcaster:
+  ros__parameters:
+    publish_feedback_health: true   # D2 (EEB 批): FK 失效门控

@@ -1,0 +1,33 @@
+# mos_p20 部署装配 (D3-B, schema deploy/2): 用户只选 robot + parts, 其余派生。
+# parts 仅列本次接入部位: motion=true = 普通命令权限; false/缺省 = 仅反馈;
+# 未列部位不装配逻辑状态/命令 (物理槽位仍按板库存处理, 不伪装 reserved)。
+# 装配器 (deploy_assemble.py / recipe_assembly) 从本文件 + 既有资产派生:
+#   有效关节表、运动允许集、派生 profile、算法实例配置、控制器清单——
+#   不要求用户另改 profile / xacro 开关 / 控制器关节名单 (configuration_rule)。
+# 旧 deploy/1 (profile 配方) 文件仍被 deploy_assemble 兼容解析, 旧回归入口不受影响。
+schema: deploy/2
+robot: mos_p20
+
+parts:
+  arms: {motion: true}
+  torso: {motion: true}
+
+assets:                      # 既有资产引用 (不复制参数)
+  parts_catalog: mos_p20_parts.yaml
+  topology: mos_p20_topology.yaml
+  board_layout: mos_p20_board_layout.yaml
+  torso_algorithm: mos_p20_torso_algorithm.yaml
+  # 使用前请将下方模型路径替换为外部 MOS 模型路径。
+  model: "$(find unistackbot_description)/mobile_manipulators/mos_p20/urdf/mos_p20.urdf.xacro"
+  controllers: mos_p20_d3_controllers.yaml
+
+# 模型 xacro args (装配入口透传给 xacro 命令)。板端点 = 部署值 (非机型资产):
+# 本批双终端并行回环模拟段 B = 板 12087 / 本地 12091 (A = 12086/12090);
+# 真机部署值现场定。bus4_ctrl_word: 仅本回环模拟放开 (0x04, 让模拟升降经过允许
+# 运动的模拟模式); 实机 bus4 模式/参数未知 = 保持 0x00 拒开, 不放开实机验证。
+xacro_args:
+  backend: udp_board
+  board_ip: 127.0.0.1
+  board_port: 12087
+  bind_port: 12091
+  bus4_ctrl_word: "0x04"

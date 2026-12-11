@@ -11,7 +11,7 @@ args:
   backend     kinematic (mock 默认) | udp_board
   board_ip / board_port / bind_port   udp_board 部署值 (透传 bringup)
   fake_board  true 时拉起 fake_board_daemon (仅 udp_board 有意义; 真机部署不拉)
-  js_controllers  四件式 JS 实例表 (默认 mos_p20 编组)
+  js_controllers  默认 auto = control.launch 按配方推导 (D2-P1); 显式列表过权限校验
   use_rviz    透传 bringup
 """
 import os
@@ -64,6 +64,7 @@ def generate_launch_description():
             'board_port': LaunchConfiguration('board_port'),
             'bind_port': LaunchConfiguration('bind_port'),
             'js_controllers': LaunchConfiguration('js_controllers'),
+            'motion_profile': LaunchConfiguration('motion_profile'),
             'use_rviz': LaunchConfiguration('use_rviz'),
         }.items(),
     )
@@ -85,8 +86,10 @@ def generate_launch_description():
         DeclareLaunchArgument('bind_port', default_value='9090'),
         DeclareLaunchArgument('fake_board', default_value='false',
                               description='true = 拉起 FakeBoard (udp_board 联调用)'),
-        DeclareLaunchArgument('js_controllers', default_value='[js_arms, js_head, js_torso, js_gripper]',
-                              description='JS 实例名列表 (随机型编组)'),
+        DeclareLaunchArgument('motion_profile', default_value='arm_lift',
+                              description='运动配方 (arms | arm_lift); bringup 解析→xacro param'),
+        DeclareLaunchArgument('js_controllers', default_value='auto',
+                              description='JS 实例列表: auto = control.launch 按配方推导 (arms→[js_arms]; arm_lift→[js_arms, js_torso]); 显式列表过权限校验'),
         DeclareLaunchArgument('use_rviz', default_value='false'),
         chain,
         fake_board,

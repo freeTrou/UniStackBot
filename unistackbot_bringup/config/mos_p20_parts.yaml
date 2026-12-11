@@ -1,0 +1,15 @@
+# mos_p20 部位目录 (D3-B, schema parts/1) —— 机型资产: 通用部位名 → topology 组引用。
+# 用户部署 (deploy/2) 只写部位名 + motion; 关节名单/顺序由本目录 + topology 派生,
+# 不要求用户另改 profile/xacro 开关/控制器关节名单 (configuration_rule)。
+# torso = 通用躯干部位 (torso_multidof_design.md): MOS 内部映射 body_lift 组/body_joint,
+# 第二机型只换 robot 与其自有目录, 通用层不写死单轴或 height。
+# chassis = 底盘轮系: 物理槽位在板库存 (mos_p20_board_layout.yaml) 保留, 本批无逻辑
+# 运动通道 (physical_only) —— 选中也不导出逻辑关节, motion=true 拒 (无通道资产)。
+schema: parts/1
+machine: mos_p20
+parts:
+  arms: {groups: [left_arm, right_arm]}
+  torso: {groups: [body_lift]}
+  head: {groups: [head]}
+  grippers: {groups: [grippers]}
+  chassis: {groups: [], physical_only: true}

@@ -56,6 +56,7 @@ def _launch_setup(context):
     board_ip = LaunchConfiguration('board_ip').perform(context)
     board_port = LaunchConfiguration('board_port').perform(context)
     bind_port = LaunchConfiguration('bind_port').perform(context)
+    motion_profile = LaunchConfiguration('motion_profile').perform(context)   # D2-R2: 运动配方选择
 
     robot_description_content = Command([
         FindExecutable(name='xacro'), ' ', xacro_path,
@@ -65,6 +66,7 @@ def _launch_setup(context):
         ' board_ip:=', board_ip,
         ' board_port:=', board_port,
         ' bind_port:=', bind_port,
+        ' motion_profile:=', motion_profile,
     ])
 
     robot_state_publisher = Node(
@@ -76,6 +78,7 @@ def _launch_setup(context):
         output='screen',
     )
 
+    # D2-R4 (修2): 健康伴生开关限定 UDP 配方 (mock 共用 yaml 默认关)
     controllers_yaml = os.path.join(
         get_package_share_directory(config_pkg),
         'config', f'{robot}_controllers.yaml',
@@ -91,8 +94,65 @@ def _launch_setup(context):
         {'robot_description': ParameterValue(robot_description_content, value_type=str)},
         controllers_yaml,
     ]
+    # D2-R4 (修2): 健康伴生开关限定 UDP 配方——独立 params 文件, backend=udp_board 才加载
+    udp_health_yaml = os.path.join(get_package_share_directory('unistackbot_bringup'),
+                                   'config', f'{robot}_udp_health.yaml')
+    if backend == 'udp_board':
+        if not os.path.isfile(udp_health_yaml):
+            raise RuntimeError(f'udp_board 配方缺健康参数文件: {udp_health_yaml}')
+        cm_parameters.append(udp_health_yaml)
     if bus_hz:
         cm_parameters.append({'update_rate': int(bus_hz)})
+
+    # ── D2-P1 启动装配联动: 配方 → JS 启动列表 ──
+    # 权限轴权威 = profile (udp_board: URDF 携带 motion_profile_file, RobotSystem 导出
+    # 按 motion 裁剪) → JS 启动列表必须与导出一致 (认领 ⊆ 允许集)。
+    # C1 解析复用 (单一解析权威 = recipe_assembly; deploy_assemble 同源)。
+    # kinematic (mock 回归链) 无权限轴: auto = yaml type 发现 (verify/mujoco-gz 同款),
+    # 显式列表直通 (行为不变)。js_head/js_gripper 等未授权实例不启动 (反馈仍全保留)。
+    from unistackbot_bringup.recipe_assembly import (
+        RecipeError, derive_js_controllers, js_instances_from_controllers_yaml,
+        load_allow_set,
+    )
+    js_ctrls_raw = LaunchConfiguration('js_controllers').perform(context).strip()
+    config_share = get_package_share_directory(config_pkg)
+    topology_yaml = os.path.join(config_share, 'config', f'{robot}_topology.yaml')
+    profile_yaml = os.path.join(config_share, 'config', f'{robot}_{motion_profile}_profile.yaml')
+    allow_set = None
+    if backend == 'udp_board':
+        for asset in (topology_yaml, profile_yaml):
+            if not os.path.isfile(asset):
+                raise RuntimeError(f'udp_board 配方链缺配方资产: {asset}')
+        try:
+            allow_set, _, profile_name = load_allow_set(topology_yaml, profile_yaml)
+        except RecipeError as e:
+            raise RuntimeError(f'配方解析失败 ({motion_profile}): {e}')
+    else:
+        profile_name = motion_profile
+
+    if js_ctrls_raw == 'auto':
+        instances = js_instances_from_controllers_yaml(controllers_yaml)
+        if not instances:
+            raise RuntimeError(f'controllers yaml 无 JointStreamController 实例 (auto 无从推导): {controllers_yaml}')
+        if allow_set is not None:
+            js_ctrls, skipped = derive_js_controllers(instances, allow_set)
+            print(f"[control.launch] 配方推导 (profile={profile_name}, 允许 {len(allow_set)} 轴): "
+                  f"启动 {js_ctrls}" + (f"; 跳过 {skipped}" if skipped else ""))
+        else:
+            js_ctrls = sorted(instances)
+            print(f"[control.launch] yaml type 发现: 启动 {js_ctrls}")
+    else:
+        js_ctrls = [s.strip() for s in js_ctrls_raw.strip('[]').split(',') if s.strip()]
+        if allow_set is not None:
+            # 显式覆盖过权限校验: 每个显式实例须满足 认领 ⊆ 允许集 (fail-fast, 不静默放行)
+            instances = js_instances_from_controllers_yaml(controllers_yaml)
+            for name in js_ctrls:
+                if name not in instances:
+                    continue   # 未知实例名交 spawner 报错 (非权限问题, 行为不变)
+                outside = [j for j in instances[name] if j not in allow_set]
+                if outside:
+                    raise RuntimeError(
+                        f"显式 JS 实例 '{name}' 认领超出配方 '{profile_name}' 允许集: {outside}——拒启")
     ros2_control_node = Node(
         package='controller_manager',
         executable='ros2_control_node',
@@ -123,10 +183,7 @@ def _launch_setup(context):
     #   模式 = 一个 spawner 进程传控制器列表, 收拢并发服务调用风暴。--service-call-timeout
     #   30s 让 3 次内建重试变耐心(实测疲劳机硬件 init >4s)。--controller-manager-timeout
     #   默认 0.0 已是永远等服务, 不调。RMW 层 wait 卡死无解, 由流水线 ⓪ 残留检查兜底。
-    # JS 实例名参数化 (2026-10-14 轮式双臂四件式): 默认单实例 (单臂机型零改动),
-    # r1_pro 类双臂机型起链传 js_controllers:="[js_arms, js_torso]"
-    js_ctrls_arg = LaunchConfiguration('js_controllers')
-    js_ctrls = [s.strip() for s in js_ctrls_arg.perform(context).strip('[]').split(',') if s.strip()]
+    # JS 实例名 (2026-10-14 参数化; D2-P1: js_controllers='auto' = 配方/资源表推导, 见上)
     controller_spawners = [
         # 激活组: 一个 spawner 进程按序 load/configure/activate (官方 example_13 模式)
         Node(
@@ -173,8 +230,8 @@ def _launch_setup(context):
 def generate_launch_description():
     return LaunchDescription([
         # DDS 跟随机器默认配置 (~/cyclonedds.xml), launch 不再覆盖
-        DeclareLaunchArgument('js_controllers', default_value='[joint_stream_controller]',
-                              description='JS 实例名列表 (单臂默认; 双臂四件式传 [js_arms, js_torso])'),
+        DeclareLaunchArgument('js_controllers', default_value='auto',
+                              description="JS 实例列表: 'auto' = 推导 (udp_board 按配方允许集; kinematic 按 yaml type 发现); 或显式列表 (udp_board 下过权限校验)"),
         DeclareLaunchArgument('robot',
                               description='机型名(必填), 对应 unistackbot_description/arms/<robot>/ 与 bringup config/<robot>_controllers.yaml'),
         DeclareLaunchArgument('use_rviz', default_value='false',
@@ -185,6 +242,8 @@ def generate_launch_description():
             description='udp_board 板地址 (部署值)'),
         DeclareLaunchArgument('board_port', default_value='10086',
             description='udp_board 板端口'),
+        DeclareLaunchArgument('motion_profile', default_value='arm_lift',
+                              description='运动配方 (arms | arm_lift); 解析为 bringup config 文件选择'),
         DeclareLaunchArgument('bind_port', default_value='9090',
             description='udp_board 绑定接收端口'),
         DeclareLaunchArgument('bus_hz', default_value='',

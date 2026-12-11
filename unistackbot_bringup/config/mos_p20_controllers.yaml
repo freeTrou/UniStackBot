@@ -19,10 +19,16 @@ mos_sdk_interface:
 # 单进程整机主程序 (machine_main) 引导段——组合 CM+RSP+supervisor+/sdk 网关
 machine_main:
   ros__parameters:
+    # 使用前请将下方模型路径替换为外部 MOS 模型路径。
     xacro: mobile_manipulators/mos_p20/urdf/mos_p20.urdf.xacro   # unistackbot_description 相对
     # xacro_args 缺省=空 (rcl yaml 空数组无类型坑, 需要时才写; backend 切换单例见 machine_main.cpp 头注)
     active_controllers: [joint_state_broadcaster, js_arms, js_head, js_torso, js_gripper, ee_state_broadcaster]
     inactive_controllers: [cartesian_motion_controller, joint_trajectory_controller, whole_body_controller]
+
+# 控制器节点参数 (顶层按节点名生效; Humble CM 不透传自身子树参数)
+joint_state_broadcaster:
+  ros__parameters:
+    publish_feedback_health: false   # D2-R4 (修2): 默认关 (mock); UDP 配方由独立 params 文件开启
 
 /**:
   ros__parameters:
@@ -102,19 +108,36 @@ ee_state_broadcaster:
     base_link: body_link
     tip_link: left_wrist_pitch_link
 
-# WholeBody 壳: 双臂笛卡尔 (Phase 1 落地; 算法位 dualarm_dls 占位 → 算法团队 HQP 后一行换)
+# WholeBody 壳: 双臂笛卡尔 (mos arm_controller WBC 重宿主 2026-11-03, 仓库组合链库)
 # 认领 = js_arms 14 关节 (互斥, CM 的 switch 切换语义同款)
+# end_frames 必须 = mos vendor 配置的 cartesian_control_frame (适配层 init 校验, 错帧拒启)
 whole_body_controller:
   ros__parameters:
-    solver: dualarm_dls
+    solver: upper_body_hqp
     joints: [left_shoulder_pitch_joint, left_shoulder_roll_joint, left_shoulder_yaw_joint,
              left_elbow_pitch_joint, left_wrist_yaw_joint, left_wrist_roll_joint, left_wrist_pitch_joint,
              right_shoulder_pitch_joint, right_shoulder_roll_joint, right_shoulder_yaw_joint,
              right_elbow_pitch_joint, right_wrist_yaw_joint, right_wrist_roll_joint, right_wrist_pitch_joint]
-    end_frames: [left_wrist_pitch_link, right_wrist_pitch_link]
+    end_frames: [left_end_link, right_end_link]
     base_frame: body_link
+    vendor_config_path: /home/work/project/git_project/UniStackBot_ws/src/arm_controller/config/mos_p20.yaml
     dt_s: 0.005          # worker 节拍 200Hz (Phase 1 最小版; 定稿对齐总线)
     max_delta_rad: 0.01  # 安全落地步长/拍
+
+# BaseVelocity: 底盘速度域 (接缝 A 2026-11-03: mos chassis_controller 整件重宿主)
+# chassis_solver 与 base_kinematics 二选一; 本路径旁路内建 VelocityStream (mos 自带规划器)
+# steering/drive = 轮位序 [FR, FL, RL, RR] (契约条款 2); 限幅权威 = vendor yaml
+# (mock 链底盘关节 state-only——"底盘运动不进 mock 链"裁决; 本段真机/udp 链消费)
+base_velocity_controller:
+  ros__parameters:
+    chassis_solver: four_ws_mos
+    chassis_vendor_config: /home/work/project/git_project/UniStackBot_ws/src/chassis_controller/config/mos_p20.yaml
+    steering_joints: [right_front_steering_joint, left_front_steering_joint,
+                      left_rear_steering_joint, right_rear_steering_joint]
+    drive_joints: [right_front_wheel_joint, left_front_wheel_joint,
+                   left_rear_wheel_joint, right_rear_wheel_joint]
+    cmd_timeout: 0.5
+    base_frame_id: base_link
 
 # CM: 左臂 (单 CM 裁决; 双臂协同 = whole_body 壳, Phase 1 后半接入)
 # OTG a/j 限值 = 机型资产 (r1_pro 同款口径; URDF 无此项——velocity=0 病灶在 README 记档)

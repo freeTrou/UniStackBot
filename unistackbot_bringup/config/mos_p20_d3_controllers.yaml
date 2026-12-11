@@ -1,0 +1,80 @@
+# mos_p20 D3-B 本批调试链控制器配置 (2026-11-05)
+# 只加载本批宿主 (arms_host / torso_host) 及 JSB/EEB; 旧 js_arms/js_torso/js_head/
+# js_gripper/WBC/CM/JTC 不认领本批资源 (d3 执行单共同约定)。旧回归入口各自保留。
+#
+# /** 通配节 = update_rate 权威定源 (r1_pro 教训同款; 缺它 CM 落中位数兜底)。
+#
+# 宿主实例 = 同一宿主类型 (unistackbot_controller/AlgorithmHost, A 交付) + 同一
+# ControlAlgorithm 基类; 14 臂轴归 arms_host (arm_controller_adapter), 1 腰轴归
+# torso_host (joint_position_adapter) —— 两个命令拥有者互斥, 臂算法只读腰观测。
+# 宿主参数键名 = A 宿主参数映射清单的消费面; 与 AlgorithmConfig 字段的对应在
+# d3_b_debug.launch.py 的 build_host_params() 单点完成 (命名差异只改那一处)。
+
+controller_manager:
+  ros__parameters:
+    update_rate: 500
+    thread_priority: 80
+    cpu_affinity: 1
+    lock_memory: true
+    joint_state_broadcaster:
+      type: unistackbot_controller/UniJointStateBroadcaster
+    ee_state_broadcaster:
+      type: unistackbot_controller/EeStateBroadcaster
+    arms_host:
+      type: unistackbot_controller/AlgorithmHost
+    torso_host:
+      type: unistackbot_controller/AlgorithmHost
+
+/**:
+  ros__parameters:
+    update_rate: 500
+
+# /sdk 网关参数段 (自 mos_p20_controllers.yaml 同源; M1 条件5 SDK 三入口)
+mos_sdk_interface:
+  ros__parameters:
+    arm_joints: [left_shoulder_pitch_joint, left_shoulder_roll_joint, left_shoulder_yaw_joint,
+                 left_elbow_pitch_joint, left_wrist_yaw_joint, left_wrist_roll_joint, left_wrist_pitch_joint,
+                 right_shoulder_pitch_joint, right_shoulder_roll_joint, right_shoulder_yaw_joint,
+                 right_elbow_pitch_joint, right_wrist_yaw_joint, right_wrist_roll_joint, right_wrist_pitch_joint]
+    head_joints: [head_yaw_joint, head_pitch_joint]
+    torso_joints: [body_joint]
+    gripper_joints: [left_gripper_joint, right_gripper_joint]
+    gripper_travel_m: 0.1    # /sdk 开合比例 [0,1] × 行程 (mos 语义; 与 URDF limit 一致)
+    base_frame: body_link
+    left_tip_frame: left_wrist_pitch_link
+    right_tip_frame: right_wrist_pitch_link
+
+# machine_main 业务进程段 (两进程形态: CM=外部官方 ros2_control_node 由部署层承载;
+# 本段住业务侧, boot 经 CM 服务跨进程引导)
+machine_main:
+  ros__parameters:
+    # 使用前请将下方模型路径替换为外部 MOS 模型路径。
+    xacro: mobile_manipulators/mos_p20/urdf/mos_p20.urdf.xacro
+    xacro_args: ["backend:=kinematic", "parts:=arms,torso", "parts_motion:=arms,torso"]
+    active_controllers: [joint_state_broadcaster, ee_state_broadcaster, arms_host, torso_host]
+    # inactive_controllers 缺省=空 (rcl yaml 空数组无类型坑, 勿写 [])
+
+# JSB: 15 轴反馈 (name 序 = URDF 声明序契约; UDP 链健康伴生开)
+joint_state_broadcaster:
+  ros__parameters:
+    publish_feedback_health: false   # feedback_valid 接口仅 UDP/RobotSystem 导出 (D2-R4 修2); kinematic 开它会激活拒
+
+# EEB: 左臂 FK 流 (base=body_link 树根; 与业务基准同源)
+ee_state_broadcaster:
+  ros__parameters:
+    publish_hz: 50.0
+    base_link: body_link
+    tip_link: left_wrist_pitch_link
+
+# ── 实例 1: 双臂 14 轴宿主 (arm_controller_adapter, 腰只读观测) ──
+# 本块静态字段仅占位声明算法标识与资源集; model/private_config 路径与观测绑定
+# 由 launch 注入 (MOS_ARM_PREFIX 安装资产 + 派生绑定表)。
+arms_host:
+  ros__parameters:
+    algorithm: arm_controller_adapter
+
+# ── 实例 2: 腰 1 轴宿主 (joint_position_adapter, B 本批交付) ──
+# private_config_path = 装配派生 (URDF 限位 + 机型 OTG 资产); launch 注入。
+torso_host:
+  ros__parameters:
+    algorithm: joint_position_adapter

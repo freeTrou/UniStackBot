@@ -1,0 +1,39 @@
+# mos_p20 物理整板库存 (D3-B, schema board_layout/1) —— BoardLayout 槽位表单一来源。
+# 与 mos_p20.urdf.xacro ros2_control 逐关节 slot param 同源 (逐字段值一致; RobotSystem
+# 双源并存时逐字段对账, 不一致拒启)。逻辑装配 (deploy/2 parts) 裁剪公开关节不改变本表:
+# 未选部位 ≠ 物理空槽, 已安装电机不伪装 kUnused (d3 执行单 B-3); 帧布局与禁用门控不变。
+# 数量 = 26 (19 组目录 + 7 轮端; RR 驱动轮未声明为 D2-O1 既记账事实, 不在本表新增)。
+# slot_pcl_kp/kd = 0: 实机 HAL yaml 到场必填 (真机前必检, xacro 同口径)。
+schema: board_layout/1
+machine: mos_p20
+joints:
+  # ── bus1 (slot_bus 0): 左臂 7 + 左夹爪 ──
+  - {name: left_shoulder_pitch_joint, kind: arm_head, bus: 0, motor: 0, direction: 1}
+  - {name: left_shoulder_roll_joint, kind: arm_head, bus: 0, motor: 1, direction: 1}
+  - {name: left_shoulder_yaw_joint, kind: arm_head, bus: 0, motor: 2, direction: -1}
+  - {name: left_elbow_pitch_joint, kind: arm_head, bus: 0, motor: 3, direction: -1}
+  - {name: left_wrist_yaw_joint, kind: arm_head, bus: 0, motor: 4, direction: -1}
+  - {name: left_wrist_roll_joint, kind: arm_head, bus: 0, motor: 5, direction: -1}
+  - {name: left_wrist_pitch_joint, kind: arm_head, bus: 0, motor: 6, direction: -1}
+  - {name: left_gripper_joint, kind: arm_head, bus: 0, motor: 7, direction: 1}
+  # ── bus2 (slot_bus 1): 右臂 7 + 右夹爪 ──
+  - {name: right_shoulder_pitch_joint, kind: arm_head, bus: 1, motor: 0, direction: -1}
+  - {name: right_shoulder_roll_joint, kind: arm_head, bus: 1, motor: 1, direction: 1}
+  - {name: right_shoulder_yaw_joint, kind: arm_head, bus: 1, motor: 2, direction: -1}
+  - {name: right_elbow_pitch_joint, kind: arm_head, bus: 1, motor: 3, direction: 1}
+  - {name: right_wrist_yaw_joint, kind: arm_head, bus: 1, motor: 4, direction: -1}
+  - {name: right_wrist_roll_joint, kind: arm_head, bus: 1, motor: 5, direction: -1}
+  - {name: right_wrist_pitch_joint, kind: arm_head, bus: 1, motor: 6, direction: 1}
+  - {name: right_gripper_joint, kind: arm_head, bus: 1, motor: 7, direction: 1}
+  # ── bus3 (slot_bus 2): 头 2 ──
+  - {name: head_yaw_joint, kind: arm_head, bus: 2, motor: 0, direction: 1}
+  - {name: head_pitch_joint, kind: arm_head, bus: 2, motor: 1, direction: 1}
+  # ── bus4 (slot_bus 3): 轮端 7 + 升降 1 (槽序 = HAL [FR,FL,RL,RR] 候选, 实机 yaml 到场核对) ──
+  - {name: right_front_wheel_joint, kind: wheel_drive, bus: 3, motor: 0, direction: 1, rx_extra_sign: -1}
+  - {name: left_front_wheel_joint, kind: wheel_drive, bus: 3, motor: 1, direction: 1}
+  - {name: left_rear_wheel_joint, kind: wheel_drive, bus: 3, motor: 2, direction: 1}
+  - {name: right_front_steering_joint, kind: steer, bus: 3, motor: 4, direction: 1}
+  - {name: left_front_steering_joint, kind: steer, bus: 3, motor: 5, direction: 1}
+  - {name: left_rear_steering_joint, kind: steer, bus: 3, motor: 6, direction: 1}
+  - {name: right_rear_steering_joint, kind: steer, bus: 3, motor: 7, direction: 1}
+  - {name: body_joint, kind: lift, bus: 3, motor: 8, direction: 1}
