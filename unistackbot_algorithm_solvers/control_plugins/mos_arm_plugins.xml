@@ -1,0 +1,5 @@
+<library path="control_solvers">
+  <class name="arm_controller_adapter" type="unistackbot_algorithm::ArmControllerAdapter" base_class_type="unistackbot_algorithm::ControlAlgorithm">
+    <description>原 core::ArmController 统一五方法适配 (实现归仓 arm_controller/adapters/robot_control; 框架仅注册消费安装产物; 双臂14轴+腰只读)</description>
+  </class>
+</library>

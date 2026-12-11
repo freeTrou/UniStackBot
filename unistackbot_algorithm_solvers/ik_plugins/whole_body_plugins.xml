@@ -2,4 +2,7 @@
   <class name="dualarm_dls" type="DualArmDls" base_class_type="unistackbot_algorithm::WholeBodySolver">
     <description>双臂独立链速度级 DLS 占位实现（Phase 1；yaml: solver: dualarm_dls；算法团队 HQP 到位后一行换）</description>
   </class>
+  <class name="upper_body_hqp" type="UpperBodyHqpMos" base_class_type="unistackbot_algorithm::WholeBodySolver">
+    <description>mos arm_controller WBC 重宿主（仓库组合: 链 libarm_controller.so; yaml: solver: upper_body_hqp）</description>
+  </class>
 </library>
