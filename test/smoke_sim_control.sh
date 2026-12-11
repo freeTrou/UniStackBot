@@ -10,13 +10,11 @@ WS_ROOT="$(dirname "$(dirname "$REPO_ROOT")")"
 
 # ROS setup 脚本内部引用未绑定变量, source 期间需临时关闭 nounset
 set +u
-source /opt/ros/humble/setup.bash
-[ -f "$WS_ROOT/install/setup.bash" ] && source "$WS_ROOT/install/setup.bash"
-[ -f "$HOME/cyclonedds.xml" ] && export CYCLONEDDS_URI="file://$HOME/cyclonedds.xml"
+if ! command -v ros2 >/dev/null || ! ros2 pkg prefix unistackbot_bringup >/dev/null 2>&1; then
+	source /opt/ros/humble/setup.bash
+	[ -f "$WS_ROOT/install/setup.bash" ] && source "$WS_ROOT/install/setup.bash"
+fi
 set -u
-
-# DDS: 优先机器默认配置 ~/cyclonedds.xml (与本工程其余部分保持一致)
-[ -f "$HOME/cyclonedds.xml" ] && export CYCLONEDDS_URI="file://$HOME/cyclonedds.xml"
 
 SVC="ros2 service call"
 SETSTATE_SRV="unistackbot_sim_control/srv/SetJointState"
@@ -42,16 +40,16 @@ print(d.get('$1', 'nan'))
 "
 }
 
-say "清理残留进程"
-ros2 run unistackbot_gazebo gz_clean.sh >/dev/null 2>&1
-# 精确模式清扫 (launch 不级联等孙进程的坑, 2026-09-22 实锤: 孤儿 mujoco 适配器抢答同名
-# /sim_control 服务, mock 链收到 'mujoco adapter' 拒绝消息 → 断言全歪)
-for p in $(ps -eo pid,args | grep -E "[s]im_control_mujoco_node|[r]os2_control_node|[r]obot_state_publisher" | awk '{print $1}'); do kill "$p" 2>/dev/null; done
-sleep 2
-
 say "启动 mock 链路"
-ros2 launch unistackbot_bringup control.launch.py robot:=piper > "$LOG" 2>&1 &
+setsid ros2 launch unistackbot_bringup control.launch.py robot:=piper use_rviz:=false > "$LOG" 2>&1 &
 LAUNCH_PID=$!
+cleanup() {
+	kill -INT -- "-$LAUNCH_PID" 2>/dev/null || true
+	for _ in {1..50}; do kill -0 "$LAUNCH_PID" 2>/dev/null || break; sleep .1; done
+	kill -TERM -- "-$LAUNCH_PID" 2>/dev/null || true
+	wait "$LAUNCH_PID" 2>/dev/null || true
+}
+trap cleanup EXIT
 
 # 等控制器激活 (最多 40s)
 READY=0
@@ -107,9 +105,5 @@ DEMO=$(timeout 30 ros2 run unistackbot_demo demo_motion.py 2>&1)
 echo "$DEMO" | grep -q "演示流结束" && ok "演示轨迹执行成功" || bad "演示轨迹失败: $DEMO"
 
 # ---- 收尾 ----
-kill "$LAUNCH_PID" 2>/dev/null
-wait "$LAUNCH_PID" 2>/dev/null
-ros2 run unistackbot_gazebo gz_clean.sh >/dev/null 2>&1
-
 say "结果: PASS=$PASS FAIL=$FAIL"
 [ "$FAIL" -eq 0 ]

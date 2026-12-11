@@ -1,0 +1,20 @@
+# Sourced by the host acceptance tests. Each launch owns a process group.
+test_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+start_host() {
+  host_log=$(mktemp /tmp/unistackbot_host_XXXXXX.log)
+  echo "launch $* ($host_log)"
+  setsid ros2 launch unistackbot_bringup host.launch.py "$@" >"$host_log" 2>&1 &
+  host_pid=$!
+  trap stop_host EXIT
+}
+stop_host() {
+  kill -INT -- "-$host_pid" 2>/dev/null || true
+  for _ in {1..50}; do kill -0 "$host_pid" 2>/dev/null || break; sleep .1; done
+  kill -TERM -- "-$host_pid" 2>/dev/null || true
+  wait "$host_pid" 2>/dev/null || true
+  trap - EXIT
+  if grep -E 'process has died|Segmentation fault|terminate called' "$host_log"; then
+    echo "Host process failed; see $host_log" >&2
+    return 1
+  fi
+}
