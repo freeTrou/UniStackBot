@@ -17,7 +17,7 @@
 
 ## 挂账
 
-- **MosSdk 库层归位**（2026-11-03 计划定稿：`docs/architecture/mos_compat_layering_plan.md`）——
+- **MosSdk 库层归位**（2026-11-03 计划定稿：`docs/architecture/history/discussions/mos_compat_layering_plan.md`）——
   网关与控制器之间的语义层缺位（模式守卫/TCP 放错层/speed_rate 丢弃，mos 实码对照全部实锤）。
   新建 MosSdk 库层（mos 的 MosController 同款：守卫链+TCP 变换+waypoint+急停语义状态机，
   零 ROS 进程内库），网关降为薄 ROS 适配；speed_rate 归控制器 OTG 缩放；C++/py 库面兼容

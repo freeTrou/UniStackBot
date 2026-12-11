@@ -1,0 +1,12 @@
+# mos_p20 arm_lift profile —— 运动允许集 (组名引用 topology; 字段名=定稿 schema)
+schema: profile/1
+profile: arm_lift
+motion_allow:
+  groups: [left_arm, right_arm, body_lift]
+dependencies:                       # 观测依赖 (D3 宿主消费; 当前声明)
+  arms: [body_joint, head_yaw_joint, head_pitch_joint]
+observation_allow: all_installed    # 反馈不随权限关闭
+idle_policy:
+  head: {policy: measured_anchor_hold, evidence: sim_only}
+  grippers: {policy: measured_anchor_hold, evidence: sim_only}
+  wheels: {policy: unconfirmed, evidence: pending_f0}

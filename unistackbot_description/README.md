@@ -20,19 +20,18 @@ humanoids/<robot>/             人形机器人（双足; 暂空）
 humanoids)` 搜索, 无 robot→类别映射表）。mesh 路径一律用 `package://unistackbot_description/...`
 前缀。**新机器人照 Piper 的模式抄**。
 
-## 机型登记表（当前模型 + 开来源; 详录在各机型目录 README/original/）
+## 机型登记表（当前仓库保留模型; 详录在各机型目录 README/original/）
+
+> **边界更新**：本仓不再内置任何 MOS 机型模型资产（`mobile_manipulators/mos_p20/` 及 `config/rviz_mos_p20.rviz` 移出本仓，改由外部资产仓/外部路径提供）；`mobile_manipulators/` 与 `humanoids/` 当前作为空形态目录保留（以 `.gitkeep` 维持 `CMakeLists.txt` 安装目录结构）。
 
 | 机型 | 类别 | 形态 | 开源来源 | 导入日期 | License |
 |---|---|---|---|---|---|
 | **piper** | arms/ | 6-DoF 球腕臂+夹爪, 参考模型 | [Piper 社区 ROS 包](https://github.com/Piper-Lang)（社区发起方 AgileX 系; 提取提交 `94fea82`） | 2026-09 早期 | 见 `original/` |
-| **xarm7** | arms/ | 7-DoF 臂, UFACTORY | [xArm-Developer/xarm_ros2](https://github.com/xArm-Developer/xarm_ros2)（`xarm_description` 包; 提取提交 `e7e7201`） | 早期 | BSD（`LICENSE.xarm_ros2`） |
-| **r1_7a** | arms/ | 宇树 R1-7A 七轴冗余臂 | [宇树官方支持页 R1 Robotic Arm](https://support.unitree.com/home/zh/R1-7a/R1%20Robotic%20Arm)（R1_7A SDK 内置 URDF V1.1-0915; 本地资料包 `/home/work/R1_7A_DOC`） | 2026-09-29 | 宇树 SDK 条款 |
-| **r1_pro** | mobile_manipulators/ | Galaxea R1 Pro: 三轮矢量底盘+4-DoF 旋转腰+双 7-DoF 臂+g1z 双指爪 | Galaxea 官方 `urdf_r1pro_g1z_2026` 资产包（`original/` 留档, 包名 `r1pro_urdf` v1.0.0; 官方仓库地址待补） | 2026-10-14 | BSD（`original/package.xml` 声明; 包内无 LICENSE 文件） |
-| **galbot_s1** | mobile_manipulators/ | Galbot S1: 四轮独立转向底盘+升降柱+双 7-DoF 臂 | [GalaxyGeneralRobotics/galbot_s1_description](https://github.com/GalaxyGeneralRobotics/galbot_s1_description)（官方描述包; 含官方 MJCF） | 2026-10-14 | Apache-2.0 |
+| **arm7_test** | arms/ | 7-DoF 通用测试臂（替代原 xArm7 示例） | 仓内 7 轴验证模型 | — | 见目录内说明 |
+| **stationlite** | arms/ | 双臂：底座 + 左右 6-DoF + 夹爪 | Lumos StationLite | 2026-10 | 见目录内说明 |
 
 > 新机型接入时**本表必须同步登记**（来源 URL + 提取提交/日期 + License 三要素）——
 > 这是开源合规与回溯的单一入口；死档案与提取方法见 `arms/original_README.md`。
-> mobile_manipulators 两款（2026-10-14）尚在 original 留档阶段, xacro/yaml/MJCF 待接入。
 
 ## Piper（参考模型, 新机型照此抄）
 

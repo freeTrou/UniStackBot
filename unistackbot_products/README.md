@@ -7,6 +7,6 @@
 |---|---|---|
 | `mos_compat/` | MosCompat 门面 + /sdk ROS 面节点（Phase 2 落） | — |
 
-> 2026-11-02 (StationPro 分支): mos_p20 机型资产迁入 `unistackbot_description/mobile_manipulators/mos_p20/`——本分支产品机型就是主角, 机器资产统一一个家; products 只留产品**软件**。基座仓 (dev/main) 保留产品域布局。
+> **资产边界更新**：本仓库不再在 `unistackbot_description/mobile_manipulators/mos_p20/` 中内置 MOS URDF/mesh 资产（由 Codex 任务移除，改由外部资产路径按需提供）；本目录仅保留产品软件兼容层（如 `mos_compat`）。
 
 约定：机型包命名 `<machine>_description`；CODEOWNERS 随第一个外部维护者进来时补。

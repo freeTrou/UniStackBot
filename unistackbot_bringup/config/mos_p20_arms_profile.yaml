@@ -1,0 +1,11 @@
+schema: profile/1
+profile: arms
+motion_allow:
+  groups: [left_arm, right_arm]
+dependencies:
+  arms: [body_joint, head_yaw_joint, head_pitch_joint]
+observation_allow: all_installed
+idle_policy:
+  body_lift: {policy: measured_anchor_hold, evidence: sim_only}
+  head: {policy: measured_anchor_hold, evidence: sim_only}
+  grippers: {policy: measured_anchor_hold, evidence: sim_only}

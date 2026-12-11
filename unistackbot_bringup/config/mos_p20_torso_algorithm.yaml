@@ -1,0 +1,12 @@
+# mos_p20 躯干算法资产 (D3-B, schema joint_position_algorithm_assets/1)。
+# joint_position_adapter 的机型侧非派生参数: OTG 加速度/加加速度限值 (URDF 无此项,
+# r1_pro 同口径)。位置限值/速度上限不在此复制——装配器从展开 URDF 逐关节派生
+# (单一事实源), 本文件只补 URDF 缺席的轨迹限值。
+# 升降量纲 = m (prismatic): a m/s², j m/s³, jump m/拍。第二机型躯干按其机型资产另建,
+# 通用层不写死 metre 或单轴。
+schema: joint_position_algorithm_assets/1
+machine: mos_p20
+otg:
+  max_acceleration: 0.3
+  max_jerk: 1.0
+  max_target_jump: 0.02

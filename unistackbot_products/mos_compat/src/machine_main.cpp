@@ -1,13 +1,11 @@
 /*
- * machine_main —— 产品级单进程整机主程序 (2026-11-02, 用户裁决: 集成到一个程序, 代码分仓不动)
+ * machine_main —— 产品级业务主程序 (2026-11-02 立; 2026-11-05 用户裁决回退两进程:
+ * ros2_control_node (官方, 部署层负责) + 本业务进程)
  *
- * 组合 (一进程四域): controller_manager(含 RobotSystem 总线+全部控制器插件——ros2_control
- * 天然单进程) + robot_state_publisher + supervisor + /sdk 网关。启动期 spawner 进程由
- * 进程内 boot 序列替代 (同款 CM 服务调用, 本地发)。
+ * 组合 (本进程): RSP + supervisor + /sdk 网关 + boot 序列 (经 CM 服务跨进程引导,
+ * 官方 spawner 等同)。CM 零代码——控制环/RT 调优/崩溃域全归外部官方节点。
  *
- * 线程模型 (与官方 ros2_control_node 对齐):
- *   cm 线程  = 单线程执行器 (CM 的 RT 定时器与 CM 服务串行——官方形态)
- *   aux 线程 = 多线程执行器 (RSP/supervisor/网关/boot)
+ * 线程模型: 主线程稳态看护 + CM 子进程; aux 线程多线程执行器 (RSP/supervisor/网关/boot)
  *
  * 安全模型: 单进程崩溃域 = 板侧保护兜底 (总线看门狗/限流, mos 同款) + systemd Restart。
  *
@@ -25,8 +23,6 @@
 #include <vector>
 
 #include <ament_index_cpp/get_package_share_directory.hpp>
-#include "realtime_tools/realtime_helpers.hpp"
-#include <controller_manager/controller_manager.hpp>
 #include <robot_state_publisher/robot_state_publisher.hpp>
 #include <rclcpp/rclcpp.hpp>
 
@@ -102,12 +98,23 @@ struct MiniBootCfg
 		if (key == "xacro" && !val.empty()) { out.xacro = val; }
 		if (key == "xacro_args" && val.size() >= 2 && val.front() == '[' && val.back() == ']')
 		{
+			// 引号感知切分: "parts:=arms,torso" 是**一个**元素 (裸逗号切把值劈成
+			// "arms torso" 两段, xacro 收到坏参数——2026-11-05 两进程冒烟实锤)
 			std::string item;
+			bool in_quote = false;
 			const std::string body = val.substr(1, val.size() - 2);
 			for (const char c : body)
 			{
-				if (c == ',') { if (!item.empty()) { out.xacro_args.push_back(item); } item.clear(); }
-				else if (c != ' ' && c != '"') { item += c; }
+				if (c == '"') { in_quote = !in_quote; }
+				else if (c == ',' && !in_quote)
+				{
+					if (!item.empty()) { out.xacro_args.push_back(item); }
+					item.clear();
+				}
+				else if (c != '"' && (in_quote || (c != ' ')))
+				{
+					item += c;
+				}
 			}
 			if (!item.empty()) { out.xacro_args.push_back(item); }
 		}
@@ -224,7 +231,8 @@ int main(int argc, char ** argv)
 	std::string urdf;
 	if (!runXacro(resolveXacro(mini.xacro), mini.xacro_args, urdf))
 	{
-		fprintf(stderr, "machine_main: xacro 展开失败: %s\n", mini.xacro.c_str());
+		fprintf(stderr, "machine_main: xacro 展开失败: %s (args=%zu)\n", mini.xacro.c_str(),
+			mini.xacro_args.size());
 		return 1;
 	}
 	// 全局参数注入 robot_description: 临时 yaml /** 通配 (rcl -p 规则解析器拒带空格/
@@ -264,6 +272,8 @@ int main(int argc, char ** argv)
 
 	// ---- 引导参数 (rcl 面复核——active/inactive 只住 yaml, 预扫描外) ----
 	auto boot_params = std::make_shared<rclcpp::Node>("machine_main");
+	// 默认值必给: rcl yaml 空数组 [] 无类型 (已知坑), 无默认的 declare 直接抛
+	// InvalidParameterValueException 崩进程 (2026-11-05 两进程冒烟实锤)
 	const auto active_list = boot_params->declare_parameter<std::vector<std::string>>(
 		"active_controllers", std::vector<std::string>{});
 	const auto inactive_list = boot_params->declare_parameter<std::vector<std::string>>(
@@ -275,64 +285,29 @@ int main(int argc, char ** argv)
 		return 1;
 	}
 
-	rclcpp::NodeOptions cm_opts;
-	cm_opts.allow_undeclared_parameters(true).automatically_declare_parameters_from_overrides(true);
+	// ---- 域 1: controller_manager = **外部官方 ros2_control_node 进程** (2026-11-05
+	// 用户裁决回退两进程形态: CM 由部署层 launch/官方节点承载, 本程序零 CM 代码——
+	// 不复刻控制环也不拉子进程; boot 序列经 CM 服务跨进程引导, 与官方 spawner 等同) ----
 
-	// ---- 域 1: controller_manager (官方 ros2_control_node 形态复刻:
-	// MultiThreadedExecutor 承载服务, 控制环独立线程调 cm->update + clock.sleep_until;
-	// 官方二进制 strings 实证 MultiThreadedExecutor) ----
-	auto cm_exec = std::make_shared<rclcpp::executors::MultiThreadedExecutor>();
-	auto cm = std::make_shared<controller_manager::ControllerManager>(cm_exec, "controller_manager", "", cm_opts);
-	cm_exec->add_node(cm);
-	std::thread cm_thread([&]()
-	{
-		// RT 调优 (官方 ros2_control_node 同款, 参数住机型 yaml controller_manager 段):
-		// thread_priority/cpu_affinity/lock_memory——真机线程纪律, 非 root 时 FIFO 失败仅告警
-		const int prio = static_cast<int>(cm->get_parameter_or<int64_t>("thread_priority", 80));
-		const int cpu = static_cast<int>(cm->get_parameter_or<int64_t>("cpu_affinity", -1));
-		if (cpu >= 0 && !realtime_tools::set_current_thread_affinity(cpu).first)
-		{
-			fprintf(stderr, "machine_main: CM 线程绑核 %d 失败 (非 root?)\n", cpu);
-		}
-		if (!realtime_tools::configure_sched_fifo(prio))
-		{
-			fprintf(stderr, "machine_main: CM 线程 FIFO(%d) 失败 (保险丝语义, 继续跑)\n", prio);
-		}
-		if (cm->get_parameter_or<bool>("lock_memory", false) && !realtime_tools::lock_memory().first)
-		{
-			fprintf(stderr, "machine_main: lock_memory 失败 (三档纪律保险丝档)\n");
-		}
-		const int hz = cm->get_update_rate();
-		const rclcpp::Duration period = rclcpp::Duration::from_seconds(1.0 / std::max(hz, 1));
-		while (rclcpp::ok())
-		{
-			const rclcpp::Time now = cm->now();
-			cm->read(now, period);     // Humble: read/update/write 三步分立 (只调 update
-			cm->update(now, period);   // = 控制器跑硬件不动, 实锤; 官方节点三连调)
-			cm->write(now, period);
-			std::this_thread::sleep_for(std::chrono::nanoseconds(period.nanoseconds()));
-		}
-	});
-
-	// ---- 域 2/3/4: RSP + supervisor + /sdk 网关 (并入同一多线程执行器) ----
+	// ---- 域 2/3/4: RSP + supervisor + /sdk 网关 + boot (本进程多线程执行器) ----
+	auto aux_exec = std::make_shared<rclcpp::executors::MultiThreadedExecutor>();
 	rclcpp::NodeOptions rsp_opts;   // robot_description 经全局参数文件已注入
 	auto rsp = std::make_shared<robot_state_publisher::RobotStatePublisher>(rsp_opts);
-	cm_exec->add_node(rsp);
+	aux_exec->add_node(rsp);
 	auto supervisor = std::make_shared<unistackbot_bringup::SupervisorRunner>();
-	cm_exec->add_node(supervisor->node());
+	aux_exec->add_node(supervisor->node());
 	auto gateway = std::make_shared<mos_compat::MosCompatNode>();
-	cm_exec->add_node(gateway);
+	aux_exec->add_node(gateway);
 	auto boot = std::make_shared<BootNode>();
-	cm_exec->add_node(boot);
-	std::thread aux_thread([&]() { cm_exec->spin(); });   // 与 CM 同执行器 (官方形态)
+	aux_exec->add_node(boot);
+	std::thread aux_thread([&]() { aux_exec->spin(); });
 
 	// ---- boot 序列 (瞬态 spawner; 先 inactive 组后 active 组, launch 时序同款) ----
 	int failures = 0;
 	if (!boot->waitCmReady())
 	{
-		fprintf(stderr, "machine_main: controller_manager 30s 未就绪\n");
+		fprintf(stderr, "machine_main: controller_manager 30s 未就绪 (外部 ros2_control_node 未起?)\n");
 		rclcpp::shutdown();
-		cm_thread.join();
 		aux_thread.join();
 		return 1;
 	}
@@ -355,7 +330,6 @@ int main(int argc, char ** argv)
 		std::this_thread::sleep_for(std::chrono::milliseconds(100));
 	}
 	rclcpp::shutdown();
-	cm_thread.join();
 	aux_thread.join();
 	return 0;
 }
