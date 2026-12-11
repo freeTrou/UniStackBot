@@ -1,0 +1,8 @@
+uint8[16] session_id
+uint8[16] request_id
+string intent              # "recover_from_stop" | "recover_from_fault"
+---
+bool accepted
+string reason
+uint64 mode_epoch          # 成功后新代次; 旧请求/目标全作废
+uint8 checklist_mask       # 已满足的恢复前置位 (有效反馈/模式确认/重新锚定)

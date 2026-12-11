@@ -1,6 +1,6 @@
 # SpLatest · 双缓冲覆盖写/取最新原语
 
-> 组件库第一个成员。名字沿自 `docs/guides/linux_rt_guide.md` §2.5 与 `docs/architecture/hardware_framework_design.md`
+> 组件库第一个成员。名字沿自 `docs/guides/linux_rt_guide.md` §2.5 与 `docs/architecture/reference/hardware_framework_design.md`
 > 中"交换原语(覆盖写+取最新)"的既有命名,与 `SpscRing` 同族(两者将来同居本库)。
 > 状态:**设计定稿,待实现**。
 
@@ -279,3 +279,7 @@ TSAN_OPTIONS="suppressions=tsan_suppressions.txt" setarch $(uname -m) -R /tmp/te
 
 **消费状态**: 总线域适配 (BusCommand/BusState 定长结构退役 → DynamicSpLatest,
 kMaxNodes 退役) = 下一步 (2026-10-21 组合模型裁决, 方案 R-a)。
+
+## spsc_exchange_buffer (D1 FIX-4 落位, 2026-11-04)
+
+SPSC 快照通道——**槽所有权 CAS 交接**（每槽原子状态 kWriter/kPublished/kHeld；≤1 发布 + ≤1 持有 ⇒ ≥1 写者槽）。与 DynamicSpLatest（seqlock 逐元素普通读写=数据竞争 UB，A 批在案）的语义差异：载荷+帧序**同槽绑定**（无错配窗口）；read=false 不触碰 dst；首条真实帧 kLive；publish 恒成功。**生产迁移路径**：三主站 + JointStream（D1 FIX-4b）；`tsan_suppressions.txt` 的 dynamic_sp_latest 白名单**不适用**于本组件（无需抑制）。测试 `test_spsc_exchange.cpp`（g++ 直编：`g++ -std=c++17 -O2 -pthread test_spsc_exchange.cpp && ./a.out`），含 codex 反例复刻（声明前暂停+写者 3 轮→载荷==帧序自洽）。无抑制 TSan 通过。

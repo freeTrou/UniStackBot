@@ -1,0 +1,6 @@
+# 纯契约 Config (D1 T2): 只带 contract target——零 FK/KDL/urdfdom 依赖。
+# 本文件不得 include 全功能 unistackbot_algorithmConfig (那会拉入 KDL 查找)。
+@PACKAGE_INIT@
+include("${CMAKE_CURRENT_LIST_DIR}/contractTargets.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/unistackbot_algorithm_abi_manifest.cmake")  # T4: ABI sidecar 工具随纯 Config 分发
+check_required_components(unistackbot_algorithm_contract)
