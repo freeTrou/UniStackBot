@@ -1,0 +1,1563 @@
+{
+  "snapshot_schema_version": 1,
+  "date": "2026-11-04",
+  "status": "source_baseline_not_runtime_acceptance",
+  "sdk_commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+  "arm_public_alias_commit": "a24622848f325c426c30ed1c99db2a9129f4515d",
+  "idl_counts": {
+    "msg": 7,
+    "srv": 9,
+    "action": 3
+  },
+  "ros_entity_counts": {
+    "subscription": 13,
+    "service": 9,
+    "action_server": 3,
+    "publisher": 15
+  },
+  "public_sdk_headers": [
+    "include/mos_sdk/mos_sdk.h",
+    "include/mos_sdk/ros_viz.h",
+    "include/mos_sdk/types.h",
+    "include/mos_sdk/utils.h"
+  ],
+  "ros_entities": [
+    {
+      "kind": "subscription",
+      "type": "sensor_msgs::msg::JointState",
+      "declared_name": "sdk/arm/joint_servo_cmd",
+      "root_namespace_name": "/sdk/arm/joint_servo_cmd",
+      "condition": "all builds",
+      "path": "src/ros_interface/ros_interface.cpp",
+      "line": 102
+    },
+    {
+      "kind": "subscription",
+      "type": "geometry_msgs::msg::PoseStamped",
+      "declared_name": "sdk/arm/left_cartesian_servo_cmd",
+      "root_namespace_name": "/sdk/arm/left_cartesian_servo_cmd",
+      "condition": "all builds",
+      "path": "src/ros_interface/ros_interface.cpp",
+      "line": 104
+    },
+    {
+      "kind": "subscription",
+      "type": "geometry_msgs::msg::PoseStamped",
+      "declared_name": "sdk/arm/right_cartesian_servo_cmd",
+      "root_namespace_name": "/sdk/arm/right_cartesian_servo_cmd",
+      "condition": "all builds",
+      "path": "src/ros_interface/ros_interface.cpp",
+      "line": 107
+    },
+    {
+      "kind": "subscription",
+      "type": "std_msgs::msg::Float64MultiArray",
+      "declared_name": "sdk/arm/joint_plan_cmd",
+      "root_namespace_name": "/sdk/arm/joint_plan_cmd",
+      "condition": "all builds",
+      "path": "src/ros_interface/ros_interface.cpp",
+      "line": 112
+    },
+    {
+      "kind": "subscription",
+      "type": "std_msgs::msg::Float64MultiArray",
+      "declared_name": "sdk/arm/cartesian_plan_cmd",
+      "root_namespace_name": "/sdk/arm/cartesian_plan_cmd",
+      "condition": "all builds",
+      "path": "src/ros_interface/ros_interface.cpp",
+      "line": 114
+    },
+    {
+      "kind": "subscription",
+      "type": "std_msgs::msg::Float64MultiArray",
+      "declared_name": "sdk/arm/cartesian_plan_offset_cmd",
+      "root_namespace_name": "/sdk/arm/cartesian_plan_offset_cmd",
+      "condition": "all builds",
+      "path": "src/ros_interface/ros_interface.cpp",
+      "line": 116
+    },
+    {
+      "kind": "subscription",
+      "type": "geometry_msgs::msg::Twist",
+      "declared_name": "sdk/chassis/velocity_cmd",
+      "root_namespace_name": "/sdk/chassis/velocity_cmd",
+      "condition": "all builds",
+      "path": "src/ros_interface/ros_interface.cpp",
+      "line": 120
+    },
+    {
+      "kind": "subscription",
+      "type": "std_msgs::msg::Float64MultiArray",
+      "declared_name": "sdk/body/height_cmd",
+      "root_namespace_name": "/sdk/body/height_cmd",
+      "condition": "all builds",
+      "path": "src/ros_interface/ros_interface.cpp",
+      "line": 122
+    },
+    {
+      "kind": "subscription",
+      "type": "std_msgs::msg::Float64MultiArray",
+      "declared_name": "sdk/head/cmd",
+      "root_namespace_name": "/sdk/head/cmd",
+      "condition": "#ifdef MOS2",
+      "path": "src/ros_interface/ros_interface.cpp",
+      "line": 125
+    },
+    {
+      "kind": "subscription",
+      "type": "std_msgs::msg::Float64",
+      "declared_name": "sdk/gripper/left_cmd",
+      "root_namespace_name": "/sdk/gripper/left_cmd",
+      "condition": "all builds",
+      "path": "src/ros_interface/ros_interface.cpp",
+      "line": 128
+    },
+    {
+      "kind": "subscription",
+      "type": "std_msgs::msg::Float64",
+      "declared_name": "sdk/gripper/right_cmd",
+      "root_namespace_name": "/sdk/gripper/right_cmd",
+      "condition": "all builds",
+      "path": "src/ros_interface/ros_interface.cpp",
+      "line": 130
+    },
+    {
+      "kind": "subscription",
+      "type": "std_msgs::msg::UInt8MultiArray",
+      "declared_name": "sdk/hand/left_cmd",
+      "root_namespace_name": "/sdk/hand/left_cmd",
+      "condition": "#ifdef MOS2",
+      "path": "src/ros_interface/ros_interface.cpp",
+      "line": 133
+    },
+    {
+      "kind": "subscription",
+      "type": "std_msgs::msg::UInt8MultiArray",
+      "declared_name": "sdk/hand/right_cmd",
+      "root_namespace_name": "/sdk/hand/right_cmd",
+      "condition": "#ifdef MOS2",
+      "path": "src/ros_interface/ros_interface.cpp",
+      "line": 135
+    },
+    {
+      "kind": "service",
+      "type": "mos_sdk_msgs::srv::SetControlMode",
+      "declared_name": "sdk/set_control_mode",
+      "root_namespace_name": "/sdk/set_control_mode",
+      "condition": "all builds",
+      "path": "src/ros_interface/ros_interface.cpp",
+      "line": 140
+    },
+    {
+      "kind": "service",
+      "type": "mos_sdk_msgs::srv::SetTcpOffset",
+      "declared_name": "sdk/set_tcp_offset",
+      "root_namespace_name": "/sdk/set_tcp_offset",
+      "condition": "all builds",
+      "path": "src/ros_interface/ros_interface.cpp",
+      "line": 146
+    },
+    {
+      "kind": "service",
+      "type": "mos_sdk_msgs::srv::EmergencyStop",
+      "declared_name": "sdk/emergency_stop",
+      "root_namespace_name": "/sdk/emergency_stop",
+      "condition": "all builds",
+      "path": "src/ros_interface/ros_interface.cpp",
+      "line": 152
+    },
+    {
+      "kind": "service",
+      "type": "mos_sdk_msgs::srv::LookupTransform",
+      "declared_name": "sdk/lookup_transform",
+      "root_namespace_name": "/sdk/lookup_transform",
+      "condition": "all builds",
+      "path": "src/ros_interface/ros_interface.cpp",
+      "line": 158
+    },
+    {
+      "kind": "service",
+      "type": "mos_sdk_msgs::srv::TransformPose",
+      "declared_name": "sdk/transform_pose",
+      "root_namespace_name": "/sdk/transform_pose",
+      "condition": "all builds",
+      "path": "src/ros_interface/ros_interface.cpp",
+      "line": 164
+    },
+    {
+      "kind": "service",
+      "type": "mos_sdk_msgs::srv::LookupCurrentTransform",
+      "declared_name": "sdk/lookup_current_transform",
+      "root_namespace_name": "/sdk/lookup_current_transform",
+      "condition": "all builds",
+      "path": "src/ros_interface/ros_interface.cpp",
+      "line": 170
+    },
+    {
+      "kind": "service",
+      "type": "mos_sdk_msgs::srv::TransformCurrentPose",
+      "declared_name": "sdk/transform_current_pose",
+      "root_namespace_name": "/sdk/transform_current_pose",
+      "condition": "all builds",
+      "path": "src/ros_interface/ros_interface.cpp",
+      "line": 176
+    },
+    {
+      "kind": "service",
+      "type": "mos_sdk_msgs::srv::SetMotorInhibitPolicy",
+      "declared_name": "sdk/set_motor_inhibit_policy",
+      "root_namespace_name": "/sdk/set_motor_inhibit_policy",
+      "condition": "#ifdef MOS2",
+      "path": "src/ros_interface/ros_interface.cpp",
+      "line": 184
+    },
+    {
+      "kind": "service",
+      "type": "mos_sdk_msgs::srv::GetMotorInhibitPolicy",
+      "declared_name": "sdk/get_motor_inhibit_policy",
+      "root_namespace_name": "/sdk/get_motor_inhibit_policy",
+      "condition": "#ifdef MOS2",
+      "path": "src/ros_interface/ros_interface.cpp",
+      "line": 192
+    },
+    {
+      "kind": "publisher",
+      "type": "geometry_msgs::msg::TwistStamped",
+      "declared_name": "base_vel_cmd",
+      "root_namespace_name": "/base_vel_cmd",
+      "condition": "all builds",
+      "path": "src/ros_viz.cpp",
+      "line": 95
+    },
+    {
+      "kind": "publisher",
+      "type": "std_msgs::msg::Float64MultiArray",
+      "declared_name": "body_height_cmd",
+      "root_namespace_name": "/body_height_cmd",
+      "condition": "all builds",
+      "path": "src/ros_viz.cpp",
+      "line": 96
+    },
+    {
+      "kind": "publisher",
+      "type": "geometry_msgs::msg::PoseStamped",
+      "declared_name": "left_hand_pose_target",
+      "root_namespace_name": "/left_hand_pose_target",
+      "condition": "all builds",
+      "path": "src/ros_viz.cpp",
+      "line": 97
+    },
+    {
+      "kind": "publisher",
+      "type": "geometry_msgs::msg::PoseStamped",
+      "declared_name": "right_hand_pose_target",
+      "root_namespace_name": "/right_hand_pose_target",
+      "condition": "all builds",
+      "path": "src/ros_viz.cpp",
+      "line": 98
+    },
+    {
+      "kind": "publisher",
+      "type": "geometry_msgs::msg::PoseStamped",
+      "declared_name": "left_hand_pose_states",
+      "root_namespace_name": "/left_hand_pose_states",
+      "condition": "all builds",
+      "path": "src/ros_viz.cpp",
+      "line": 99
+    },
+    {
+      "kind": "publisher",
+      "type": "geometry_msgs::msg::PoseStamped",
+      "declared_name": "right_hand_pose_states",
+      "root_namespace_name": "/right_hand_pose_states",
+      "condition": "all builds",
+      "path": "src/ros_viz.cpp",
+      "line": 100
+    },
+    {
+      "kind": "publisher",
+      "type": "sensor_msgs::msg::JointState",
+      "declared_name": "desired_robot/joint_states",
+      "root_namespace_name": "/desired_robot/joint_states",
+      "condition": "all builds",
+      "path": "src/ros_viz.cpp",
+      "line": 101
+    },
+    {
+      "kind": "publisher",
+      "type": "sensor_msgs::msg::JointState",
+      "declared_name": "real_robot/joint_states",
+      "root_namespace_name": "/real_robot/joint_states",
+      "condition": "all builds",
+      "path": "src/ros_viz.cpp",
+      "line": 102
+    },
+    {
+      "kind": "publisher",
+      "type": "visualization_msgs::msg::MarkerArray",
+      "declared_name": "desired_robot/collision_spheres",
+      "root_namespace_name": "/desired_robot/collision_spheres",
+      "condition": "all builds",
+      "path": "src/ros_viz.cpp",
+      "line": 103
+    },
+    {
+      "kind": "publisher",
+      "type": "mos_sdk_msgs::msg::WheelTwist",
+      "declared_name": "/sdk/chassis/wheel_twist",
+      "root_namespace_name": "/sdk/chassis/wheel_twist",
+      "condition": "#ifdef MOS2",
+      "path": "src/ros_viz.cpp",
+      "line": 106
+    },
+    {
+      "kind": "publisher",
+      "type": "mos_sdk_msgs::msg::RobotStatus",
+      "declared_name": "/sdk/status",
+      "root_namespace_name": "/sdk/status",
+      "condition": "#ifdef MOS2",
+      "path": "src/ros_viz.cpp",
+      "line": 107
+    },
+    {
+      "kind": "publisher",
+      "type": "std_msgs::msg::UInt8MultiArray",
+      "declared_name": "desired_robot/left_hand_cmd",
+      "root_namespace_name": "/desired_robot/left_hand_cmd",
+      "condition": "#ifdef MOS2",
+      "path": "src/ros_viz.cpp",
+      "line": 108
+    },
+    {
+      "kind": "publisher",
+      "type": "std_msgs::msg::UInt8MultiArray",
+      "declared_name": "desired_robot/right_hand_cmd",
+      "root_namespace_name": "/desired_robot/right_hand_cmd",
+      "condition": "#ifdef MOS2",
+      "path": "src/ros_viz.cpp",
+      "line": 110
+    },
+    {
+      "kind": "publisher",
+      "type": "std_msgs::msg::UInt8MultiArray",
+      "declared_name": "real_robot/left_hand_states",
+      "root_namespace_name": "/real_robot/left_hand_states",
+      "condition": "#ifdef MOS2",
+      "path": "src/ros_viz.cpp",
+      "line": 112
+    },
+    {
+      "kind": "publisher",
+      "type": "std_msgs::msg::UInt8MultiArray",
+      "declared_name": "real_robot/right_hand_states",
+      "root_namespace_name": "/real_robot/right_hand_states",
+      "condition": "#ifdef MOS2",
+      "path": "src/ros_viz.cpp",
+      "line": 114
+    },
+    {
+      "kind": "action_server",
+      "type": "mos_sdk_msgs::action::JointPlan",
+      "declared_name": "sdk/arm/joint_plan_action",
+      "root_namespace_name": "/sdk/arm/joint_plan_action",
+      "condition": "all builds",
+      "path": "src/ros_interface/ros_interface.cpp",
+      "line": 202
+    },
+    {
+      "kind": "action_server",
+      "type": "mos_sdk_msgs::action::CartesianPlan",
+      "declared_name": "sdk/arm/cartesian_plan_action",
+      "root_namespace_name": "/sdk/arm/cartesian_plan_action",
+      "condition": "all builds",
+      "path": "src/ros_interface/ros_interface.cpp",
+      "line": 208
+    },
+    {
+      "kind": "action_server",
+      "type": "mos_sdk_msgs::action::CartesianPlanOffset",
+      "declared_name": "sdk/arm/cartesian_plan_offset_action",
+      "root_namespace_name": "/sdk/arm/cartesian_plan_offset_action",
+      "condition": "all builds",
+      "path": "src/ros_interface/ros_interface.cpp",
+      "line": 214
+    }
+  ],
+  "python_exports": [
+    {
+      "class_or_enum": "SE3",
+      "kind": "class_",
+      "members": [
+        {
+          "kind": "def",
+          "name": "translation"
+        },
+        {
+          "kind": "def",
+          "name": "set_translation"
+        },
+        {
+          "kind": "def",
+          "name": "rotation"
+        },
+        {
+          "kind": "def",
+          "name": "set_rotation"
+        },
+        {
+          "kind": "def",
+          "name": "matrix"
+        }
+      ]
+    },
+    {
+      "class_or_enum": "Mode",
+      "kind": "enum_",
+      "members": [
+        {
+          "kind": "value",
+          "name": "kIdle"
+        },
+        {
+          "kind": "value",
+          "name": "kJointServo"
+        },
+        {
+          "kind": "value",
+          "name": "kCartesianServo"
+        },
+        {
+          "kind": "value",
+          "name": "kJointPlan"
+        },
+        {
+          "kind": "value",
+          "name": "kCartesianPlan"
+        }
+      ]
+    },
+    {
+      "class_or_enum": "ARM_ID",
+      "kind": "enum_",
+      "members": [
+        {
+          "kind": "value",
+          "name": "LEFT_ARM"
+        },
+        {
+          "kind": "value",
+          "name": "RIGHT_ARM"
+        },
+        {
+          "kind": "value",
+          "name": "BOTH_ARM"
+        }
+      ]
+    },
+    {
+      "class_or_enum": "Twist",
+      "kind": "class_",
+      "members": [
+        {
+          "kind": "def_readwrite",
+          "name": "linear"
+        },
+        {
+          "kind": "def_readwrite",
+          "name": "angular"
+        }
+      ]
+    },
+    {
+      "class_or_enum": "WheelTwistData",
+      "kind": "class_",
+      "members": [
+        {
+          "kind": "def_readwrite",
+          "name": "valid"
+        },
+        {
+          "kind": "def_readwrite",
+          "name": "full_twist_valid"
+        },
+        {
+          "kind": "def_readwrite",
+          "name": "linear_valid"
+        },
+        {
+          "kind": "def_readwrite",
+          "name": "yaw_valid"
+        },
+        {
+          "kind": "def_readwrite",
+          "name": "valid_wheel_count"
+        },
+        {
+          "kind": "def_readwrite",
+          "name": "observable_rank"
+        },
+        {
+          "kind": "def_readwrite",
+          "name": "vx_m_s"
+        },
+        {
+          "kind": "def_readwrite",
+          "name": "vy_m_s"
+        },
+        {
+          "kind": "def_readwrite",
+          "name": "wz_rad_s"
+        },
+        {
+          "kind": "def_readwrite",
+          "name": "residual_rms_m_s"
+        },
+        {
+          "kind": "def_readwrite",
+          "name": "condition_number"
+        }
+      ]
+    },
+    {
+      "class_or_enum": "PlanError",
+      "kind": "enum_",
+      "members": [
+        {
+          "kind": "value",
+          "name": "NONE"
+        },
+        {
+          "kind": "value",
+          "name": "PLANNER_ERROR"
+        },
+        {
+          "kind": "value",
+          "name": "CONTROL_ERROR"
+        },
+        {
+          "kind": "value",
+          "name": "STOPPED"
+        },
+        {
+          "kind": "value",
+          "name": "SUPERSEDED"
+        },
+        {
+          "kind": "value",
+          "name": "SHUTDOWN"
+        }
+      ]
+    },
+    {
+      "class_or_enum": "CollisionPart",
+      "kind": "enum_",
+      "members": [
+        {
+          "kind": "value",
+          "name": "NONE"
+        },
+        {
+          "kind": "value",
+          "name": "ARM"
+        },
+        {
+          "kind": "value",
+          "name": "WAIST"
+        },
+        {
+          "kind": "value",
+          "name": "HEAD"
+        },
+        {
+          "kind": "value",
+          "name": "UNKNOWN"
+        }
+      ]
+    },
+    {
+      "class_or_enum": "CollisionStatus",
+      "kind": "class_",
+      "members": [
+        {
+          "kind": "def_readonly",
+          "name": "detected"
+        },
+        {
+          "kind": "def_readonly",
+          "name": "part"
+        }
+      ]
+    },
+    {
+      "class_or_enum": "PlanStatus",
+      "kind": "class_",
+      "members": [
+        {
+          "kind": "def_readonly",
+          "name": "sequence"
+        },
+        {
+          "kind": "def_readonly",
+          "name": "finished"
+        },
+        {
+          "kind": "def_readonly",
+          "name": "reference_finished"
+        },
+        {
+          "kind": "def_readonly",
+          "name": "error"
+        }
+      ]
+    },
+    {
+      "class_or_enum": "PlanReceipt",
+      "kind": "class_",
+      "members": [
+        {
+          "kind": "def_readwrite",
+          "name": "sequence"
+        }
+      ]
+    },
+    {
+      "class_or_enum": "PlanRejectCode",
+      "kind": "enum_",
+      "members": [
+        {
+          "kind": "value",
+          "name": "REJECT_NONE"
+        },
+        {
+          "kind": "value",
+          "name": "REJECT_CARTESIAN_WORKSPACE"
+        },
+        {
+          "kind": "value",
+          "name": "REJECT_JOINT_LIMIT"
+        },
+        {
+          "kind": "value",
+          "name": "REJECT_SOFT_STOP"
+        }
+      ]
+    },
+    {
+      "class_or_enum": "RobotState",
+      "kind": "class_",
+      "members": [
+        {
+          "kind": "def_readwrite",
+          "name": "timestamp_ns"
+        },
+        {
+          "kind": "def_readwrite",
+          "name": "real_timestamp_ns"
+        },
+        {
+          "kind": "def_readwrite",
+          "name": "joint_names"
+        },
+        {
+          "kind": "def_readwrite",
+          "name": "desired_joint_positions"
+        },
+        {
+          "kind": "def_readwrite",
+          "name": "desired_joint_velocities"
+        },
+        {
+          "kind": "def_readwrite",
+          "name": "desired_joint_torques"
+        },
+        {
+          "kind": "def_readwrite",
+          "name": "real_joint_positions"
+        },
+        {
+          "kind": "def_readwrite",
+          "name": "real_joint_velocities"
+        },
+        {
+          "kind": "def_readwrite",
+          "name": "real_joint_torques"
+        },
+        {
+          "kind": "def_readwrite",
+          "name": "real_wrench_Fx"
+        },
+        {
+          "kind": "def_readwrite",
+          "name": "real_wrench_Fy"
+        },
+        {
+          "kind": "def_readwrite",
+          "name": "real_wrench_Fz"
+        },
+        {
+          "kind": "def_readwrite",
+          "name": "real_wrench_Mx"
+        },
+        {
+          "kind": "def_readwrite",
+          "name": "real_wrench_My"
+        },
+        {
+          "kind": "def_readwrite",
+          "name": "real_wrench_Mz"
+        },
+        {
+          "kind": "def_readwrite",
+          "name": "real_error_code"
+        },
+        {
+          "kind": "def_readwrite",
+          "name": "real_temp"
+        },
+        {
+          "kind": "def_readwrite",
+          "name": "real_ctl_status"
+        },
+        {
+          "kind": "def_readwrite",
+          "name": "real_enable"
+        },
+        {
+          "kind": "def_readwrite",
+          "name": "communication_consecutive_timeout_count"
+        },
+        {
+          "kind": "def_readwrite",
+          "name": "communication_total_timeout_count"
+        },
+        {
+          "kind": "def_readwrite",
+          "name": "left_tcp_pose"
+        },
+        {
+          "kind": "def_readwrite",
+          "name": "right_tcp_pose"
+        },
+        {
+          "kind": "def_readwrite",
+          "name": "left_camera_pose"
+        },
+        {
+          "kind": "def_readwrite",
+          "name": "right_camera_pose"
+        },
+        {
+          "kind": "def_readwrite",
+          "name": "head_camera_pose"
+        },
+        {
+          "kind": "def_readwrite",
+          "name": "body_height"
+        },
+        {
+          "kind": "def_readwrite",
+          "name": "chassis_twist"
+        },
+        {
+          "kind": "def_readwrite",
+          "name": "is_planning_completed"
+        },
+        {
+          "kind": "def_readonly",
+          "name": "plan_status"
+        },
+        {
+          "kind": "def_readonly",
+          "name": "plan_cmd_reject_code"
+        },
+        {
+          "kind": "def_readonly",
+          "name": "target_reached"
+        },
+        {
+          "kind": "def_readonly",
+          "name": "target_feedback_valid"
+        },
+        {
+          "kind": "def_readonly",
+          "name": "feedback_age_s"
+        },
+        {
+          "kind": "def_readonly",
+          "name": "joint_error_rad"
+        },
+        {
+          "kind": "def_readonly",
+          "name": "position_error_m"
+        },
+        {
+          "kind": "def_readonly",
+          "name": "rotation_error_rad"
+        },
+        {
+          "kind": "def_readonly",
+          "name": "collision_status"
+        },
+        {
+          "kind": "def_readonly",
+          "name": "soft_stop_state"
+        },
+        {
+          "kind": "def_readwrite",
+          "name": "real_left_tcp_pose"
+        },
+        {
+          "kind": "def_readwrite",
+          "name": "real_right_tcp_pose"
+        },
+        {
+          "kind": "def_readwrite",
+          "name": "real_left_camera_pose"
+        },
+        {
+          "kind": "def_readwrite",
+          "name": "real_right_camera_pose"
+        },
+        {
+          "kind": "def_readwrite",
+          "name": "real_head_camera_pose"
+        },
+        {
+          "kind": "def_readwrite",
+          "name": "real_fk_valid"
+        },
+        {
+          "kind": "def_readonly",
+          "name": "is_emergency_stopped"
+        },
+        {
+          "kind": "def_readonly",
+          "name": "control_mode"
+        }
+      ]
+    },
+    {
+      "class_or_enum": "MosController",
+      "kind": "class_",
+      "members": [
+        {
+          "kind": "def",
+          "name": "connect"
+        },
+        {
+          "kind": "def",
+          "name": "disconnect"
+        },
+        {
+          "kind": "def",
+          "name": "set_control_mode"
+        },
+        {
+          "kind": "def",
+          "name": "get_control_mode"
+        },
+        {
+          "kind": "def",
+          "name": "is_plan_finished"
+        },
+        {
+          "kind": "def",
+          "name": "set_joint_servo"
+        },
+        {
+          "kind": "def",
+          "name": "set_cartesian_servo"
+        },
+        {
+          "kind": "def",
+          "name": "set_joint_plan"
+        },
+        {
+          "kind": "def",
+          "name": "set_joint_plan"
+        },
+        {
+          "kind": "def",
+          "name": "set_cartesian_plan"
+        },
+        {
+          "kind": "def",
+          "name": "set_cartesian_plan"
+        },
+        {
+          "kind": "def",
+          "name": "set_cartesian_plan"
+        },
+        {
+          "kind": "def",
+          "name": "set_cartesian_plan"
+        },
+        {
+          "kind": "def",
+          "name": "go_waypoint"
+        },
+        {
+          "kind": "def",
+          "name": "cancel_plan"
+        },
+        {
+          "kind": "def",
+          "name": "set_tcp_offset"
+        },
+        {
+          "kind": "def",
+          "name": "set_body"
+        },
+        {
+          "kind": "def",
+          "name": "set_head"
+        },
+        {
+          "kind": "def",
+          "name": "set_left_gripper"
+        },
+        {
+          "kind": "def",
+          "name": "set_right_gripper"
+        },
+        {
+          "kind": "def",
+          "name": "set_left_hand"
+        },
+        {
+          "kind": "def",
+          "name": "set_right_hand"
+        },
+        {
+          "kind": "def",
+          "name": "set_chassis_velocity"
+        },
+        {
+          "kind": "def",
+          "name": "get_wheel_twist"
+        },
+        {
+          "kind": "def",
+          "name": "get_robot_state"
+        },
+        {
+          "kind": "def",
+          "name": "lookup_current_transform"
+        },
+        {
+          "kind": "def",
+          "name": "transform_current_pose"
+        },
+        {
+          "kind": "def",
+          "name": "lookup_transform_at"
+        },
+        {
+          "kind": "def",
+          "name": "transform_pose_at"
+        },
+        {
+          "kind": "def",
+          "name": "enable_emergency_stop"
+        },
+        {
+          "kind": "def",
+          "name": "disable_emergency_stop"
+        },
+        {
+          "kind": "def",
+          "name": "is_emergency_stopped"
+        },
+        {
+          "kind": "def",
+          "name": "enable_ros_publisher"
+        },
+        {
+          "kind": "def",
+          "name": "start_teleop"
+        },
+        {
+          "kind": "def",
+          "name": "update_teleop"
+        },
+        {
+          "kind": "def",
+          "name": "stop_teleop"
+        },
+        {
+          "kind": "def",
+          "name": "is_teleop_running"
+        }
+      ]
+    }
+  ],
+  "files": [
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "mos_sdk_msgs/CMakeLists.txt",
+      "sha256": "67eb3c92c79f61afca9cc66911fdc55a72d38ce2cdded49e75bef7b870084fcf",
+      "git_blob": "5da23d539d74e5ffdf50fcc9b4a6fb4d4aec86e3"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "src/ros_interface/ros_interface.cpp",
+      "sha256": "525234b4aef143e99340a604db835aaa044ec592988e76f3da4038e922ce253e",
+      "git_blob": "147ab3d5d396e1bd4a89e73e5ff503f01212dc65"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "src/ros_viz.cpp",
+      "sha256": "60eb6b8ef41810ef5c6e2fcf921e0147cffa7428e97a2b30de4a6118c403c1d5",
+      "git_blob": "769b6111abb1712c3120b5c7d2c514d257db9c8a"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "bindings/pybind_mos_sdk.cpp",
+      "sha256": "3f6614d0fba4d91b4604e2ecc9523cf62bd666f4a83a20343fdcef644acd48ae",
+      "git_blob": "c5b1b3c71b18ee900fbe1d6c2b461d0eea188483"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "CMakeLists.txt",
+      "sha256": "cb5f8f086e771a37b3712869ef950632841e8ae6f69ba23380624ff8a949395b",
+      "git_blob": "c0e97018d1487ff28125067350cfaed29befc268"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "mos_sdk.pc",
+      "sha256": "48b6b83b8861b519f87c87b381af6edb500d2f595228b2968f689fc1f59ce1e0",
+      "git_blob": "65288441c9d747dbdfad244412412a78c8629428"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "src/ros_interface/ros_interface.h",
+      "sha256": "18a26b217ec249f66f9b2d4653f5b80873f858a6037b04dfd27280bcecb29399",
+      "git_blob": "d33823274280d512582b1d99df8acabae96515bb"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "src/ros_interface/main.cpp",
+      "sha256": "8dde7b35bf6d2e856476f36737c01d8bead1848053a032057761709aa51cafed",
+      "git_blob": "f3a1ec00075e6e3b6fbfb9baea3190ac041096b4"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "src/mos_sdk.cpp",
+      "sha256": "17972de61adf40066207cbbded14f3a2b67df2a18bf1bf1f4ef87a72cd003cd5",
+      "git_blob": "97e9837b0abaa026a8a91fc2dd93134895383567"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "src/teleop/teleop_manager.cpp",
+      "sha256": "9ca918452d8fd3ec7516809a3f6762ea9b494906c7b0f960b6cf7fa01d87faeb",
+      "git_blob": "05a7092e43cd66af5eeb6fceb07b1bb696fe23b9"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "src/teleop/control_manager.cpp",
+      "sha256": "6935fb9fc102431c305b2535dcc5abea4ef82166729983dc157d60a8de691815",
+      "git_blob": "110b677734ec2ec852c5c15ca8dce8f014420e5f"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "config/mos_p15.yaml",
+      "sha256": "fbb0ccbbb88b391e3955c8649a60aefcd712acaace4df6ff5981cc5efa9b6cae",
+      "git_blob": "cf5a12374258d7a66bcc0f9bc5a4bb9657a4b0e5"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "config/mos_p16.yaml",
+      "sha256": "fbb0ccbbb88b391e3955c8649a60aefcd712acaace4df6ff5981cc5efa9b6cae",
+      "git_blob": "cf5a12374258d7a66bcc0f9bc5a4bb9657a4b0e5"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "config/mos_p20.yaml",
+      "sha256": "cab8062557aa82192cee2c06faf39ebe0eef9da143ddd4608c94926614b59752",
+      "git_blob": "a9b892f61aeb649a81f0fa3f0221f614ab65e21c"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "config/mos_p21.yaml",
+      "sha256": "cab8062557aa82192cee2c06faf39ebe0eef9da143ddd4608c94926614b59752",
+      "git_blob": "a9b892f61aeb649a81f0fa3f0221f614ab65e21c"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "config/teleop/mos_p20.yaml",
+      "sha256": "bace29bac569aca5329dd9fc1221709f546fd0aa3258db070faaa7597fd8555d",
+      "git_blob": "523e06ff7242e6747670b113f0e85145c87908ae"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "config/teleop/mos_p21.yaml",
+      "sha256": "bace29bac569aca5329dd9fc1221709f546fd0aa3258db070faaa7597fd8555d",
+      "git_blob": "523e06ff7242e6747670b113f0e85145c87908ae"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "example/cpp/mos1/example_control.cpp",
+      "sha256": "24e8e063f498b25649e2baa676b506c35d664a07439486224fae6c5b62972a26",
+      "git_blob": "007a357e9a79540783aaff3c220bab163494f69e"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "example/cpp/mos2/10_wheel_twist.cpp",
+      "sha256": "5cf4468c9755e95f0829af5f05a6dae190271844f2a1deee4f9140fcc1eaf055",
+      "git_blob": "a16bc36a43e3ea8b596d80520b86d365e7eab41e"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "example/cpp/mos2/11_head_control.cpp",
+      "sha256": "4badb36936c81b8aab09232a04143ca61c37d6cf91bbab476dbed256e35b51b7",
+      "git_blob": "7fd21e84e539ab17441c0a50e2252eae79ceb627"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "example/cpp/mos2/12_emergency_stop.cpp",
+      "sha256": "a8633b90a1be81d2b9d8fbe63f10a9e081751df6aee5cb91005f2325767cd33a",
+      "git_blob": "ecabf3e80fe48ab865e5eeb22685039e3ad9c57c"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "example/cpp/mos2/13_tf_transform.cpp",
+      "sha256": "ea720d7dc9d4744c320dc6fd92e13287fc534cbe9e237641e9474d2442d3f338",
+      "git_blob": "bb7b4ae07f4050e55cd539794ce9f73b219c5a72"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "example/cpp/mos2/14_tf_simple.cpp",
+      "sha256": "039d51c668f06ce67ab40438dc32d10bdd08cc30ee2ab8ad532f828ae4b03418",
+      "git_blob": "d6bfd7869b0fbf50e74197732c67f512dc2b9889"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "example/cpp/mos2/15_plan_feedback.cpp",
+      "sha256": "87727052feb3e6c3bcab3eb8b2c9bd2dbc55626e43953cbec84313275431d7d0",
+      "git_blob": "f64c6f276a1e088660a75135e042ea7151737676"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "example/cpp/mos2/1_robot_connect_init.cpp",
+      "sha256": "d08f9afe2a8bb4387ec7b25f3ad73f8196142b2a62a34624daec29331b38c9cb",
+      "git_blob": "679c42b9170a2fc77e24c737a97acd347dbba89a"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "example/cpp/mos2/2_joint_plan.cpp",
+      "sha256": "f73b9ae3e201d2719a139854acb608e69b7fc179b97f7ff47ea877b1391825cc",
+      "git_blob": "f5c545ce6d1d3bff4b713cf3bf179d88ff617620"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "example/cpp/mos2/3_joint_servo.cpp",
+      "sha256": "058517c8f11548dff54a07f7e251b8bd741bdc04bfdac336be4f86310394c390",
+      "git_blob": "626610483a00cc4d495eb5539680fd015370bbad"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "example/cpp/mos2/4_cartesian_plan.cpp",
+      "sha256": "00216e0fb0cdf343255c23b3c166dfb85dba0bdc686ce484f7eeac89ba40d516",
+      "git_blob": "2d9d4f50c4bc6e3a49f1ee4ebac8987abbaadb49"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "example/cpp/mos2/5_cartesian_servo.cpp",
+      "sha256": "a1dc664e17892f40880e100d7e53b55f8ae586ae020b4469c00cd308a125c90f",
+      "git_blob": "6cd43aa633eb9c75f362aaa2f1c0471182bbed10"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "example/cpp/mos2/6_gripper_control.cpp",
+      "sha256": "1c9b3918e84a530f8e119e699f68c9a447595b643172dfc1f7c0957d5189e86d",
+      "git_blob": "d7340242707f1122f6b7db6204dcfc48d434cc69"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "example/cpp/mos2/7_chassis_velocity.cpp",
+      "sha256": "fe0357f64d182bacecf9ef640df7674e7072bbe214c2b7aa5aea7a3c04e246a6",
+      "git_blob": "5953cda8d723ea7291bdd27cbd6b375995b6b0cb"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "example/cpp/mos2/8_tcp_offset_cartesian_plan.cpp",
+      "sha256": "a1dc664e17892f40880e100d7e53b55f8ae586ae020b4469c00cd308a125c90f",
+      "git_blob": "6cd43aa633eb9c75f362aaa2f1c0471182bbed10"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "example/cpp/mos2/9_state.cpp",
+      "sha256": "4b5fa836239b3aba36ca44553967cad72a13dce969b54f41845f69b79fd2ca6a",
+      "git_blob": "91b2577a6ecb436f2d6d3374e21fc3bfeea3e412"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "example/cpp/mos2/example_control.cpp",
+      "sha256": "9a502bf0f346074071f211a249dfb7cf5a1e648ba3e4d440a009e7d84791d769",
+      "git_blob": "3672231350f395404bfc3db4e8f85b38d9c382f6"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "example/cpp/mos2/example_teleop.cpp",
+      "sha256": "0ec5f0474f148f40ad2e662dbb8168cbad83378b3cdf0fda700a3c35a8c17671",
+      "git_blob": "f3ce24ad352d63d25f0bf0df64f4e91053400852"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "example/cpp/mos2/example_teleop_trro.cpp",
+      "sha256": "09db0f6af4544e746af73abeed64f42bd098b8a66218ea2b728719da6974fa08",
+      "git_blob": "8c3d08fee3e5a77c7c3fe7a1f352e654b9179f0c"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "example/python/mos1/example_control.py",
+      "sha256": "c12bdfd9e05bfb7ca36966b0bfd5512d1b26cba2d59f567fff51f9aa7c22ab9c",
+      "git_blob": "91bb734bb456f09e96a8c2cda59904b2773b328a"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "example/python/mos2/10_wheel_twist.py",
+      "sha256": "beb363e877111f7a7b702b2eea0dc29a5bde1bc9e65df209f553fb9af5977729",
+      "git_blob": "a852b5abcdaeaed3ed89fc71cab8cb8bb45efe3d"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "example/python/mos2/11_head_control.py",
+      "sha256": "f5c68ded48ef7303e0b988ec8f50b194a7f5fb72489e5b7750edc6c1650b013d",
+      "git_blob": "c952499e55711f3394b07509e3522ddf026215a8"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "example/python/mos2/12_emergency_stop.py",
+      "sha256": "2de080121964e98a94a74a3670b8ba671a6551713a169e22ff0bcfaeef7aa3ac",
+      "git_blob": "4790e19d166c6cfa035dff3f7efd3d1f9ddc61ce"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "example/python/mos2/13_tf_transform_sim.py",
+      "sha256": "96976cde27950a09dd579649d7216ff9bd9551baa9c56389e3e050aae57e4a0c",
+      "git_blob": "07f7e0af20f438bfdb8397352be7947f6fc8e549"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "example/python/mos2/14_tf_simple.py",
+      "sha256": "6336c08a9a73d43dfc8578364f3fd52db8f649dd28b85ecc753a1d2268e1bfe0",
+      "git_blob": "427b846200e3857aa1df4b83073238ee3f46ac03"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "example/python/mos2/15_plan_feedback.py",
+      "sha256": "7475baf1018e09606171e9c4f6013c356529908b099e64733196ae6811daca4d",
+      "git_blob": "bdfc5324ecc524ca9230693cc1721e28ad176788"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "example/python/mos2/16_collision_detection.py",
+      "sha256": "20b6ef67825f5db55429b1ab8fbcdd2dc13d8051ab2bbfa68d8f38a0cd11532b",
+      "git_blob": "504147f1c8f5a54d432ab9c96792596891b8193c"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "example/python/mos2/1_robot_connect_init.py",
+      "sha256": "a7cfb2d879e677dc16a1dc0616cc0de9256afac37a94ecb2703ca24455a10dcb",
+      "git_blob": "42854e3fcde8d916c446c5e6add0ab46a2a606f1"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "example/python/mos2/2_joint_plan.py",
+      "sha256": "b8754a19d0a5ac4ad06f5bc0aef4e8188af16359c3298cf489d3535f2d04eb44",
+      "git_blob": "84d33ca5d239a6140028e50d9ae1c4df6c2816a6"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "example/python/mos2/3_joint_servo.py",
+      "sha256": "570baae860a137064c379c96dec1a337153f5d0ccd1e87a07e62718e32c9e051",
+      "git_blob": "f15abc84670d793fe91568c7c3249bc65497abd2"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "example/python/mos2/4_cartesian_plan.py",
+      "sha256": "4e8d837cfd258c06c39215801943457ee0a50088eb5fd2de9f9133816c3dae70",
+      "git_blob": "34fda239e87523e32382c45e07e9849fcec4f2ae"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "example/python/mos2/5_cartesian_servo.py",
+      "sha256": "a5153c66ccb233eec37b033cd4248159035a281436dcdb8f4d28708b02033e80",
+      "git_blob": "3490109d7b8cdb43669246aadf04f48f76ed3bd2"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "example/python/mos2/6_gripper_control.py",
+      "sha256": "85933d5b5a8cb8152ca5a6eed16fda3ad24101b71961e6b2e117af1a34c861cd",
+      "git_blob": "2a7afd0782c656c8c5b8b28da1ef4dc27e5e22a5"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "example/python/mos2/7_chassis_velocity.py",
+      "sha256": "59c8488b5388d425fa45e16f4c8e35bd464d47aa000a6ac1cbe8807e7726b184",
+      "git_blob": "ff7daefbb914466a84533d837dcaf6b6ad279669"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "example/python/mos2/8_tcp_offset_cartesian_plan.py",
+      "sha256": "64c8f54b1847bd14970af732027c31e788bdddf5b431fc31bce2cb69dbb16c00",
+      "git_blob": "98c3c59ffa35713c43d90e97e5595ac7c29096d3"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "example/python/mos2/9_get_state.py",
+      "sha256": "f557b00b7a1fb576f468d70d4cc45ea6a46dfe21a2249b788ad059c7c81939e0",
+      "git_blob": "65c5dc0ddbbbec8152f29ef340d6897c3c6a64bf"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "example/python/mos2/example_control.py",
+      "sha256": "599eb4754f4b55721d639ec32df49c4531ba933cd6211e7c4d1d3311e5f67a62",
+      "git_blob": "52b78781e9db53f646e22bfd2eee7243607b5f56"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "example/python/mos2/example_teleop.py",
+      "sha256": "757fff0dc616d055776b93b26f2c87993cc3d5dfcfe5da23fc3127e23dcf0d41",
+      "git_blob": "aef165166fef2b6dca4923a2dde58dbfa6faf6a5"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "example/python/mos2/example_teleop_trro.py",
+      "sha256": "ae880147a79913695a3dd397cadefd81fac3360f92987c1bda59b82182b98cec",
+      "git_blob": "0839577a46762a091afbd4365b31ae00b813c3e3"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "example/python/mos2/teleop_collection.py",
+      "sha256": "dd70212655afd878d7da1f6297a5a117c3574439ac9d81951bfd0b7a269453c5",
+      "git_blob": "e010f9c2164fef2d2693ee39a3f9a589c3becb47"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "include/mos_sdk/mos_sdk.h",
+      "sha256": "148272d9ff3d28e97a3158a501f1c60ef66d420498668cdda8379882b1f365f8",
+      "git_blob": "7e97690b16d3b8caa7f419864712cb53e2d7a296"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "include/mos_sdk/ros_viz.h",
+      "sha256": "847cbf1923d0eb7eae9126a755aa990e7a1ab55efc375124ac1a67f83a82d563",
+      "git_blob": "a65a61721786624d00825408b4cdc31d65510b59"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "include/mos_sdk/types.h",
+      "sha256": "e6880501909f98850b86d7e61b094d40b1d5a5915b1bef822bb94f18125b59de",
+      "git_blob": "5da20a2ab520c852e1cd36d8b8f056c673a90018"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "include/mos_sdk/utils.h",
+      "sha256": "a9f39f4b87a5fe1c6503f9dd88de013690abe34112649b56307666b4344bf935",
+      "git_blob": "22cfc0fb209a065d6d5c7405279bcb792d021e49"
+    },
+    {
+      "repository": "arm_controller",
+      "commit": "a24622848f325c426c30ed1c99db2a9129f4515d",
+      "path": "include/arm_controller/plan_status.h",
+      "sha256": "08fb65540233df9fea479f134fce7a77ae1dbdb3ecdb76d6923f3144b6d92548",
+      "git_blob": "d1693389e685ce9f41bbf4b108cd82ff29d696c4"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "mos_sdk_msgs/msg/WheelTwist.msg",
+      "sha256": "7b42e66696cd8e7b4cf6a109de431fb13f3e524367403b3d29373cedccc39693",
+      "git_blob": "4e6d8da51be8760bfc262cc52d8a051661da222c"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "mos_sdk_msgs/msg/MotorStatus.msg",
+      "sha256": "b26ee227dae3865bda4cd45038fa447bc7cc7b2896ba7585cb1a95e181162850",
+      "git_blob": "1dfe97c2deae2c571d619db4f676cca068a9f4d8"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "mos_sdk_msgs/msg/WrenchStatus.msg",
+      "sha256": "e445420b879f4a617db96c22bdc7e3fedfb8ab49c176f18433da77c7169aa41e",
+      "git_blob": "13d11ff64d5c863e9392c86f081b9debeb91f079"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "mos_sdk_msgs/msg/RobotStatus.msg",
+      "sha256": "2c3435fabe9f6655df6a1ccbea62bf68541b64aa7303b6cb009c8e12f65b2a77",
+      "git_blob": "fe15831db9f234b93a57a47fb11c026e3fd1413b"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "mos_sdk_msgs/msg/CollisionStatus.msg",
+      "sha256": "847f19065f2139b2ff30d7da68c520ae5316a2dcf969ea7023e85ebaf9f110ec",
+      "git_blob": "5bb43cb545e68386f2483dd3490834680784deea"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "mos_sdk_msgs/msg/PlanStatus.msg",
+      "sha256": "cc58f02bd3fb0aa9f8ed64034c7da018a2feaff3bb5702307f77552fa664a423",
+      "git_blob": "ac9eb0bb9ac4eec6e0e692e9fe833b118ad894c8"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "mos_sdk_msgs/msg/MotorInhibitPolicy.msg",
+      "sha256": "20ae0a0efabeddf7e11131afe52004ae92dba121274ce415a91db4121c715002",
+      "git_blob": "2a95a9f4d8966e859f1663ad0d9d92dd8ae37dd2"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "mos_sdk_msgs/srv/SetControlMode.srv",
+      "sha256": "cc261827cc00210c56812b64b8b841a3a9f74becba11e8da94e22ca220381e00",
+      "git_blob": "45afbb15899ce22ecf30a8025300b994f12c808c"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "mos_sdk_msgs/srv/SetTcpOffset.srv",
+      "sha256": "7a7c17ad1dff8240142aa92b881820812c9eb8c1a18c2031431c5a0abef01a1e",
+      "git_blob": "b5690aae32972bdcc92c0a29a027f46220a9116c"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "mos_sdk_msgs/srv/EmergencyStop.srv",
+      "sha256": "296e5127cb881944e011c54623b0461cceb3b584d7974502031c4a436137e682",
+      "git_blob": "93f52dd50b6300c471a6f7b28f20acbcc0c9eeeb"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "mos_sdk_msgs/srv/LookupTransform.srv",
+      "sha256": "a6f0b92e06054eb8a720492635315cfd90837b82828fa79b14146404b4a3a518",
+      "git_blob": "2b29fac7e6259d1c52a139de72537a6990efa4f2"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "mos_sdk_msgs/srv/TransformPose.srv",
+      "sha256": "102403b5a82738787b44c07acab0b168ecbcc2ed34d6e8ef506b379ad5f850b3",
+      "git_blob": "a0c0e8581986eec9f3f8c41811d93f93c573f8bf"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "mos_sdk_msgs/srv/LookupCurrentTransform.srv",
+      "sha256": "f570a4a5aad44eb1cfca7693d422328843486c55371390dc21c00dbb13b64d43",
+      "git_blob": "c353102c3cc84eb47f37fe3383ee7feabc1b0fde"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "mos_sdk_msgs/srv/TransformCurrentPose.srv",
+      "sha256": "db353686391d24d906394066b65a21a7b2a6d15a3c25f31bf7db754de7077c40",
+      "git_blob": "74562ee37b48ff3d694653eb794caa781fc8db12"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "mos_sdk_msgs/srv/GetMotorInhibitPolicy.srv",
+      "sha256": "de73b263791d63ab4fdcd11ac420dbf885b988fda12f9935e1bb82ed85fad8e5",
+      "git_blob": "75266bd26f55ce0ed5fe403e003f8e9c83ee1877"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "mos_sdk_msgs/srv/SetMotorInhibitPolicy.srv",
+      "sha256": "fc83bef5fd1b2c3e3279c6801ac909686307ddb963be12d9258d138c8173088a",
+      "git_blob": "687f65628da2df1be5585b54e76893f27de1a102"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "mos_sdk_msgs/action/JointPlan.action",
+      "sha256": "a4494f95e29f727f9eb936f8fb475bcdcfdb89752a9fc40dbaae9908282410d1",
+      "git_blob": "02b8afbeb84b0da9e54e761732a641373d67a2bd"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "mos_sdk_msgs/action/CartesianPlan.action",
+      "sha256": "f433f940fd498d3681d02476d747f329cf6e289b56bdad164cf97b3acc7a84e2",
+      "git_blob": "0242efdbfe4e0e8b7b8c1989501df8273db73764"
+    },
+    {
+      "repository": "mos_sdk",
+      "commit": "c54fc1190d31de12efd4d692eb1068e4b8283b63",
+      "path": "mos_sdk_msgs/action/CartesianPlanOffset.action",
+      "sha256": "144de71cbadc9012ebf05bec96a6cd778d7aee460888769d6306cc54d43134f6",
+      "git_blob": "8e24ecd58cafeabf98eb84b68dd4548384564098"
+    }
+  ]
+}

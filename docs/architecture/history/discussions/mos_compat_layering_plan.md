@@ -1,5 +1,9 @@
 # mos_compat 分层计划：SDK 库层归位（2026-11-03，基于 mos 实码分析定稿）
 
+> 历史设计/探测快照：保留原文和证据；下文“当前、暂停、下一步、待修”只代表成文时状态，不作现行指令。当前入口见[架构文档导航](../../README.md)。
+
+> **2026-11-04更新：本文保留为历史分析，以下“另造MosSdk库＋teleop抽取＋单进程条件”不再执行。** 用户确定原仓保留，原mos_sdk/SDK_V2改薄并保留公共接口/teleop/监控，新增robot_control集成，ros2_control独立运行。原问题清单及可复用测试仍有价值，实施以[多进程设计](mos_robot_control_process_design_2026-11-04.md)和[当日执行单第19节](../plans/mos_arm_lift_today_2026-11-04.md#19-薄sdk与robot_control保留原仓多进程集成)为准。
+
 > **性质**：执行计划——网关与控制器之间的语义层缺位问题，修法已从 mos 实码（mos_sdk.cpp 1953 行/arm_controller.cpp 1200 行逐层精读）找到完整背书。
 > **触发**：外部全测暴露 4 个真问题（模式守卫缺失/TCP 放错层/speed_rate 丢弃/网关职责无清单）。
 

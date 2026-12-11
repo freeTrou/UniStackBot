@@ -1,0 +1,146 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 34f3430..6e00490 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.16)
+ project(arm_controller LANGUAGES CXX)
+ set(CMAKE_BUILD_TYPE Release)
+ #set(CMAKE_BUILD_TYPE Debug)
+-set(CMAKE_INSTALL_PREFIX /opt/lumos)
++# [S1A 结构补丁①] 前缀参数化 (原硬编码 /opt/lumos)
+ 
+ option(BUILD_EXAMPLES "Build example programs" OFF)
+ 
+@@ -150,15 +150,15 @@ endif()
+ # install 用于设置安装路径
+ # ============================================================================
+ install(TARGETS arm_controller
+-        LIBRARY DESTINATION ${CMAKE_INSTALL_PREFIX}/lib
+-        ARCHIVE DESTINATION ${CMAKE_INSTALL_PREFIX}/lib
+-        RUNTIME DESTINATION ${CMAKE_INSTALL_PREFIX}/bin)
++        LIBRARY DESTINATION lib
++        ARCHIVE DESTINATION lib
++        RUNTIME DESTINATION bin)
+ install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/include/
+-        DESTINATION ${CMAKE_INSTALL_PREFIX}/include/)
++        DESTINATION include/)
+ install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/arm_controller.pc
+-        DESTINATION ${CMAKE_INSTALL_PREFIX}/lib/pkgconfig)
++        DESTINATION lib/pkgconfig)
+ install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/config/
+-        DESTINATION ${CMAKE_INSTALL_PREFIX}/config/${PROJECT_NAME})
++        DESTINATION config/${PROJECT_NAME})
+ 
+ # ============================================================================
+ # CPack 配置用于生成 deb 包
+diff --git a/include/arm_controller/wbc_controller/wbc_solver.h b/include/arm_controller/wbc_controller/wbc_solver.h
+index a794aee..9b25ead 100644
+--- a/include/arm_controller/wbc_controller/wbc_solver.h
++++ b/include/arm_controller/wbc_controller/wbc_solver.h
+@@ -9,6 +9,9 @@
+ #pragma once
+ 
+ #include <memory>
++#include <vector>
++#include <utility>
++#include <string>
+ 
+ #include "arm_controller/types.h"
+ 
+@@ -49,6 +52,11 @@ class WbcSolver {
+   SE3 getLeftCameraPose();
+   SE3 getRightCameraPose();
+   SE3 getHeadCameraPose();
++  // [S1A 结构加法 2026-11-04] 宿主校验/映射出口:
++  // 配置的笛卡尔控制帧名 (left, right) —— setCartesianTarget 目标位姿定义在这两帧上
++  std::pair<std::string, std::string> getCartesianControlFrames() const;
++  // 缩减模型关节名序 (solve 输出向量序) —— 宿主按名建映射, 不再只信 nq 数
++  std::vector<std::string> getJointNames() const;
+ 
+  private:
+   friend class ArmController;
+diff --git a/src/wbc_controller/wbc_solver.cpp b/src/wbc_controller/wbc_solver.cpp
+index a3f7c7b..a0fb3c7 100644
+--- a/src/wbc_controller/wbc_solver.cpp
++++ b/src/wbc_controller/wbc_solver.cpp
+@@ -10,6 +10,7 @@
+ 
+ #include <algorithm>
+ #include <cmath>
++#include <set>
+ #include <Eigen/QR>
+ #include <Eigen/SVD>
+ #include <map>
+@@ -261,6 +262,7 @@ class WbcSolver::Impl {
+       left_shoulder_id_, right_shoulder_id_, left_elbow_id_, right_elbow_id_,
+       left_camera_id_, right_camera_id_, head_camera_id_;
+   Vec3 left_wrist_in_ee_, right_wrist_in_ee_;
++  std::string left_ee_name_, right_ee_name_;
+ 
+   VecX current_q_;
+   VecX current_dq_;
+@@ -318,12 +320,31 @@ WbcSolver::WbcSolver(const std::string& urdf_path, const std::string& config_pat
+   impl_->config_ = YAML::LoadFile(config_path);
+   pinocchio::Model full_model;
+   pinocchio::urdf::buildModel(urdf_path, full_model);
++  // [S1A 结构补丁② 2026-11-04] 非受控关节缩减一般化: 上游点名锁 {body, head_yaw, head_pitch}
++  // 隐含"部署 URDF = 臂+腰+头"假设; 全机 URDF (27 可动, 含底盘轮系/夹爪) 下点名表吃不下。
++  // 改为锁"base→两 EE 关节链对称差之外"的一切可动关节 (干路底盘/升降被对称差剔掉,
++  // 链外的头/夹爪一并锁 neutral)。对上游 17 关节模型, 锁集恰 = {body, head×2}, 逐位一致。
+   std::vector<pinocchio::JointIndex> locked_joints;
+-  for (const char* name : {"body_joint", "head_yaw_joint", "head_pitch_joint"}) {
+-    if (full_model.existJointName(name)) {
+-      const pinocchio::JointIndex id = full_model.getJointId(name);
+-      if (full_model.nqs[id] > 0) {
+-        locked_joints.push_back(id);
++  {
++    const YAML::Node cfc = impl_->config_["wbc"]["cartesian_control_frame"];
++    const std::string le = cfc && cfc["left"] ? cfc["left"].as<std::string>() : "left_end_link";
++    const std::string re = cfc && cfc["right"] ? cfc["right"].as<std::string>() : "right_end_link";
++    const pinocchio::FrameIndex lf = full_model.getFrameId(le);
++    const pinocchio::FrameIndex rf = full_model.getFrameId(re);
++    if (lf < full_model.nframes && rf < full_model.nframes) {
++      std::set<pinocchio::JointIndex> lchain, rchain, arm_joints;
++      for (pinocchio::JointIndex j = full_model.frames[lf].parentJoint; j > 0; j = full_model.parents[j]) {
++        lchain.insert(j);
++      }
++      for (pinocchio::JointIndex j = full_model.frames[rf].parentJoint; j > 0; j = full_model.parents[j]) {
++        rchain.insert(j);
++      }
++      std::set_symmetric_difference(lchain.begin(), lchain.end(), rchain.begin(), rchain.end(),
++                                    std::inserter(arm_joints, arm_joints.begin()));
++      for (pinocchio::JointIndex j = 1; j < full_model.njoints; ++j) {
++        if (arm_joints.find(j) == arm_joints.end()) {
++          locked_joints.push_back(j);
++        }
+       }
+     }
+   }
+@@ -350,6 +371,8 @@ WbcSolver::WbcSolver(const std::string& urdf_path, const std::string& config_pat
+       control_frame_config && control_frame_config["left"] ? control_frame_config["left"].as<std::string>() : "left_end_link";
+   const std::string right_ee_name =
+       control_frame_config && control_frame_config["right"] ? control_frame_config["right"].as<std::string>() : "right_end_link";
++  impl_->left_ee_name_ = left_ee_name;
++  impl_->right_ee_name_ = right_ee_name;
+   impl_->left_ee_id_ = impl_->model_.getFrameId(left_ee_name);
+   impl_->right_ee_id_ = impl_->model_.getFrameId(right_ee_name);
+   impl_->left_wrist_id_ = impl_->model_.getFrameId("left_wrist_pitch_link");
+@@ -869,4 +892,18 @@ SE3 WbcSolver::getRightCameraPose() { return impl_->current_right_camera_; }
+ 
+ SE3 WbcSolver::getHeadCameraPose() { return impl_->current_head_camera_; }
+ 
++
++std::pair<std::string, std::string> WbcSolver::getCartesianControlFrames() const {
++  return {impl_->left_ee_name_, impl_->right_ee_name_};
++}
++
++std::vector<std::string> WbcSolver::getJointNames() const {
++  std::vector<std::string> names;
++  names.reserve(static_cast<size_t>(impl_->model_.njoints) - 1);
++  for (pinocchio::JointIndex j = 1; j < impl_->model_.njoints; ++j) {
++    names.push_back(impl_->model_.names[j]);
++  }
++  return names;
++}
++
+ }  // namespace core
