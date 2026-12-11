@@ -8,6 +8,7 @@
 | P0 架构边界收口 | [Codex P0 框架/产品边界任务单](codex_p0_framework_product_boundary_task.md) | 确立 19 纯通用框架包 + 1 产品示范包 `mos_compat` 单向边界，迁出 bringup/solvers 中全部 MOS 资产，恢复原生包发现并归档旧 RC-00R 计划（已通过审核） |
 | P1-A 包依赖规范化 | [Codex P1-A 包依赖规范化任务单](codex_p1a_package_deps_task.md) | 将 `unistackbot_common` 升格为零 ROS 纯 CMake 包导出 `ruckig`，清零全仓跨包 `../` 直引与反向依赖（已通过审核） |
 | P2-A1 ABI v3 与多形态宿主 | [Codex P2-A1 任务单](codex_p2a1_abi_v3_and_universal_host_task.md) | 落地运行期可配置容量（POD Span + Slot Arena，ABI v3）、多通道命令、非关节传感器观测与 `health_source_mode`（已通过审核） |
-| P2-A2 Sim2Real 同构与双闭环 | [Codex P2-A2 任务单](codex_p2a2_sim2real_parity_and_demos_task.md) | 升级 `SimControlHardware` 健康/多通道/延迟失鲜注入，落地 `host.launch.py` 与 `piper` Sim2Real + `stationlite` 分开/合一热切闭环（本地 21 包构建与三项端到端验收通过，待独立审核） |
+| P2-A2 Sim2Real 同构与双闭环 | [Codex P2-A2 任务单](codex_p2a2_sim2real_parity_and_demos_task.md) | 升级 `SimControlHardware` 健康/多通道/延迟失鲜注入，落地 `host.launch.py` 与 `piper` Sim2Real + `stationlite` 分开/合一热切闭环（已通过审核） |
+| P2-B + P3 最终收口 | [Codex P2-B + P3 任务单](codex_p2b_p3_final_convergence_task.md) | 补齐 `RobotSystem` 三主站注册与硬件单测、增强 `rt_tune`/`ulog` 并新增 `rt_stats`/`rt_filter`、升级 MCAP 录制与开发者主文档（本地验收通过，待审核） |
 
 旧迁仓方案、执行状态及双终端任务单见 [RC-00R 历史归档](../history/2026-11-06_rc00r_migration_plans/)。

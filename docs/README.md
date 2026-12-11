@@ -2,6 +2,11 @@
 
 框架由 20 个通用包组成，产品示范包 mos_compat 单向消费框架。开发入口见 [架构导航](architecture/README.md) 和 [执行任务单](architecture/plans/README.md)。
 
+## 开发者指南
+
+- [编写 ControlAlgorithm 插件](guides/writing_control_algorithm_plugin.md)
+- [Sim-to-Real 后端切换与验证](guides/sim2real_backend_guide.md)
+
 ## 专题资料
 
 | 目录/文件 | 用途 |
