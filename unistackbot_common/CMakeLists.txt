@@ -36,7 +36,7 @@ target_include_directories(ruckig PUBLIC
 )
 target_link_libraries(ruckig PUBLIC unistackbot_common::unistackbot_common)
 
-install(DIRECTORY ulog sp_latest sp_ring mpsc_ring stale_watch rt_tune ruckig/include/ruckig
+install(DIRECTORY ulog sp_latest sp_ring mpsc_ring stale_watch rt_tune rt_stats rt_filter ruckig/include/ruckig
   DESTINATION include FILES_MATCHING PATTERN "*.hpp" PATTERN "*.h")
 install(FILES ruckig/otg_stream.hpp ruckig/cartesian_shaper.hpp DESTINATION include/ruckig)
 install(FILES ruckig/LICENSE DESTINATION share/${PROJECT_NAME}/ruckig)

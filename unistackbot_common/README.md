@@ -26,6 +26,8 @@ target_link_libraries(my_motion_plugin PRIVATE unistackbot_common::ruckig)
 | [`ulog/`](ulog/README.md) | 高性能异步日志（本仓统一日志组件，替代临时引入的 `mos_log`） | 前端无锁入队，后端单线程双 sink（console + file） | 已交付（29 项断言 + 三 sanitizer） |
 | [`ruckig/`](ruckig/README.md) | vendored pantor/ruckig v0.14 + `otg_stream.hpp` 防御封装 | RT 轨迹整形（已知数值风险有防线；稳态零 malloc） | 已交付（压测套件实测触发原生 -110） |
 | [`stale_watch/`](stale_watch/README.md) | 陈旧看门狗 | IDLE/LIVE/STALE 三态，周期计数制零 syscall（"无流=待命≠断流"） | 已交付（链上消费者随断流语义统一删除 2026-10-10；组件保留，bench 在用） |
+| [rt_stats](rt_stats/rt_stats.hpp) | 周期与抖动统计 | 单写者、固定 65 桶，p99 取所在桶上界并受实测最大值约束 | C++17 |
+| [rt_filter](rt_filter/rt_filter.hpp) | 一阶低通、幅值和斜率限幅 | 时间单位秒，非有限输入保持上次输出 | C++17 |
 | [`rt_tune/`](rt_tune/README.md) | `RtTune` RT 线程调优参数化应用 | 亲和性/调度策略只作用于**自有线程**（CM 主线程走 yaml 预留接口，分工勿混） | 已交付（双线程 FIFO 基准 p99 8-11µs） |
 
 ## 测试

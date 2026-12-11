@@ -167,27 +167,33 @@ void functional_tests()
 	ulog_flush();
 	check(file_contains(log.c_str(), "raw-literal-fast-path"), "raw: literal lands via fast path");
 
-	// 超长截断: 300 字符消息 → 截断于 127, "truncated" 尾巴必然被切掉 → 验证长 A 串存在且行长受限
-	char big[300];
-	std::memset(big, 'A', sizeof(big) - 1);
-	big[sizeof(big) - 1] = '\0';
-	ULOG_INFO("%s-truncated", big);
+	const std::string message(200, 'A');
+	ULOG_INFO("%s-tail", message.c_str());
+	const std::string oversized(300, 'B');
+	ULOG_INFO("%s", oversized.c_str());
+	const std::string raw(300, 'Z');
+	ULOG_INFO_RAW(raw.c_str());
 	ulog_flush();
-	{
-		FILE * f = std::fopen(log.c_str(), "r");
-		char buf[512];
-		bool found_trunc = false;
-		while (std::fgets(buf, sizeof(buf), f) != nullptr)
-		{
-			if (std::strchr(buf, 'A') != nullptr && std::strstr(buf, "truncated") == nullptr)
-			{
-				found_trunc = true;
-				check(std::strlen(buf) < 200, "truncation: line capped near 128+overhead");
-			}
+	check(file_contains(log.c_str(), (message + "-tail").c_str()), "200-byte message preserved");
+	check(file_contains(log.c_str(), std::string(255, 'B').c_str()) &&
+		!file_contains(log.c_str(), std::string(256, 'B').c_str()), "255-byte payload limit");
+
+	check(file_contains(log.c_str(), std::string(255, 'Z').c_str()), "long raw message preserved");
+	const auto baseline = count_lines(log.c_str());
+	auto burst = [] {
+		for (int i = 0; i < 100; ++i) {
+			ULOG_INFO_THROTTLE_MS(100, "throttle info");
+			ULOG_WARN_THROTTLE_MS(100, "throttle warn");
+			ULOG_ERROR_THROTTLE_MS(100, "throttle error");
 		}
-		std::fclose(f);
-		check(found_trunc, "truncation: long message present (truncated before tail)");
-	}
+	};
+	burst();
+	ulog_flush();
+	check(count_lines(log.c_str()) == baseline + 3, "one message per site in window");
+	std::this_thread::sleep_for(std::chrono::milliseconds(110));
+	burst();
+	ulog_flush();
+	check(count_lines(log.c_str()) == baseline + 6, "sites reopen after interval");
 
 	// shutdown 排空: 停机后所有已入队记录落盘 (error 级 —— 当前级别已提到 error)
 	ULOG_ERROR("final-before-shutdown");

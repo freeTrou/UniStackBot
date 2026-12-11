@@ -3,6 +3,7 @@
 
 #include <unistd.h>
 #include <sched.h>
+#include <sys/mman.h>
 #include <sys/prctl.h>
 #include <sys/resource.h>
 #include <sys/syscall.h>
@@ -41,6 +42,12 @@ enum Errors : int
 	kFifoFailed = 2,        // SCHED_FIFO 失败 (EPERM 为主, 降级 SCHED_OTHER)
 	kNiceFailed = 4,        // nice 设置失败 (非特权加不高, 只能加低)
 };
+
+// Process-wide opt-in; call before starting realtime threads.
+[[nodiscard]] inline int lock_memory() noexcept
+{
+	return ::mlockall(MCL_CURRENT | MCL_FUTURE) == 0 ? 0 : errno;
+}
 
 inline int apply(int cpu, int fifo_prio, int nice_val, const char * name)
 {
@@ -101,17 +108,21 @@ inline int apply(int cpu, int fifo_prio, int nice_val, const char * name)
 	int policy = sched_getscheduler(0);
 	sched_param cur{};
 	sched_getparam(0, &cur);
-	cpu_set_t got;
+	cpu_set_t got{};
 	pthread_getaffinity_np(pthread_self(), sizeof(got), &got);
-	char cores[256];
-	cores[0] = '\0';
+	char cores[256]{};
+	std::size_t used = 0;
 	for (int c = 0; c < CPU_SETSIZE; ++c)
 	{
 		if (CPU_ISSET(c, &got))
 		{
-			char one[8];
-			std::snprintf(one, sizeof(one), "%s%d", cores[0] ? "," : "", c);
-			std::strcat(cores, one);
+			const auto remaining = sizeof(cores) - used;
+			const int n = std::snprintf(cores + used, remaining, "%s%d", used ? "," : "", c);
+			if (n < 0 || static_cast<std::size_t>(n) >= remaining) {
+				cores[used] = '\0';
+				break;
+			}
+			used += static_cast<std::size_t>(n);
 		}
 	}
 	std::fprintf(stderr, "rt_tune[%s]: tid=%ld policy=%s prio=%d cores=[%s]\n", name ? name : "?", tid, (policy == SCHED_FIFO) ? "FIFO" : (policy == SCHED_RR ? "RR" : "OTHER"),

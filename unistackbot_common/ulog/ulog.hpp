@@ -1,6 +1,7 @@
 #ifndef UNISTACKBOT_COMMON__ULOG_HPP_
 #define UNISTACKBOT_COMMON__ULOG_HPP_
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -23,7 +24,7 @@
 
 #include "mpsc_ring/mpsc_ring.hpp"
 
-// 队列容量 (2 的幂): 默认 8192 条 ≈ 1.2MB; 过载测试可用 -DULOG_QUEUE_CAPACITY=64 缩小
+// 队列容量 (2 的幂): 默认 8192 条 ≈ 2.2MB; 过载测试可用 -DULOG_QUEUE_CAPACITY=64 缩小
 #ifndef ULOG_QUEUE_CAPACITY
 #define ULOG_QUEUE_CAPACITY 8192
 #endif
@@ -70,9 +71,9 @@ struct ULogRecord
 	uint32_t level{0};
 	uint32_t tid{0};      // thread_local 缓存的 gettid, 热路径零 syscall
 	uint8_t msg_len{0};
-	char msg[128]{};      // 预格式化消息 (超长截断于 128)
+	char msg[256]{};      // 预格式化消息 (超长最多 255 字节正文)
 };
-static_assert(sizeof(ULogRecord) == 152, "record layout is part of the contract");
+static_assert(sizeof(ULogRecord) == 280, "record layout is part of the contract");
 static_assert(std::is_trivially_copyable_v<ULogRecord>, "ULogRecord must stay trivially copyable");
 
 ULOG_EXPORT inline MpscRing<ULogRecord, ULOG_QUEUE_CAPACITY> & ring()
@@ -122,7 +123,7 @@ inline void emit_raw(ulog_level level, const char * msg) noexcept
 	rec.level = static_cast<uint32_t>(level);
 	rec.tid = cached_tid();
 	const size_t len = std::strlen(msg);
-	rec.msg_len = static_cast<uint8_t>(len > sizeof(rec.msg) ? sizeof(rec.msg) : len);
+	rec.msg_len = static_cast<uint8_t>(std::min(len, sizeof(rec.msg) - 1));
 	for (size_t i = 0; i < rec.msg_len; ++i)
 	{
 		rec.msg[i] = msg[i];
@@ -208,7 +209,7 @@ private:
 	{
 		static const char * kLevelName[] = {"DEBUG", "INFO", "WARN", "ERROR"};
 		const char * lvname = (rec.level < 4) ? kLevelName[rec.level] : "UNKNOWN";
-		char line[256];
+		char line[sizeof(rec.msg) + 64];
 		const time_t sec = static_cast<time_t>(rec.ts_ns / 1000000000ULL);
 		const unsigned msec = static_cast<unsigned>((rec.ts_ns % 1000000000ULL) / 1000000ULL);
 		// 同秒时间戳缓存 (2026-09-17 评审 P1): localtime_r 内部涉时区数据访问,
@@ -230,7 +231,7 @@ private:
 		{
 			return;
 		}
-		const size_t ulen = static_cast<size_t>(len);
+		const size_t ulen = std::min(static_cast<size_t>(len), sizeof(line) - 1);
 		if (console)
 		{
 			std::fwrite(line, 1, ulen, stdout);
@@ -340,6 +341,17 @@ ULOG_EXPORT inline int & ref_count()
 {
 	static int n = 0;
 	return n;
+}
+
+// One relaxed CAS elects a single caller for this site and time window.
+inline bool throttle(std::atomic<uint64_t> & last, uint64_t interval_ms) noexcept
+{
+	static_assert(std::atomic<uint64_t>::is_always_lock_free);
+	const auto now = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+		std::chrono::steady_clock::now().time_since_epoch()).count()) + 1;
+	auto previous = last.load(std::memory_order_relaxed);
+	if (previous && (now < previous || now - previous < interval_ms)) return false;
+	return last.compare_exchange_strong(previous, now, std::memory_order_relaxed);
 }
 
 }  // namespace ulog_detail
@@ -495,6 +507,19 @@ inline void ulog_init_console()
 #define ULOG_INFO(...) ULOG_DETAIL_LOG(unistackbot_common::ulog_level::info, __VA_ARGS__)
 #define ULOG_WARN(...) ULOG_DETAIL_LOG(unistackbot_common::ulog_level::warn, __VA_ARGS__)
 #define ULOG_ERROR(...) ULOG_DETAIL_LOG(unistackbot_common::ulog_level::error, __VA_ARGS__)
+
+#define ULOG_DETAIL_THROTTLE_MS(level, ms, ...) \
+	do { \
+		static std::atomic<uint64_t> last_ms{0}; \
+		if (unistackbot_common::ulog_detail::active.load(std::memory_order_relaxed) && \
+		    static_cast<int>(level) >= unistackbot_common::ulog_detail::min_level.load(std::memory_order_relaxed) && \
+		    unistackbot_common::ulog_detail::throttle(last_ms, ms)) { \
+			ULOG_DETAIL_LOG(level, __VA_ARGS__); \
+		} \
+	} while (0)
+#define ULOG_INFO_THROTTLE_MS(ms, ...) ULOG_DETAIL_THROTTLE_MS(unistackbot_common::ulog_level::info, ms, __VA_ARGS__)
+#define ULOG_WARN_THROTTLE_MS(ms, ...) ULOG_DETAIL_THROTTLE_MS(unistackbot_common::ulog_level::warn, ms, __VA_ARGS__)
+#define ULOG_ERROR_THROTTLE_MS(ms, ...) ULOG_DETAIL_THROTTLE_MS(unistackbot_common::ulog_level::error, ms, __VA_ARGS__)
 
 // 无格式快路径: 字面量纯 memcpy, 连 vsnprintf 都不走。
 // active 检查与 ULOG_DETAIL_LOG 对齐 (2026-09-17 评审修复): 未激活时不得付出
