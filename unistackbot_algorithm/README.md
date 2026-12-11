@@ -1,7 +1,7 @@
 # unistackbot_algorithm
 
 **算法 SDK（Pkg 1）**——契约头 + 可选共享 FK，**零本仓包依赖、零 ROS、零 nlopt**（ldd 实证：libunistackbot_algorithm.so 不链任何 unistackbot 库）。
-2026-11-01 两包拆分定稿：参考实现与插件注册住 **Pkg 2 `unistackbot_algorithm_solvers`**（算法组之家）；**算法团队最小开发闭包 = 本包一个**（兄弟目录拷走即用，系统依赖仅 Eigen/KDL/urdfdom）。架构定稿与接口文档（normative）：`docs/architecture/algorithm_architecture.md`。
+2026-11-01 两包拆分定稿：参考实现与插件注册住 **Pkg 2 `unistackbot_algorithm_solvers`**（算法组之家）；**算法团队最小开发闭包 = 本包一个**（兄弟目录拷走即用，系统依赖仅 Eigen/KDL/urdfdom）。架构定稿与接口文档（normative）：`docs/architecture/history/discussions/algorithm_architecture.md`。
 
 ## 内容
 
@@ -25,7 +25,7 @@
 2. 自带 `PLUGINLIB_EXPORT_CLASS` + plugin.xml 注册
 3. 机型 yaml 一行选用（`ik_solver:` / `solver:`），启动日志回显激活解
 
-完整指南（外部包接入三步 + 独立测试路径 + 归属终表）：`docs/architecture/algorithm_architecture.md` §4。
+完整指南（外部包接入三步 + 独立测试路径 + 归属终表）：`docs/architecture/history/discussions/algorithm_architecture.md` §4。
 
 ## 纪律
 

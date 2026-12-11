@@ -13,6 +13,7 @@ find_package(geometry_msgs REQUIRED)
 # redundancy 字段类型住算法包; 方向 = 运行面引算法层 (controller 同款), 无环
 # (algorithm 已零 interface 依赖)。硬件四子包零 ROS 链不引本包, 不受影响。
 find_package(unistackbot_algorithm REQUIRED)
+find_package(builtin_interfaces REQUIRED)
 
 # 接口定义目录:
 #   msg/   话题与服务字段定义 (rosidl 生成 C++/Python 类型)
@@ -44,10 +45,20 @@ set(INTERFACE_FILES
 	action/JointPlan.action
 	action/CartesianPlan.action
 	action/CartesianPlanOffset.action
+	# D3-PAR 宿主内部 IDL (自 robot_control_interfaces 合并, 单一事实源)
+	msg/ControlIdentity.msg
+	msg/EndEffectorTarget.msg
+	msg/EndEffectorOffset.msg
+	msg/Command.msg
+	msg/PlanFinalState.msg
+	msg/ControlState.msg
+	srv/SubmitCommand.srv
+	srv/CommandReceipt.srv
+	srv/Recover.srv
 )
 if(INTERFACE_FILES)
 	rosidl_generate_interfaces(${PROJECT_NAME} ${INTERFACE_FILES}
-		DEPENDENCIES std_msgs geometry_msgs action_msgs
+		DEPENDENCIES std_msgs geometry_msgs action_msgs builtin_interfaces
 	)
 	ament_export_dependencies(rosidl_default_runtime action_msgs)
 endif()

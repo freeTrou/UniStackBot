@@ -1,0 +1,8 @@
+uint8[16] backend_epoch
+uint8[16] request_id
+---
+uint8 state                   # 0 Pending /1 Queued /2 Accepted-Active /3 Rejected /4 Completed /5 Expired /6 UnknownEpoch
+uint8 admission_reason
+unistackbot_interface/PlanFinalState final_state
+string detail
+builtin_interfaces/Duration completed_age

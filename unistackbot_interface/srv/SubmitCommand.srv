@@ -1,0 +1,8 @@
+unistackbot_interface/Command command
+---
+uint8 admission               # 0 Queued / 1 Accepted / 2 Rejected
+uint8 reason_code             # 契约域B (11..21); Queued/Accepted = 0
+uint64 module_sequence        # 仅计划类 Accepted 非 0
+bool clears_receipt
+uint64 mode_epoch             # Stop/Resume 返回新代次
+string detail
