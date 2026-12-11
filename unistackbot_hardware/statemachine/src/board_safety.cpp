@@ -27,7 +27,18 @@ void BoardSafety::update(const unistackbot_protocol::NodeFeedback & fb)
 		state_ = NeutralState::kUnknown;
 		return;
 	}
-	state_ = (fb.state_raw & 0x100u) != 0u ? NeutralState::kEnabled : NeutralState::kReady;
+	// 意图确认自清 (unitree/dm 同款先例: 反馈确认时消费意图请求): enable 位回显=1 → 使能
+	// 意图达成; =0 → 断使能意图达成。不自清则 enable_command 永久覆写命令流 (2026-11-04 V2 批)。
+	const bool enabled = (fb.state_raw & 0x100u) != 0u;
+	if (enabled)
+	{
+		enable_req_ = false;
+	}
+	else
+	{
+		disable_req_ = false;
+	}
+	state_ = enabled ? NeutralState::kEnabled : NeutralState::kReady;
 }
 
 unistackbot_protocol::NodeCommand BoardSafety::enable_command() const
@@ -48,7 +59,16 @@ unistackbot_protocol::NodeCommand BoardSafety::disable_command() const
 
 unistackbot_protocol::NodeCommand BoardSafety::safety_stop_command() const
 {
-	return disable_command();
+	// 软停保持 (A批 R3, 2026-11-04): 臂侧 PCL 位置装置的受控停 = 锚定实测位保持
+	// (kRun + 实测位 + 零速)——不砸不释放; 与 disable (三相释放, 显式操作员断能/
+	// 运输态) 和通信失效 (总线层失鲜冻结, 语义同形但触发与恢复路径不同) 三态分治。
+	// 板侧硬急停 (0x7E/驱动器) 是另一层, 不经本形态。
+	unistackbot_protocol::NodeCommand cmd;
+	cmd.mode = unistackbot_protocol::NodeMode::kRun;
+	cmd.watchdog_enable = true;
+	cmd.position = last_fb_.position;
+	cmd.speed = 0.0;
+	return cmd;
 }
 
 unistackbot_protocol::NodeCommand BoardSafety::idle_command() const

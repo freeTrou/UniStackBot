@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "unistackbot_protocol/board_protocol.hpp"
 #include "unistackbot_protocol/protocol_core.hpp"
 #include "unistackbot_statemachine/neutral_state.hpp"
 
@@ -79,13 +80,30 @@ struct MasterConfig
 	int thread_priority = 85;            // 泵线程 SCHED_FIFO 优先级 (调度阶梯: EC95>CAN90>串口85)
 	int cpu_affinity = 2;                // 泵线程绑核 (总线核; -1=不绑)
 	std::uint64_t stale_cycles = 50;     // 无反馈判 Unknown 的拍数 (~100ms@500Hz)
+
+	// ── 聚合板总线 (udp_board V2, 2026-11-04) 扩展; 其他总线实现忽略 ──
+	// 每总线运行模式字 (0x00=未配置 → 该总线永不开放运动——确认握手住主站, 执行单 §11.3
+	// 按通道各定; 双臂 PCL 与 bus4 不同字)。槽位表 = 节点↔物理槽映射 (装配层由机型配置建,
+	// 须过 validateBoardLayout; udp_board start 期强制校验, 空=拒)。
+	std::uint8_t board_ctrl_word[4] = {0, 0, 0, 0};
+	unistackbot_protocol::BoardLayout board_layout;
+	// PCL 补充字 (0x72) 参数 [3 臂总线]×[8 电机]; 全空 = 跳过 0x72 阶段直接模式字确认
+	// (本地 FakeBoard 同款; 实机 HAL yaml 参数到场再填——HAL 流程 0x72 先于模式字, 待实机)
+	unistackbot_protocol::PclParam board_pcl[unistackbot_protocol::kArmBusCount][unistackbot_protocol::kArmMotorsPerBus] = {};
+	// 反馈新鲜度上限 (秒): 合格新反馈推进 last_rx; 超时撤销反馈有效性 (快照 kUnknown) +
+	// 冻结运动 (保持最后命令不发新目标)。默认 0.5s = mos 底盘超时证据 (S0B §8)
+	double board_feedback_timeout_s = 0.5;
 };
 
-// 节点快照 (反馈 + 粗态; trivially copyable, DynamicSpLatest 元素)
+// 节点快照 (反馈 + 粗态 + 有效性/时间; trivially copyable, DynamicSpLatest 元素)
+// R2 契约 (2026-11-04 A批): valid=false 时 fb 数值是**历史值供诊断**, 不冒充当前观测
+// (失鲜撤销); stamp_ns = 该快照数据的合格接收时刻 (单调, 失鲜发布不刷新)。
 struct NodeSnapshot
 {
 	unistackbot_protocol::NodeFeedback fb;
 	unistackbot_statemachine::NeutralState state = unistackbot_statemachine::NeutralState::kUnknown;
+	bool valid = false;          // false = 从未见过合格反馈, 或失鲜撤销
+	std::uint64_t stamp_ns = 0;  // 最近合格反馈接收时刻 (0=从未)
 };
 
 // 一拍命令载荷 (DynamicSpLatest 元素; 覆盖写, 取最新语义)
@@ -122,7 +140,9 @@ public:
 		publish_cmd(cmds.data(), cmds.size());
 	}
 	// 状态面: 取最新快照 (非阻塞)。out 预分配 (resize ≥ 段节点数, 交换层按位填充)。
-	// 返回 true = out 为比上次新的完整快照。
+	// 返回 true = **本次调用取到了新发布的快照** (自本调用方上次取到后有发布);
+	// false = 快照未变, out 内容仍为上次值 (R2 契约 2026-11-04: "true=比上次新" 由
+	// 主站按发布序号判定, 不由交换层 read 的成功与否冒充——重复读同一快照返回 false)。
 	[[nodiscard]] virtual bool take_state(std::vector<NodeSnapshot> &out) = 0;
 
 	// 安全面: 急停原子旗 (下一拍生效, 各段按协议广播停)

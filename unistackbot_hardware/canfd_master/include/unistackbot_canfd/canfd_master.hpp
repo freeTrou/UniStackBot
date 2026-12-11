@@ -92,6 +92,7 @@ public:
 	[[nodiscard]] bool running() const { return running_.load(); }
 
 private:
+	void canfdPublishAggregate();   // FIX-4b: state() 聚合面
 	// ── 总线循环结构 (全部总线线程侧调用; 详见文件头注释) ──
 	void busLoopMain();
 	void rxDrain(std::size_t cap);

@@ -6,6 +6,7 @@
 #include "unistackbot_statemachine/cia402_safety.hpp"
 #include "unistackbot_statemachine/dm_safety.hpp"
 #include "unistackbot_statemachine/board_safety.hpp"
+#include "unistackbot_statemachine/board_chassis_safety.hpp"
 
 namespace unistackbot_statemachine
 {
@@ -30,6 +31,11 @@ const std::map<std::string, Maker> & registry()
 		{"dm4340", []() -> std::unique_ptr<NodeSafety> { return std::make_unique<DmSafety>(); }},
 		// UDP 电控板 (2026-11-02 第四个, 总线/协议拆分随建); key 与协议家族同名
 		{"udp_board", []() -> std::unique_ptr<NodeSafety> { return std::make_unique<BoardSafety>(); }},
+		// UDP 电控板 bus4 底盘/升降 (2026-11-04 A批 R4 第五个): 反馈无使能位——
+		// separate 能力语义, RobotSystem 按 slot kind 选用, 不与臂侧共用 bit8 解释
+		{"udp_board_chassis", []() -> std::unique_ptr<NodeSafety> {
+			 return std::make_unique<BoardChassisSafety>();
+		 }},
 	};
 	return reg;
 }

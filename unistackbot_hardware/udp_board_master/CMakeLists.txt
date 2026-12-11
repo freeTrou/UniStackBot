@@ -16,6 +16,7 @@ find_package(unistackbot_bus REQUIRED)
 # common 组件 (DynamicSpLatest/rt_tune) monorepo 直引 (serial/canfd 先例)。
 add_library(${PROJECT_NAME} SHARED
 	src/udp_master.cpp
+	src/board_assembly.cpp
 )
 target_compile_features(${PROJECT_NAME} PUBLIC cxx_std_17)
 target_include_directories(${PROJECT_NAME} PUBLIC

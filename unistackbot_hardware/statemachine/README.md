@@ -1,7 +1,7 @@
 # unistackbot_statemachine — 节点安全状态机轴
 
 > 2026-09-24 拆轴开包（用户裁决：状态机与协议同款组织、分居两包、同居
-> `unistackbot_hardware/` 容器）。设计依据：`docs/architecture/real_hardware_architecture.md`
+> `unistackbot_hardware/` 容器）。设计依据：`docs/architecture/reference/real_hardware_architecture.md`
 > §2.1（状态机=翻译到唯一中立机，绝不并集）/§2.2。
 > **2026-10-10 重构归位**：StateTranslator（无状态 map_state）与 NodeSafety（有状态
 > 具体类）双机并存退役，定形为 **父类中立骨架 + 协议子类 + 工厂**（同 protocol/bus

@@ -15,5 +15,5 @@
 
 ## 契约
 
-与其他主站共用 master.hpp 五要素（父类已代码化: `unistackbot_hardware/bus/` 的 MasterBase; `docs/architecture/hardware_framework_design.md` §4）；
+与其他主站共用 master.hpp 五要素（父类已代码化: `unistackbot_hardware/bus/` 的 MasterBase; `docs/architecture/reference/hardware_framework_design.md` §4）；
 Piper CAN 协议状态机映射为中立词汇；与 ethercat_master 结构平行。

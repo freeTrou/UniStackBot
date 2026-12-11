@@ -15,6 +15,7 @@
   <depend>unistackbot_protocol</depend>
   <depend>unistackbot_statemachine</depend>
   <depend>unistackbot_bus</depend>
+  <depend>yaml-cpp</depend>
   <depend>unistackbot_udp_board</depend>
 
   <exec_depend>unistackbot_controller</exec_depend>

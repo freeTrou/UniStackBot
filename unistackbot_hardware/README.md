@@ -32,7 +32,7 @@ Piper 真机参数预埋仍在：`piper_ros2_control.xacro`（description 包）
 
 实现前先读设计文档（均按 MasterBase 五要素契约撰写，接口已代码化于 bus/ 包）：
 
-- `docs/architecture/hardware_framework_design.md` —— 分层架构、线程模型、协议后端契约、v3 语义状态机
+- `docs/architecture/reference/hardware_framework_design.md` —— 分层架构、线程模型、协议后端契约、v3 语义状态机
 - `docs/bus/socketcan_master_design.md` —— SocketCAN CAN FD 主站后端
 - `docs/bus/ethercat_master_design.md` —— IgH ecrt EtherCAT 主站后端（1 kHz + DC）
 - `docs/bus/rs485_master_design.md` —— 串口主站（1.0 立稿，R1-7A 实例）
