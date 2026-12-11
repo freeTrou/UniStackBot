@@ -1,0 +1,66 @@
+schema: joint_position_algorithm/1
+joints:
+  left_joint1:
+    unit: rad
+    min: -2.824
+    max: 2.824
+    max_velocity: 3.0
+  left_joint2:
+    unit: rad
+    min: -0.209
+    max: 3.508
+    max_velocity: 3.0
+  left_joint3:
+    unit: rad
+    min: -3.193
+    max: 0.0
+    max_velocity: 3.0
+  left_joint4:
+    unit: rad
+    min: -1.71
+    max: 1.71
+    max_velocity: 3.0
+  left_joint5:
+    unit: rad
+    min: -1.71
+    max: 1.71
+    max_velocity: 3.0
+  left_joint6:
+    unit: rad
+    min: -2.856
+    max: 2.856
+    max_velocity: 3.0
+  right_joint1:
+    unit: rad
+    min: -2.824
+    max: 2.824
+    max_velocity: 3.0
+  right_joint2:
+    unit: rad
+    min: -0.209
+    max: 3.508
+    max_velocity: 3.0
+  right_joint3:
+    unit: rad
+    min: -3.193
+    max: 0.0
+    max_velocity: 3.0
+  right_joint4:
+    unit: rad
+    min: -1.71
+    max: 1.71
+    max_velocity: 3.0
+  right_joint5:
+    unit: rad
+    min: -1.71
+    max: 1.71
+    max_velocity: 3.0
+  right_joint6:
+    unit: rad
+    min: -2.856
+    max: 2.856
+    max_velocity: 3.0
+otg:
+  max_acceleration: 2.0
+  max_jerk: 10.0
+  max_target_jump: 0.05

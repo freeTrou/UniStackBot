@@ -140,6 +140,13 @@ controller_interface::CallbackReturn AlgorithmHost::on_configure(
 	// 注: Humble 流程 = configure 成功后 CM 才认领接口 → 状态/命令接口定址在 on_activate
 	if (runtime_ && runtime_->activated()) return controller_interface::CallbackReturn::ERROR;
 
+	auto result = configureRuntime();
+	if (result == controller_interface::CallbackReturn::SUCCESS) setupIo();
+	return result;
+}
+
+controller_interface::CallbackReturn AlgorithmHost::configureRuntime()
+{
 	// ── AlgorithmConfig 装配 (宿主参数映射: 见 D3-PAR-A 报告 §2) ──
 	AlgorithmConfig cfg{};
 	cfg.abi_version = unistackbot_algorithm::kAlgorithmAbiVersion;
@@ -221,7 +228,6 @@ controller_interface::CallbackReturn AlgorithmHost::on_configure(
 		runtime_.reset();
 		return controller_interface::CallbackReturn::ERROR;
 	}
-	setupIo();
 	RCLCPP_INFO(get_node()->get_logger(), "algorithm_host: '%s' 已配置 (%zu 命令资源, %zu 观测绑定)",
 		algorithm_name_.c_str(), cfg.command_resources.count, bindings.size());
 	return controller_interface::CallbackReturn::SUCCESS;
@@ -274,6 +280,9 @@ void AlgorithmHost::setupIo()
 				res->accepted = false;
 				res->reason = "runtime not activated";
 				return;
+			}
+			for (std::size_t i = 0; i < obs_res_.size(); ++i) {
+				if (!telemetry_[i].valid.load()) { res->reason = "invalid feedback"; return; }
 			}
 			// kResume 重试: kStopping→kStopped 过渡窗内 kReset 会被原库拒
 			// (实测 recover 撞过渡 → A5/A6 连锁), 有界重试覆盖该窗
@@ -338,6 +347,12 @@ bool AlgorithmHost::handleSubmit(const Command & cmd, SubmitCommand::Response & 
 		res.admission = 2;
 		res.reason_code = static_cast<uint8_t>(unistackbot_algorithm::AdmissionReason::kNotReady);
 		res.detail = "runtime not activated";
+		return false;
+	}
+	if (runtime_->protectionLatched() && cmd.cmd_type != static_cast<uint8_t>(unistackbot_algorithm::CommandType::kStop)) {
+		res.admission = 2;
+		res.reason_code = static_cast<uint8_t>(unistackbot_algorithm::AdmissionReason::kSoftStop);
+		res.detail = "protection latched";
 		return false;
 	}
 	AlgorithmCommand out{};
@@ -470,6 +485,9 @@ controller_interface::CallbackReturn AlgorithmHost::on_activate(const rclcpp_lif
 	{
 		return controller_interface::CallbackReturn::ERROR;
 	}
+	// deactivate releases the plugin. Rebuild its inactive configuration before anchoring.
+	if (!runtime_->configured() && configureRuntime() != controller_interface::CallbackReturn::SUCCESS)
+		return controller_interface::CallbackReturn::ERROR;
 	// 状态接口定址 (Humble: configure 成功后 CM 已认领 → 此处引用可达)
 	state_refs_.clear();
 	state_ref_names_.clear();

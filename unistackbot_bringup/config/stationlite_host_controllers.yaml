@@ -1,0 +1,211 @@
+/**:
+  ros__parameters:
+    update_rate: 500
+controller_manager:
+  ros__parameters:
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+    left_arm_host:
+      type: unistackbot_controller/AlgorithmHost
+    right_arm_host:
+      type: unistackbot_controller/AlgorithmHost
+    dual_arm_host:
+      type: unistackbot_controller/AlgorithmHost
+left_arm_host:
+  ros__parameters:
+    algorithm: joint_position_adapter
+    private_config_path: stationlite_left_algorithm.yaml
+    dt_s: 0.002
+    command_resources:
+    - left_joint1
+    - left_joint2
+    - left_joint3
+    - left_joint4
+    - left_joint5
+    - left_joint6
+    observation_bindings:
+      resource:
+      - left_joint1
+      - left_joint2
+      - left_joint3
+      - left_joint4
+      - left_joint5
+      - left_joint6
+      - left_joint1
+      - left_joint2
+      - left_joint3
+      - left_joint4
+      - left_joint5
+      - left_joint6
+      kind:
+      - position
+      - position
+      - position
+      - position
+      - position
+      - position
+      - velocity
+      - velocity
+      - velocity
+      - velocity
+      - velocity
+      - velocity
+      unit:
+      - rad
+      - rad
+      - rad
+      - rad
+      - rad
+      - rad
+      - rad_per_s
+      - rad_per_s
+      - rad_per_s
+      - rad_per_s
+      - rad_per_s
+      - rad_per_s
+right_arm_host:
+  ros__parameters:
+    algorithm: joint_position_adapter
+    private_config_path: stationlite_right_algorithm.yaml
+    dt_s: 0.002
+    command_resources:
+    - right_joint1
+    - right_joint2
+    - right_joint3
+    - right_joint4
+    - right_joint5
+    - right_joint6
+    observation_bindings:
+      resource:
+      - right_joint1
+      - right_joint2
+      - right_joint3
+      - right_joint4
+      - right_joint5
+      - right_joint6
+      - right_joint1
+      - right_joint2
+      - right_joint3
+      - right_joint4
+      - right_joint5
+      - right_joint6
+      kind:
+      - position
+      - position
+      - position
+      - position
+      - position
+      - position
+      - velocity
+      - velocity
+      - velocity
+      - velocity
+      - velocity
+      - velocity
+      unit:
+      - rad
+      - rad
+      - rad
+      - rad
+      - rad
+      - rad
+      - rad_per_s
+      - rad_per_s
+      - rad_per_s
+      - rad_per_s
+      - rad_per_s
+      - rad_per_s
+dual_arm_host:
+  ros__parameters:
+    algorithm: joint_position_adapter
+    private_config_path: stationlite_dual_algorithm.yaml
+    dt_s: 0.002
+    command_resources:
+    - left_joint1
+    - left_joint2
+    - left_joint3
+    - left_joint4
+    - left_joint5
+    - left_joint6
+    - right_joint1
+    - right_joint2
+    - right_joint3
+    - right_joint4
+    - right_joint5
+    - right_joint6
+    observation_bindings:
+      resource:
+      - left_joint1
+      - left_joint2
+      - left_joint3
+      - left_joint4
+      - left_joint5
+      - left_joint6
+      - right_joint1
+      - right_joint2
+      - right_joint3
+      - right_joint4
+      - right_joint5
+      - right_joint6
+      - left_joint1
+      - left_joint2
+      - left_joint3
+      - left_joint4
+      - left_joint5
+      - left_joint6
+      - right_joint1
+      - right_joint2
+      - right_joint3
+      - right_joint4
+      - right_joint5
+      - right_joint6
+      kind:
+      - position
+      - position
+      - position
+      - position
+      - position
+      - position
+      - position
+      - position
+      - position
+      - position
+      - position
+      - position
+      - velocity
+      - velocity
+      - velocity
+      - velocity
+      - velocity
+      - velocity
+      - velocity
+      - velocity
+      - velocity
+      - velocity
+      - velocity
+      - velocity
+      unit:
+      - rad
+      - rad
+      - rad
+      - rad
+      - rad
+      - rad
+      - rad
+      - rad
+      - rad
+      - rad
+      - rad
+      - rad
+      - rad_per_s
+      - rad_per_s
+      - rad_per_s
+      - rad_per_s
+      - rad_per_s
+      - rad_per_s
+      - rad_per_s
+      - rad_per_s
+      - rad_per_s
+      - rad_per_s
+      - rad_per_s
+      - rad_per_s

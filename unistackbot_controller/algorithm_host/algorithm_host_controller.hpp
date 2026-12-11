@@ -107,6 +107,7 @@ private:
 	std::uint64_t observation_snapshot_counter_ = 0;
 
 	// ── 内部 ──
+	controller_interface::CallbackReturn configureRuntime();
 	void setupIo();
 	void handleCommand(const unistackbot_interface::msg::Command::SharedPtr msg);
 	bool handleSubmit(const unistackbot_interface::msg::Command & cmd,

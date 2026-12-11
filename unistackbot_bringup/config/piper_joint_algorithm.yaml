@@ -1,0 +1,41 @@
+schema: joint_position_algorithm/1
+joints:
+  joint1:
+    unit: rad
+    min: -2.6179938
+    max: 2.6179938
+    max_velocity: 5.0
+  joint2:
+    unit: rad
+    min: 0.0
+    max: 3.1415926
+    max_velocity: 5.0
+  joint3:
+    unit: rad
+    min: -2.9670597
+    max: 0.0
+    max_velocity: 5.0
+  joint4:
+    unit: rad
+    min: -1.7453292
+    max: 1.7453292
+    max_velocity: 5.0
+  joint5:
+    unit: rad
+    min: -1.2217304
+    max: 1.2217304
+    max_velocity: 5.0
+  joint6:
+    unit: rad
+    min: -2.0943951
+    max: 2.0943951
+    max_velocity: 5.0
+  gripper:
+    unit: metre
+    min: 0.0
+    max: 0.1
+    max_velocity: 3.0
+otg:
+  max_acceleration: 2.0
+  max_jerk: 10.0
+  max_target_jump: 0.05
