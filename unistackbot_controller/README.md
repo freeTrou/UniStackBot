@@ -49,7 +49,7 @@ OTG 门（2026-09-23 落地）在 §16.6 语义统一裁决后架构并入 CM：
 
 ## 工具节点
 
-- `fk_tool` / `ik_tool`：算法调试 CLI（fk_tool 的 `--base/--tip` **必填无默认**，piper 用 `base_link`/`link6`，xarm7 用 `link_base`/`link7`）
+- `fk_tool`：正运动学调试 CLI（fk_tool 的 `--base/--tip` **必填无默认**，piper 用 `base_link`/`link6`，xarm7 用 `link_base`/`link7`）
 - `ik_demo_node`：RViz 拖动 → 发 CM `~/command`
 
 ## 范围

@@ -5,6 +5,7 @@
 | 本仓优先 | [Codex 本仓整理任务单](codex_repo_cleanup_and_ulog_task.md) | 保持 `ulog`（完整回退 `mos_log`）、移除内置 `mos_p20` URDF/meshes 及 dirty 保护与验证（已通过审核） |
 | 全分支历史清除 | [Codex 全分支历史清除任务单](codex_all_branches_history_purge_task.md) | 全分支核验 `ulog` 并隔离重写历史彻底抹除 MOS URDF/STL、`dev`/`StationPro` 补齐提交、零触碰 `unistackbot` dirty 工作区（已通过审核） |
 | 分支精简收口 | [Codex 分支精简任务单](codex_branch_consolidation_task.md) | 打旧基线归档 Tag、按 6 批次整洁提交工作区并精简为 `main` / `dev` / `unistackbot_22.04` 三分支（已通过审核） |
-| P0 架构边界收口 | [Codex P0 框架/产品边界任务单](codex_p0_framework_product_boundary_task.md) | 确立 19 纯通用框架包 + 1 产品示范包 `mos_compat` 单向边界，迁出 bringup/solvers 中全部 MOS 资产，恢复原生包发现 并归档旧 RC-00R 计划 |
+| P0 架构边界收口 | [Codex P0 框架/产品边界任务单](codex_p0_framework_product_boundary_task.md) | 确立 19 纯通用框架包 + 1 产品示范包 `mos_compat` 单向边界，迁出 bringup/solvers 中全部 MOS 资产，恢复原生包发现并归档旧 RC-00R 计划（已通过审核） |
+| P1-A 包依赖规范化 | [Codex P1-A 包依赖规范化任务单](codex_p1a_package_deps_task.md) | 将 `unistackbot_common` 升格为零 ROS 纯 CMake 包导出 `ruckig`，清零全仓跨包 `../` 直引与反向依赖 |
 
 旧迁仓方案、执行状态及双终端任务单见 [RC-00R 历史归档](../history/2026-11-06_rc00r_migration_plans/)。

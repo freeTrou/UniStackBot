@@ -1,6 +1,6 @@
 # 项目文档
 
-框架由 19 个通用包组成，产品示范包 mos_compat 单向消费框架。开发入口见 [架构导航](architecture/README.md) 和 [执行任务单](architecture/plans/README.md)。
+框架由 20 个通用包组成，产品示范包 mos_compat 单向消费框架。开发入口见 [架构导航](architecture/README.md) 和 [执行任务单](architecture/plans/README.md)。
 
 ## 专题资料
 

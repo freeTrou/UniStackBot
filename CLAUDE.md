@@ -4,7 +4,7 @@ UniStackBot 是基于 ROS 2 Humble、C++17 和 ros2_control 的通用机器人�
 
 ## 包与资产
 
-19 个框架包提供硬件抽象、算法契约、通用求解器、控制器、机型描述与启动编排。框架包可通过 `colcon build --packages-skip mos_compat` 独立构建。`unistackbot_bringup` 提供通用 launch、supervisor 和配方装配，聚合板协议、安全状态机和 UDP 总线在硬件层维护。
+20 个框架包提供硬件抽象、算法契约、通用求解器、控制器、机型描述与启动编排。框架包可通过 `colcon build --packages-skip mos_compat` 独立构建。`unistackbot_bringup` 提供通用 launch、supervisor 和配方装配，聚合板协议、安全状态机和 UDP 总线在硬件层维护。
 
 唯一产品示范包 `unistackbot_products/mos_compat` 单向依赖框架，维护 MOS 配置、启动入口、SDK 网关和专属算法插件。MOS URDF、mesh 与厂商库由外部提供。
 

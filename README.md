@@ -1,6 +1,6 @@
 # UniStackBot
 
-19 个通用框架包可通过 `colcon build --packages-skip mos_compat` 单独构建。唯一产品示范包 [mos_compat](unistackbot_products/mos_compat/README.md) 承接 MOS 配置、网关和插件，模型资产由外部提供。日志统一使用 `unistackbot_common/ulog`。
+20 个通用框架包可通过 `colcon build --packages-skip mos_compat` 单独构建。唯一产品示范包 [mos_compat](unistackbot_products/mos_compat/README.md) 承接 MOS 配置、网关和插件，模型资产由外部提供。日志统一使用 `unistackbot_common/ulog`。
 
 面向通用机器人的实时控制框架（ROS 2 Humble）。分层架构：硬件抽象、运动控制、模型描述、系统启动解耦。当前仓内参考本体：**Piper**（6 关节 + 夹爪）、**arm7_test**（7 关节测试臂）与 **StationLite**（双臂，Lumos）。
 
@@ -52,7 +52,7 @@
 | `unistackbot_moveit_config` | MoveIt2 接入配置（任务级规划，执行走链上 JTC；piper 试点 M1） | [README](unistackbot_moveit_config/README.md) |
 | `unistackbot_tool` | 工具程序容器（数据录制规范 record_verify / 点位资产转换） | [README](unistackbot_tool/README.md) |
 | `unistackbot_interface` | 跨包/跨仓库共享类型单一事实源 | [README](unistackbot_interface/README.md) |
-| `unistackbot_common` | 组件库，非 ROS 包（无锁原语 / `ulog` 异步日志 / RT 调优 / OTG 整形） | [README](unistackbot_common/README.md) |
+| `unistackbot_common` | 零 ROS 依赖的标准 CMake 包（无锁原语 / `ulog` 异步日志 / RT 调优 / OTG 整形） | [README](unistackbot_common/README.md) |
 
 ## 环境安装（Ubuntu 22.04 + ROS 2 Humble）
 
@@ -225,7 +225,7 @@ bash test/rt_chain_bench.sh <标签> --robot piper [--chain mock|mujoco]  # RT �
 bash test/rate_matrix_bench.sh <标签> --robot piper --chain mock --bus-hz 500 --cmd-hz 50  # 频率矩阵
 ```
 
-组件库不进 colcon，g++ 直编（规范命令见 `unistackbot_common/ulog/README.md`）；hardware 域四子包（protocol/statemachine/bus/serial）是 colcon 包但单元测试同零 ROS、g++ 直编（范本 `unistackbot_hardware/serial_master/README.md`）。
+组件库可由 colcon 构建，组件单测保留 g++ 直编（规范命令见 `unistackbot_common/ulog/README.md`）；hardware 域四子包（protocol/statemachine/bus/serial）是 colcon 包但单元测试同零 ROS、g++ 直编（范本 `unistackbot_hardware/serial_master/README.md`）。
 
 ## 常见问题
 
