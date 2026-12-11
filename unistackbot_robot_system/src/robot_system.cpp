@@ -16,6 +16,8 @@
 #include "unistackbot_statemachine/neutral_state.hpp"
 #include "unistackbot_udp_board/board_assembly.hpp"
 #include "unistackbot_udp_board/udp_master.hpp"
+#include "unistackbot_serial/serial_master.hpp"
+#include "unistackbot_canfd/canfd_master.hpp"
 
 namespace unistackbot_robot_system
 {
@@ -27,6 +29,8 @@ void RobotSystem::registerKnownBuses()
 	// 组合根注册表 (加总线 = 加一行; 各包自注册幂等)
 	static const bool done = []() {
 		(void)unistackbot_udp_board::UdpMaster::registerToMasterFactory();
+		(void)unistackbot_serial::registerToMasterFactory();
+		(void)unistackbot_canfd::registerToMasterFactory();
 		return true;
 	}();
 	(void)done;

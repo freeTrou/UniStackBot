@@ -23,6 +23,7 @@ g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic \
 	"$HW/protocol/src/protocol_factory.cpp" \
 	"$HW/protocol/src/unitree_im_core.cpp" \
 	"$HW/statemachine/src/dm_safety.cpp" \
+	"$HW/statemachine/src/board_safety.cpp" "$HW/statemachine/src/board_chassis_safety.cpp" \
 	"$HW/statemachine/src/unitree_im_safety.cpp" \
 	"$HW/statemachine/src/cia402_safety.cpp" \
 	"$HW/statemachine/src/node_safety_factory.cpp" \

@@ -16,6 +16,8 @@ find_package(unistackbot_statemachine REQUIRED)
 find_package(unistackbot_bus REQUIRED)
 find_package(yaml-cpp REQUIRED)
 find_package(unistackbot_udp_board REQUIRED)
+find_package(unistackbot_serial REQUIRED)
+find_package(unistackbot_canfd REQUIRED)
 
 # RobotSystem = 通用总线 SystemInterface 适配器 (组合根, 2026-11-02):
 # "全工程唯一碰 ROS 的总线路径"的单数实现——一条代码服务所有 MasterBase 总线,
@@ -33,7 +35,8 @@ ament_target_dependencies(${PROJECT_NAME}
 	unistackbot_protocol unistackbot_statemachine unistackbot_bus unistackbot_udp_board
 )
 # 工厂注册符号 (老式 ament 包无导出目标: 经 LIBRARIES/LIBRARY_DIRS 变量取路径)
-target_link_libraries(${PROJECT_NAME} unistackbot_common::unistackbot_common ${unistackbot_udp_board_LIBRARIES} yaml-cpp)
+target_link_libraries(${PROJECT_NAME} unistackbot_common::unistackbot_common ${unistackbot_udp_board_LIBRARIES}
+	unistackbot_serial::unistackbot_serial unistackbot_canfd::unistackbot_canfd yaml-cpp)
 target_link_directories(${PROJECT_NAME} PRIVATE ${unistackbot_udp_board_LIBRARY_DIRS})
 
 install(TARGETS ${PROJECT_NAME}
@@ -48,9 +51,12 @@ pluginlib_export_plugin_description_file(hardware_interface robot_system.xml)
 install(FILES robot_system.xml DESTINATION share/${PROJECT_NAME})
 
 if(BUILD_TESTING)
+	add_executable(test_bus_registry test/test_bus_registry.cpp)
+	target_link_libraries(test_bus_registry ${PROJECT_NAME})
+	add_test(NAME bus_registry COMMAND test_bus_registry)
 	find_package(ament_lint_auto REQUIRED)
 	ament_lint_auto_find_test_dependencies()
 endif()
 
-ament_export_dependencies(unistackbot_common unistackbot_udp_board)
+ament_export_dependencies(unistackbot_common unistackbot_udp_board unistackbot_serial unistackbot_canfd)
 ament_package()
