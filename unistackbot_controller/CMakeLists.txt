@@ -34,6 +34,8 @@ find_package(nav_msgs REQUIRED)
 find_package(tf2_msgs REQUIRED)
 find_package(unistackbot_interface REQUIRED)
 find_package(unistackbot_algorithm REQUIRED)
+# D3-PAR 宿主内部 IDL 并入 unistackbot_interface (单一事实源, robot_control_interfaces 已删)
+find_package(control_msgs REQUIRED)
 find_package(interactive_markers REQUIRED)
 find_package(visualization_msgs REQUIRED)
 
@@ -174,7 +176,7 @@ target_include_directories(uni_joint_state_broadcaster PRIVATE
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/../unistackbot_common>
 )
 ament_target_dependencies(uni_joint_state_broadcaster
-  rclcpp controller_interface realtime_tools pluginlib sensor_msgs
+  rclcpp controller_interface realtime_tools pluginlib sensor_msgs control_msgs
 )
 target_link_libraries(uni_joint_state_broadcaster ${TINYXML2_LIBRARY})
 pluginlib_export_plugin_description_file(controller_interface
@@ -185,6 +187,34 @@ install(TARGETS uni_joint_state_broadcaster
 )
 install(FILES uni_joint_state_broadcaster/uni_joint_state_broadcaster.xml
   DESTINATION share/${PROJECT_NAME}/uni_joint_state_broadcaster
+)
+
+# ── AlgorithmHost —— 通用算法运行宿主 (D3-PAR-A; 终端A归属) ──
+# 运行时 (R1) + 宿主控制器 (H1); 加载 ControlAlgorithm 插件, 非 RT 线程串行五方法,
+# RT 只交换快照。参数定插件与资源 (arms_host/torso_host 同一类型)。
+add_library(algorithm_host SHARED
+  algorithm_host/algorithm_host_controller.cpp
+  runtime/runtime_context.cpp
+)
+target_compile_features(algorithm_host PUBLIC cxx_std_17)
+target_include_directories(algorithm_host PRIVATE
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/..>
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/../unistackbot_interface/include>
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/../unistackbot_common>
+)
+ament_target_dependencies(algorithm_host
+  rclcpp controller_interface realtime_tools pluginlib ament_index_cpp
+  geometry_msgs unistackbot_algorithm unistackbot_interface
+)
+pluginlib_export_plugin_description_file(controller_interface
+  algorithm_host/algorithm_host.xml
+)
+install(TARGETS algorithm_host
+  DESTINATION lib
+)
+install(FILES algorithm_host/algorithm_host.xml
+  DESTINATION share/${PROJECT_NAME}/algorithm_host
 )
 
 # FK 命令行工具 (调试 + TF 对拍)

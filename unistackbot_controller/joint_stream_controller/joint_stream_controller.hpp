@@ -10,7 +10,7 @@
 
 #include "controller_interface/controller_interface.hpp"
 #include "realtime_tools/realtime_publisher.hpp"
-#include "sp_latest/dynamic_sp_latest.hpp"
+#include "sp_latest/spsc_exchange_buffer.hpp"   // D1 FIX-4b
 #include "unistackbot_interface/msg/joint_command.hpp"
 
 #include "ruckig/otg_stream.hpp"
@@ -69,7 +69,7 @@ private:
 	// position vector → publish; RT 侧 readFill 零分配。JointCommand rosidl 非 POD,
 	// 快照即翻译层 (元素 double trivially copyable)
 	rclcpp::Subscription<unistackbot_interface::msg::JointCommand>::SharedPtr cmd_sub_;
-	unistackbot_common::DynamicSpLatest<double> rt_cmd_;
+	unistackbot_common::SpscExchangeBuffer<double> rt_cmd_;
 	uint64_t cmd_seq_{0};
 	std::vector<double> cmd_mapped_;       // 回调线程: 名映射后接口序 position (装配期定容)
 	std::vector<double> cmd_rt_;           // RT 侧: readFill 接收缓冲 (装配期定容)

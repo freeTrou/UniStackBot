@@ -354,8 +354,8 @@ controller_interface::return_type JointStreamController::update(const rclcpp::Ti
 	//    step×消息率 = vmax/5, 历史上被 hz=1 的巨步长+write 层钳位掩盖)
 	uint64_t snap_seq = 0;
 	const bool live = rt_cmd_.read(cmd_rt_.data(), cmd_rt_.size(), snap_seq) &&
-		unistackbot_common::DynamicSpLatest<double>::frameKind(snap_seq) ==
-		unistackbot_common::DynamicSpLatest<double>::FrameKind::kLive;
+		unistackbot_common::SpscExchangeBuffer<double>::frameKind(snap_seq) ==
+		unistackbot_common::SpscExchangeBuffer<double>::FrameKind::kLive;
 	if (live && snap_seq != cmd_seq_)
 	{
 		cmd_seq_ = snap_seq;

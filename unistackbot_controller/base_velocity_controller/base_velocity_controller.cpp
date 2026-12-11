@@ -22,6 +22,11 @@ controller_interface::CallbackReturn BaseVelocityController::on_init()
 	auto_declare<std::string>("base_kinematics", "");        // 运动学插件: 必填无默认 (算法选择显式手动)
 	auto_declare<std::vector<std::string>>("kinematics_joints", std::vector<std::string>{});
 	auto_declare<std::vector<double>>("kinematics_params", std::vector<double>{});
+	// 接缝 A (2026-11-03): 底盘解算器插件, 与 base_kinematics 二选一 (both/none 都拒)
+	auto_declare<std::string>("chassis_solver", "");
+	auto_declare<std::string>("chassis_vendor_config", "");
+	auto_declare<std::vector<std::string>>("steering_joints", std::vector<std::string>{});
+	auto_declare<std::vector<std::string>>("drive_joints", std::vector<std::string>{});
 	auto_declare<double>("cmd_timeout", 0.5);                // 断流→零速阈值 (底盘安全语义)
 	auto_declare<double>("max_lin_x", 0.0);                  // 机型资产 (必填>0)
 	auto_declare<double>("max_lin_y", 0.0);
@@ -40,8 +45,86 @@ controller_interface::CallbackReturn BaseVelocityController::on_configure(const 
 {
 	unistackbot_common::ulog_init_console();   // 幂等 + 引用计数, 首配生效 (收拢自 6 份逐字拷贝)
 
-	// ---- 运动学插件装配 (必填无默认 fail-fast 列可选项) ----
+	// ---- 路径裁决: base_kinematics (无状态映射+内建整形) XOR chassis_solver (整件周期控制器) ----
+	const std::string chassis_name = get_node()->get_parameter("chassis_solver").as_string();
 	const std::string kin_name = get_node()->get_parameter("base_kinematics").as_string();
+	use_chassis_solver_ = !chassis_name.empty();
+	if (use_chassis_solver_ == !kin_name.empty())
+	{
+		ULOG_ERROR("%s: base_kinematics 与 chassis_solver 必须恰选其一 (当前 %s / %s)",
+			kPluginName, kin_name.empty() ? "空" : kin_name.c_str(), chassis_name.empty() ? "空" : chassis_name.c_str());
+		return controller_interface::CallbackReturn::ERROR;
+	}
+
+	if (use_chassis_solver_)
+	{
+		// ---- 接缝 A: ChassisSolver 插件装配 (pluginlib; ik/wb 同款缝) ----
+		try
+		{
+			chassis_loader_ = std::make_unique<pluginlib::ClassLoader<unistackbot_algorithm::ChassisSolver>>(
+				"unistackbot_algorithm", "unistackbot_algorithm::ChassisSolver");
+			auto inst = chassis_loader_->createSharedInstance(chassis_name);
+			chassis_holder_ = inst;
+			chassis_ = inst.get();
+		}
+		catch (const pluginlib::LibraryLoadException & e)
+		{
+			ULOG_ERROR("%s: 底盘解算器 '%s' 装载失败: %s", kPluginName, chassis_name.c_str(), e.what());
+			return controller_interface::CallbackReturn::ERROR;
+		}
+		unistackbot_algorithm::ChassisConfig ccfg;
+		ccfg.vendor_config_path = get_node()->get_parameter("chassis_vendor_config").as_string();
+		ccfg.steering_joints = get_node()->get_parameter("steering_joints").as_string_array();
+		ccfg.drive_joints = get_node()->get_parameter("drive_joints").as_string_array();
+		std::string cwhy;
+		if (!chassis_->init(ccfg, cwhy))
+		{
+			ULOG_ERROR("%s: %s", kPluginName, cwhy.c_str());
+			return controller_interface::CallbackReturn::ERROR;
+		}
+		specs_ = chassis_->specs();
+		holonomic_ = chassis_->holonomic();
+		steering_meas_.assign(ccfg.steering_joints.size(), 0.0);
+		drive_meas_.assign(ccfg.drive_joints.size(), 0.0);
+		cmd_values_.assign(specs_.size(), 0.0);
+		feedback_.assign(specs_.size(), 0.0);
+		// 插件自带速度规划/限幅 (vendor 配置), 内建整形与 max_* 机型资产不适用本路径
+		cmd_timeout_ = get_node()->get_parameter("cmd_timeout").as_double();
+		if (!(cmd_timeout_ > 0.0))
+		{
+			ULOG_ERROR("%s: cmd_timeout 必须为正", kPluginName);
+			return controller_interface::CallbackReturn::ERROR;
+		}
+		// 契约通道/发布面与 legacy 路径共用 (下文), 限幅校验跳过
+		cmd_sub_ = get_node()->create_subscription<geometry_msgs::msg::Twist>("/cmd_vel", rclcpp::QoS(rclcpp::KeepLast(1)).reliable(),
+			[this](const geometry_msgs::msg::Twist::SharedPtr m)
+			{
+				TwistSnapshot snap{};
+				snap.vx = m->linear.x;
+				snap.vy = m->linear.y;
+				snap.wz = m->angular.z;
+				rt_cmd_.publish(snap);
+			});
+		const std::string odom_frame = get_node()->get_parameter("odom_frame_id").as_string();
+		const std::string base_frame = get_node()->get_parameter("base_frame_id").as_string();
+		publish_hz_ = get_node()->get_parameter("publish_hz").as_double();
+		auto odom_pub = get_node()->create_publisher<nav_msgs::msg::Odometry>("/odom", rclcpp::QoS(50));
+		rt_odom_ = std::make_shared<realtime_tools::RealtimePublisher<nav_msgs::msg::Odometry>>(odom_pub);
+		odom_msg_.header.frame_id = odom_frame;
+		odom_msg_.child_frame_id = base_frame;
+		auto tf_pub = get_node()->create_publisher<tf2_msgs::msg::TFMessage>("/tf", rclcpp::QoS(50));
+		rt_tf_ = std::make_shared<realtime_tools::RealtimePublisher<tf2_msgs::msg::TFMessage>>(tf_pub);
+		tf_msg_.transforms.resize(1);
+		tf_msg_.transforms[0].header.frame_id = odom_frame;
+		tf_msg_.transforms[0].child_frame_id = base_frame;
+		shaper_ready_ = false;   // 复用为"周期未校准"门 (dt 校准后才喂插件)
+		period_n_ = 0;
+		ULOG_INFO("%s: %s 底盘解算器, %zu 通道 (转向 %zu + 驱动 %zu), 断流 %.2fs→零速",
+			kPluginName, chassis_name.c_str(), specs_.size(), ccfg.steering_joints.size(), ccfg.drive_joints.size(), cmd_timeout_);
+		return controller_interface::CallbackReturn::SUCCESS;
+	}
+
+	// ---- 运动学插件装配 (必填无默认 fail-fast 列可选项) ----
 	if (kin_name.empty())
 	{
 		std::string avail;
@@ -166,6 +249,10 @@ controller_interface::CallbackReturn BaseVelocityController::on_cleanup(const rc
 	rt_odom_.reset();
 	rt_tf_.reset();
 	kin_.reset();
+	chassis_ = nullptr;
+	chassis_holder_.reset();
+	chassis_loader_.reset();
+	use_chassis_solver_ = false;
 	return controller_interface::CallbackReturn::SUCCESS;
 }
 
@@ -184,6 +271,14 @@ controller_interface::return_type BaseVelocityController::update(const rclcpp::T
 				std::sort(period_samples_, period_samples_ + kPeriodSamples);
 				const double calib_dt = period_samples_[kPeriodSamples / 2];
 				calib_dt_ = calib_dt;
+				if (use_chassis_solver_)
+				{
+					shaper_ready_ = true;   // 命名沿用: 本路径无整形器, 门语义 = 周期已校准
+					pub_div_ = static_cast<uint32_t>(std::max(1.0, 1.0 / (calib_dt * publish_hz_)));
+					ULOG_INFO("%s: 速率校准 %.0fHz (dt=%.4fs, 底盘解算器路径), odom/TF @%.0fHz",
+						kPluginName, 1.0 / calib_dt, calib_dt, 1.0 / (calib_dt * pub_div_));
+					return controller_interface::return_type::OK;   // 下拍起进解算路径
+				}
 				unistackbot_common::VelocityStream<3>::Limits lim;
 				lim.max_velocity = {max_lin_x_, max_lin_y_, max_ang_};
 				lim.max_acceleration = {max_lin_accel_, max_lin_accel_, max_ang_accel_};
@@ -223,7 +318,15 @@ controller_interface::return_type BaseVelocityController::update(const rclcpp::T
 		if (rt_cmd_.read(snap, snap_seq) && std::isfinite(snap.vx) && std::isfinite(snap.vy) && std::isfinite(snap.wz))
 		{
 			if (!holonomic_ && std::fabs(snap.vy) > 1e-9) { ++dropped_vy_; }   // 非全向: 横移指令诚实钳零
-			target = {std::clamp(snap.vx, -max_lin_x_, max_lin_x_), holonomic_ ? std::clamp(snap.vy, -max_lin_y_, max_lin_y_) : 0.0, std::clamp(snap.wz, -max_ang_, max_ang_)};
+			if (use_chassis_solver_)
+			{
+				// 解算器路径: 限幅权威在 vendor 配置 (插件自带), 壳不二次钳位
+				target = {snap.vx, holonomic_ ? snap.vy : 0.0, snap.wz};
+			}
+			else
+			{
+				target = {std::clamp(snap.vx, -max_lin_x_, max_lin_x_), holonomic_ ? std::clamp(snap.vy, -max_lin_y_, max_lin_y_) : 0.0, std::clamp(snap.wz, -max_ang_, max_ang_)};
+			}
 			last_target_ = target;
 		}
 	}
@@ -233,27 +336,74 @@ controller_interface::return_type BaseVelocityController::update(const rclcpp::T
 		last_target_ = target;
 	}
 
-	// ---- 整形 → 逆解 → 写命令 ----
-	std::array<double, 3> shaped{0.0, 0.0, 0.0};
-	if (shaper_.update(target, shaped) != unistackbot_common::VelocityStream<3>::UpdateResult::Ok)
+	// ---- 解算 → 写命令 (两路径分岔; meas 供 odom 积分) ----
+	unistackbot_algorithm::BodyTwist meas{0.0, 0.0, 0.0};
+	if (use_chassis_solver_)
 	{
-		shaped = {0.0, 0.0, 0.0};   // Hold 防御: VelocityStream 契约输出恒有效, 此处零速兜底 (宁停勿跑)
+		// 反馈先读: mos cycle 需实测舵角 (specs 序 = 转向 position ×N ++ 驱动 velocity ×N)
+		for (std::size_t i = 0; i < steering_meas_.size(); ++i)
+		{
+			const double v = state_interfaces_[i].get_value();
+			steering_meas_[i] = std::isfinite(v) ? v : 0.0;
+		}
+		for (std::size_t i = 0; i < feedback_.size(); ++i)
+		{
+			const double v = state_interfaces_[i].get_value();
+			feedback_[i] = std::isfinite(v) ? v : 0.0;
+		}
+		chassis_cmd_.vx = target[0];
+		chassis_cmd_.vy = target[1];
+		chassis_cmd_.wz = target[2];
+		if (chassis_->cycle(chassis_cmd_, steering_meas_, calib_dt_, chassis_out_))
+		{
+			const std::size_t n_steer = steering_meas_.size();
+			for (std::size_t i = 0; i < n_steer; ++i)
+			{
+				command_interfaces_[i].set_value(chassis_out_.steering_targets[i]);
+			}
+			for (std::size_t i = 0; i < chassis_out_.drive_targets.size(); ++i)
+			{
+				command_interfaces_[n_steer + i].set_value(chassis_out_.drive_targets[i]);
+			}
+		}
+		// cycle false = out 不动 (契约 1) → 命令接口保持上一拍值 (ros2_control 接口保值语义)
+		// odom: 正解+滤波 (无效估计 = 零速贡献; drive_meas_ 预分配 RT 零分配)
+		const std::size_t n_steer2 = steering_meas_.size();
+		for (std::size_t i = 0; i < drive_meas_.size(); ++i)
+		{
+			drive_meas_[i] = feedback_[n_steer2 + i];
+		}
+		unistackbot_algorithm::BodyTwist est{};
+		if (chassis_->estimateTwist(steering_meas_, drive_meas_, calib_dt_, est))
+		{
+			meas = est;
+		}
 	}
-	const unistackbot_algorithm::BodyTwist cmd_twist{shaped[0], shaped[1], shaped[2]};
+	else
+	{
+		// ---- 整形 → 逆解 → 写命令 (legacy 路径) ----
+		std::array<double, 3> shaped{0.0, 0.0, 0.0};
+		if (shaper_.update(target, shaped) != unistackbot_common::VelocityStream<3>::UpdateResult::Ok)
+		{
+			shaped = {0.0, 0.0, 0.0};   // Hold 防御: VelocityStream 契约输出恒有效, 此处零速兜底 (宁停勿跑)
+		}
+		const unistackbot_algorithm::BodyTwist cmd_twist{shaped[0], shaped[1], shaped[2]};
 	kin_->toActuators(cmd_twist, cmd_values_);
 	for (std::size_t i = 0; i < command_interfaces_.size(); ++i)
 	{
 		command_interfaces_[i].set_value(cmd_values_[i]);
 	}
 
-	// ---- 正解 → odom 积分 (裁决①: 控制器积分 = 轮里程计语义) ----
-	for (std::size_t i = 0; i < state_interfaces_.size(); ++i)
-	{
-		const double v = state_interfaces_[i].get_value();
-		feedback_[i] = std::isfinite(v) ? v : 0.0;
+	// ---- legacy 正解 → meas (odom 积分共用下方; 裁决①: 控制器积分 = 轮里程计语义) ----
+		for (std::size_t i = 0; i < state_interfaces_.size(); ++i)
+		{
+			const double v = state_interfaces_[i].get_value();
+			feedback_[i] = std::isfinite(v) ? v : 0.0;
+		}
+		unistackbot_algorithm::BodyTwist meas_legacy;
+		kin_->fromActuators(feedback_, meas_legacy);
+		meas = meas_legacy;
 	}
-	unistackbot_algorithm::BodyTwist meas;
-	kin_->fromActuators(feedback_, meas);
 	const double cos_y = std::cos(odom_yaw_), sin_y = std::sin(odom_yaw_);
 	odom_x_ += (meas.vx * cos_y - meas.vy * sin_y) * dt;
 	odom_y_ += (meas.vx * sin_y + meas.vy * cos_y) * dt;
