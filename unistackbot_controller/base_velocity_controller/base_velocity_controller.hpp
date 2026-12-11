@@ -9,12 +9,14 @@
 
 #include "controller_interface/controller_interface.hpp"
 #include "nav_msgs/msg/odometry.hpp"
+#include "pluginlib/class_loader.hpp"
 #include "realtime_tools/realtime_publisher.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "sp_latest/sp_latest.hpp"
 #include "tf2_msgs/msg/tf_message.hpp"
 
 #include "base_kinematics/base_kinematics.hpp"
+#include "chassis/chassis_solver.hpp"
 #include "ruckig/otg_stream.hpp"
 
 namespace unistackbot_controller
@@ -76,6 +78,18 @@ private:
 	std::vector<unistackbot_algorithm::BaseActuatorSpec> specs_;
 	std::vector<double> cmd_values_;   // 逆解输出 (specs 序)
 	std::vector<double> feedback_;     // state 接口实测 (specs 序)
+
+	// ---- 底盘解算器插件 (接缝 A, 2026-11-03): 与 base_kinematics 二选一 ----
+	// 非空 = 整件周期控制器 (自带速度规划/状态机), VelocityStream/BaseKinematics
+	// 路径旁路——两套规划器会打架 (裁决 A); 断流→零速命令语义不变 (插件规划器减速)。
+	std::unique_ptr<pluginlib::ClassLoader<unistackbot_algorithm::ChassisSolver>> chassis_loader_;
+	std::shared_ptr<unistackbot_algorithm::ChassisSolver> chassis_holder_;   // 插件实例 (loader 创建)
+	unistackbot_algorithm::ChassisSolver * chassis_{nullptr};   // raw 观测指针 (holder 持所有权)
+	unistackbot_algorithm::ChassisCycleOutput chassis_out_{};
+	unistackbot_algorithm::ChassisCommand chassis_cmd_{};
+	std::vector<double> steering_meas_;   // 转向实测 (specs 前 4 = position state)
+	std::vector<double> drive_meas_;      // 驱动实测 (RT 预分配, 零每拍分配)
+	bool use_chassis_solver_{false};
 
 	// ---- 速度整形 (VelocityStream<3>: vx, vy, wz) ----
 	unistackbot_common::VelocityStream<3> shaper_;

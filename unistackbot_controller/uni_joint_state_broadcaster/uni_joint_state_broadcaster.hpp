@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "controller_interface/controller_interface.hpp"
+#include "control_msgs/msg/dynamic_joint_state.hpp"
 #include "realtime_tools/realtime_publisher.hpp"
 #include "sensor_msgs/msg/joint_state.hpp"
 
@@ -65,6 +66,13 @@ private:
 	double publish_hz_{0.0};
 
 	std::shared_ptr<realtime_tools::RealtimePublisher<sensor_msgs::msg::JointState>> pub_;
+	// ── D2 反馈健康伴生发布 (publish_feedback_health 参数门控; 默认关) ──
+	bool health_enabled_{false};
+	std::vector<std::size_t> valid_idx_;    // 每关节 feedback_valid 在 state_interfaces_ 的下标
+	std::vector<std::size_t> stamp_idx_;    // 每关节 feedback_stamp 下标
+	std::vector<double> health_valid_;      // RT 写/发布线程读 (与关节序对齐)
+	std::vector<double> health_stamp_;
+	std::shared_ptr<realtime_tools::RealtimePublisher<control_msgs::msg::DynamicJointState>> health_pub_;
 	rclcpp::Time last_pub_{0, 0, RCL_ROS_TIME};
 };
 

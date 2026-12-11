@@ -45,7 +45,7 @@ EE 位姿独立反馈流：`/ee_state` PoseStamped（base 系，FK(关节状态)
 OTG 门（2026-09-23 落地）在 §16.6 语义统一裁决后架构并入 CM：**其通路（订阅回调线程
 一次 IK → RT 环 OtgStream 输出级）就是 CM 的新实现**，独立控制器不再存在。终点命令
 直接发 `/cartesian_motion_controller/command`（CM 默认可打断；停发 = 收敛到最后目标保持，2026-10-10 统一语义）。
-决策记录见 `docs/architecture/hardware_framework_design.md` §16.4/§16.6。
+决策记录见 `docs/architecture/reference/hardware_framework_design.md` §16.4/§16.6。
 
 ## 工具节点
 
@@ -54,4 +54,4 @@ OTG 门（2026-09-23 落地）在 §16.6 语义统一裁决后架构并入 CM：
 
 ## 范围
 
-本包承载通用基础设施控制器（OTG ingest gate 等）+ 自研算法控制器 + 插件模板。边界分析见 `docs/architecture/hardware_framework_design.md` §14。
+本包承载通用基础设施控制器（OTG ingest gate 等）+ 自研算法控制器 + 插件模板。边界分析见 `docs/architecture/reference/hardware_framework_design.md` §14。

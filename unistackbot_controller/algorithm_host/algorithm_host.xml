@@ -1,0 +1,5 @@
+<library path="algorithm_host">
+  <class name="unistackbot_controller/AlgorithmHost" type="unistackbot_controller::AlgorithmHost" base_class_type="controller_interface::ControllerInterface">
+    <description>通用算法运行宿主 (加载 ControlAlgorithm 插件; 非 RT 线程串行五方法; RT 只交换快照; 参数定插件/资源)</description>
+  </class>
+</library>

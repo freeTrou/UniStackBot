@@ -9,6 +9,7 @@
 
   <buildtool_depend>ament_cmake</buildtool_depend>
 
+  <depend>control_msgs</depend>
   <depend>rclcpp</depend>
   <depend>controller_interface</depend>
   <depend>realtime_tools</depend>
@@ -22,6 +23,7 @@
   <depend>eigen</depend>
   <depend>unistackbot_interface</depend>
   <depend>unistackbot_algorithm</depend>
+  <!-- D3-PAR: 宿主 IDL 并入 unistackbot_interface -->
   <depend>unistackbot_algorithm_solvers</depend>
 
   <depend>interactive_markers</depend>
@@ -38,5 +40,6 @@
     <pluginlib plugin="ee_state_broadcaster/ee_state_broadcaster.xml" />
     <pluginlib plugin="base_velocity_controller/base_velocity_controller.xml" />
     <pluginlib plugin="uni_joint_state_broadcaster/uni_joint_state_broadcaster.xml" />
+    <pluginlib plugin="algorithm_host/algorithm_host.xml" />
   </export>
 </package>

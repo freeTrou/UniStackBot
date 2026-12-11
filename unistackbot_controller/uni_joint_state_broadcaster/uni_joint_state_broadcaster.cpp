@@ -134,10 +134,45 @@ controller_interface::CallbackReturn UniJointStateBroadcaster::on_configure(cons
 	names_.clear();
 	state_claims_.clear();
 	std::string msg;
+	// D2 主任务: 健康伴生发布参数门控 (默认关; MOS UDP 配方开)
+	auto_declare<bool>("publish_feedback_health", false);
+	health_enabled_ = get_node()->get_parameter("publish_feedback_health").as_bool();
+	ULOG_INFO("%s: publish_feedback_health = %s (has=%d)", kPluginName,
+		health_enabled_ ? "true" : "false",
+		(int)get_node()->has_parameter("publish_feedback_health"));
+	if (health_enabled_)
+	{
+		health_pub_ = std::make_shared<realtime_tools::RealtimePublisher<control_msgs::msg::DynamicJointState>>(
+			get_node()->create_publisher<control_msgs::msg::DynamicJointState>(
+				"~/joint_states_health", rclcpp::QoS(1).reliable().transient_local()));
+	}
 	if (!parseStateJointsFromUrdf(urdf, names_, state_claims_, msg))
 	{
 		ULOG_ERROR("%s: URDF 解析失败: %s", kPluginName, msg.c_str());
 		return controller_interface::CallbackReturn::ERROR;
+	}
+	// D2-R4 (修1): 骨架预分配移到**解析成功后**——names_ 此时才就绪
+	// (原位置 names_.clear() 之后 → 零长度数组 → update 越界, 评审实测)
+	if (health_enabled_)
+	{
+		auto & hm = health_pub_->msg_;
+		hm.joint_names = names_;
+		hm.interface_values.resize(names_.size());
+		for (std::size_t j = 0; j < names_.size(); ++j)
+		{
+			hm.interface_values[j].interface_names = {"feedback_valid", "feedback_stamp"};
+			hm.interface_values[j].values.resize(2, 0.0);
+		}
+	}
+	// D2 主任务 (Q 指导): 健康伴生接口按关节名加入请求清单 (参数门控;
+	// 保留 kIfaceCount=3 与 /joint_states 数据路径不动)
+	if (health_enabled_)
+	{
+		for (const auto & jn : names_)
+		{
+			state_claims_.push_back(jn + "/feedback_valid");
+			state_claims_.push_back(jn + "/feedback_stamp");
+		}
 	}
 
 	// 顶层绝对名 (官方 JSB 同款, EEB /ee_state 同款注释: 框架认定的标准位优先于节点
@@ -182,6 +217,13 @@ controller_interface::CallbackReturn UniJointStateBroadcaster::on_activate(const
 	}
 	// 按名映射: 接口到手序不可信 (ResourceManager 无序容器), 输出序只认 URDF 契约
 	chan_.assign(names_.size(), Channels{});
+	if (health_enabled_)
+	{
+		valid_idx_.assign(names_.size(), static_cast<std::size_t>(-1));
+		stamp_idx_.assign(names_.size(), static_cast<std::size_t>(-1));
+		health_valid_.assign(names_.size(), 0.0);
+		health_stamp_.assign(names_.size(), 0.0);
+	}
 	for (std::size_t i = 0; i < state_interfaces_.size(); ++i)
 	{
 		const std::string jn = state_interfaces_[i].get_prefix_name();
@@ -192,6 +234,17 @@ controller_interface::CallbackReturn UniJointStateBroadcaster::on_activate(const
 			return controller_interface::CallbackReturn::ERROR;
 		}
 		const std::string in = state_interfaces_[i].get_interface_name();
+		// D2 主任务: 健康伴生通道按名映射 (feedback_valid/feedback_stamp)
+		if (health_enabled_ && in == "feedback_valid")
+		{
+			valid_idx_[it - names_.begin()] = i;
+			continue;
+		}
+		if (health_enabled_ && in == "feedback_stamp")
+		{
+			stamp_idx_[it - names_.begin()] = i;
+			continue;
+		}
 		std::size_t k = 0;
 		while (k < kIfaceNames.size() && in != kIfaceNames[k])
 		{
@@ -212,6 +265,18 @@ controller_interface::CallbackReturn UniJointStateBroadcaster::on_activate(const
 	}
 	last_pub_ = rclcpp::Time(0, 0, get_node()->get_clock()->get_clock_type());
 	ULOG_INFO("%s: 激活 (%zu 关节, %zu 接口)", kPluginName, names_.size(), state_interfaces_.size());
+	if (health_enabled_)
+	{
+		for (std::size_t j = 0; j < names_.size(); ++j)
+		{
+			if (valid_idx_[j] == static_cast<std::size_t>(-1) || stamp_idx_[j] == static_cast<std::size_t>(-1))
+			{
+				ULOG_ERROR("%s: publish_feedback_health 开启但关节 %s 缺 feedback_valid/feedback_stamp 接口——明确失败 (不伪造有效状态)",
+					kPluginName, names_[j].c_str());
+				return controller_interface::CallbackReturn::ERROR;
+			}
+		}
+	}
 	return controller_interface::CallbackReturn::SUCCESS;
 }
 
@@ -246,6 +311,21 @@ controller_interface::return_type UniJointStateBroadcaster::update(const rclcpp:
 			}
 		}
 		pub_->unlockAndPublish();
+	}
+
+	// D2 主任务: 健康伴生发布 (control_msgs/DynamicJointState; 与 /joint_states 同拍)
+	if (health_enabled_ && health_pub_ && health_pub_->trylock())
+	{
+		auto & hm = health_pub_->msg_;
+		hm.header.stamp = time;   // D2-R4 (修1): ROS 发布时刻; 源时间仍在 values[1] (单调接收)
+		for (std::size_t j = 0; j < names_.size(); ++j)
+		{
+			hm.interface_values[j].values[0] = valid_idx_[j] != static_cast<std::size_t>(-1)
+				? state_interfaces_[valid_idx_[j]].get_value() : 0.0;
+			hm.interface_values[j].values[1] = stamp_idx_[j] != static_cast<std::size_t>(-1)
+				? state_interfaces_[stamp_idx_[j]].get_value() : 0.0;
+		}
+		health_pub_->unlockAndPublish();
 	}
 	return controller_interface::return_type::OK;
 }
