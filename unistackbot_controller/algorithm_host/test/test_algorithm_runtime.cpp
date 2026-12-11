@@ -24,6 +24,10 @@ int g_fail = 0;
 		}                                                                     \
 	} while (false)
 
+using unistackbot_algorithm::ObservationField;
+using unistackbot_algorithm::ObservationBinding;
+using unistackbot_algorithm::EndEffectorBinding;
+using unistackbot_algorithm::ResourceName;
 using unistackbot_controller::AlgorithmRuntime;
 using unistackbot_algorithm::AlgorithmCommand;
 using unistackbot_algorithm::AlgorithmConfig;
@@ -47,59 +51,63 @@ AlgorithmConfig makeConfig(const char * urdf, const char * yaml)
 {
 	AlgorithmConfig c{};
 	c.abi_version = unistackbot_algorithm::kAlgorithmAbiVersion;
-	c.command_resource_count = 14;
+	static ResourceName names[14];
+	static ObservationBinding bindings[16];
+	static EndEffectorBinding frames[2];
+	c.command_resources = {names, 14};
 	for (int i = 0; i < 14; ++i)
 	{
-		std::snprintf(c.command_resources[i], unistackbot_algorithm::kMaxResourceName, "%s",
+		std::snprintf(names[i], unistackbot_algorithm::kMaxResourceName, "%s",
 			kRes[i]);
 	}
 	std::size_t b = 0;
 	for (int i = 0; i < 14; ++i)
 	{
-		std::snprintf(c.observation_bindings[b].resource, unistackbot_algorithm::kMaxResourceName,
+		std::snprintf(bindings[b].resource, unistackbot_algorithm::kMaxResourceName,
 			"%s", kRes[i]);
-		c.observation_bindings[b].kind = FieldKind::kPosition;
-		c.observation_bindings[b].unit = Unit::kRad;
+		bindings[b].kind = FieldKind::kPosition;
+		bindings[b].unit = Unit::kRad;
 		++b;
 	}
-	std::snprintf(c.observation_bindings[b].resource, unistackbot_algorithm::kMaxResourceName,
+	std::snprintf(bindings[b].resource, unistackbot_algorithm::kMaxResourceName,
 		"body_joint");
-	c.observation_bindings[b].kind = FieldKind::kPosition;
-	c.observation_bindings[b].unit = Unit::kMetre;
+	bindings[b].kind = FieldKind::kPosition;
+	bindings[b].unit = Unit::kMetre;
 	++b;
-	std::snprintf(c.observation_bindings[b].resource, unistackbot_algorithm::kMaxResourceName,
+	std::snprintf(bindings[b].resource, unistackbot_algorithm::kMaxResourceName,
 		"body_joint");
-	c.observation_bindings[b].kind = FieldKind::kVelocity;
-	c.observation_bindings[b].unit = Unit::kMetrePerS;
+	bindings[b].kind = FieldKind::kVelocity;
+	bindings[b].unit = Unit::kMetrePerS;
 	++b;
-	c.observation_binding_count = b;
+	c.observation_bindings = {bindings, b};
 	// EE 绑定 = vendor 控制帧 (适配器 configure 选拒要求恰 2)
-	std::snprintf(c.end_effectors[0].frame, unistackbot_algorithm::kMaxResourceName,
+	std::snprintf(frames[0].frame, unistackbot_algorithm::kMaxResourceName,
 		"right_end_link");
-	std::snprintf(c.end_effectors[1].frame, unistackbot_algorithm::kMaxResourceName,
+	std::snprintf(frames[1].frame, unistackbot_algorithm::kMaxResourceName,
 		"left_end_link");
-	c.end_effector_count = 2;
+	c.end_effectors = {frames, 2};
 	c.dt_s = 0.002;
 	std::snprintf(c.model_path, unistackbot_algorithm::kMaxNameLen, "%s", urdf);
 	std::snprintf(c.private_config_path, unistackbot_algorithm::kMaxNameLen, "%s", yaml);
 	return c;
 }
 
-ObservationView makeObs()
+ObservationView makeObs(ObservationField * fields)
 {
 	ObservationView v{};
 	for (int i = 0; i < 14; ++i)
 	{
-		v.fields[i].value = kAnchor[i];
-		v.fields[i].valid = 1.0;
-		v.fields[i].supported = true;
+		fields[i].value = kAnchor[i];
+		fields[i].valid = 1.0;
+		fields[i].supported = true;
 	}
-	v.fields[14].value = 0.35;
-	v.fields[14].valid = 1.0;
-	v.fields[14].supported = true;
-	v.fields[15].value = 0.0;
-	v.fields[15].valid = 1.0;
-	v.fields[15].supported = true;
+	fields[14].value = 0.35;
+	fields[14].valid = 1.0;
+	fields[14].supported = true;
+	fields[15].value = 0.0;
+	fields[15].valid = 1.0;
+	fields[15].supported = true;
+	v.fields = {fields, 16};
 	v.snapshot_id = 1;
 	v.anchor_valid = true;
 	return v;
@@ -114,18 +122,20 @@ AlgorithmCommand servo(const char * name, double value)
 		c.request_id.bytes[i] = static_cast<uint8_t>(0xA0 + i);
 	}
 	c.valid_for_ns = 100000000ULL;
-	c.joint_target_count = 14;
-	c.value_count = 14;   // 计数字段如实设置 (适配器计划分支校验; 漏设=如实拒)
+	static ResourceName names[14];
+	static double values[14];
+	c.joint_targets = {names, 14};
+	c.values = {values, 14};   // 计数字段如实设置 (适配器计划分支校验; 漏设=如实拒)
 	for (int i = 0; i < 14; ++i)
 	{
-		std::snprintf(c.joint_targets[i], unistackbot_algorithm::kMaxResourceName, "%s", kRes[i]);
-		c.values[i] = kAnchor[i];
+		std::snprintf(names[i], unistackbot_algorithm::kMaxResourceName, "%s", kRes[i]);
+		values[i] = kAnchor[i];
 	}
 	for (int i = 0; i < 14; ++i)
 	{
-		if (std::strcmp(c.joint_targets[i], name) == 0)
+		if (std::strcmp(names[i], name) == 0)
 		{
-			c.values[i] = value;
+			values[i] = value;
 		}
 	}
 	return c;
@@ -140,7 +150,7 @@ int main(int argc, char ** argv)
 		return 2;
 	}
 	AlgorithmRuntime rt;
-	int plan_events = 0;
+	std::atomic<int> plan_events{0};
 	rt.setPlanNotifyCallback([&](const unistackbot_controller::PlanLedgerEntry &) { ++plan_events; });
 
 	// ① configure: 直连构造 ArmControllerAdapter (正式安装头; 共享注册库被他终端
@@ -160,26 +170,29 @@ int main(int argc, char ** argv)
 		std::fprintf(stderr, "configure: %s\n", why.c_str());
 	}
 	// ② activate: 非零锚定
-	CHECK(rt.activate(makeObs(), why));
+	ObservationField anchor[16]{};
+	CHECK(rt.activate(makeObs(anchor), why));
 	// ③ 保持相: worker 参考帧回流 (refs=锚)
 	std::this_thread::sleep_for(std::chrono::milliseconds(20));   // 让空观测门控帧先流过
 	CycleOutput out{};
 	bool got = false;
 	for (int i = 0; i < 50 && !got; ++i)
 	{
-		rt.rtPushObservation(makeObs());
+		auto & slot = rt.observationSlot();
+		slot.meta = makeObs(slot.fields.data());
+		rt.rtPublishObservation();
 		got = rt.rtTakeOutput(out);
-		if (got && out.ref_count != 14)
+		if (got && out.refs.count != 14)
 		{
 			got = false;   // 腰门控帧 (ref_count=0) 属正确语义, 继续等有效观测回流
 		}
 		std::this_thread::sleep_for(std::chrono::milliseconds(2));
 	}
 	CHECK(got);
-	CHECK(out.ref_count == 14);
+	CHECK(out.refs.count == 14);
 	// 左肩按 resource_index 查 (refs 数组是 mos 序, 资源位由 resource_index 声明)
 	double left_shoulder = 1e9;
-	for (std::size_t k = 0; k < out.ref_count; ++k)
+	for (std::size_t k = 0; k < out.refs.count; ++k)
 	{
 		if (std::strcmp(kRes[out.refs[k].resource_index], "left_shoulder_pitch_joint") == 0)
 		{
@@ -196,10 +209,12 @@ int main(int argc, char ** argv)
 	double reached = 1e9;
 	for (int i = 0; i < 400; ++i)
 	{
-		rt.rtPushObservation(makeObs());
+		auto & slot = rt.observationSlot();
+		slot.meta = makeObs(slot.fields.data());
+		rt.rtPublishObservation();
 		if (rt.rtTakeOutput(out))
 		{
-			for (std::size_t k = 0; k < out.ref_count; ++k)
+			for (std::size_t k = 0; k < out.refs.count; ++k)
 			{
 				if (std::strcmp(kRes[out.refs[k].resource_index], "right_shoulder_pitch_joint") == 0)
 				{
@@ -230,7 +245,9 @@ int main(int argc, char ** argv)
 	bool plan_done = false;
 	for (int i = 0; i < 1500 && !plan_done; ++i)
 	{
-		rt.rtPushObservation(makeObs());
+		auto & slot = rt.observationSlot();
+		slot.meta = makeObs(slot.fields.data());
+		rt.rtPublishObservation();
 		(void)rt.rtTakeOutput(out);
 		unistackbot_controller::PlanLedgerEntry e;
 		plan_done = rt.queryReceipt(plan.request_id, e) && e.state == 4;
@@ -244,7 +261,9 @@ int main(int argc, char ** argv)
 	bool stopped = false;
 	for (int i = 0; i < 1500 && !stopped; ++i)
 	{
-		rt.rtPushObservation(makeObs());
+		auto & slot = rt.observationSlot();
+		slot.meta = makeObs(slot.fields.data());
+		rt.rtPublishObservation();
 		if (rt.rtTakeOutput(out))
 		{
 			stopped = out.state == unistackbot_algorithm::AlgorithmState::kHolding &&

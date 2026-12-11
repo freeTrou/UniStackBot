@@ -12,7 +12,7 @@ CONTRACT=${RC_CONTRACT_INCLUDE:-$SRC}
 WORK=${RC_BUILD_DIR:-/tmp/unistackbot_d3/B/rc_adapter_test}
 mkdir -p "$WORK"
 
-g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic \
+g++ -Wl,--wrap=_Znwm,--wrap=_Znam,--wrap=malloc -std=c++17 -O2 -Wall -Wextra -Wpedantic \
 	-I"$PKG/control_plugins" \
 	-I"$CONTRACT" \
 	-I"$SRC/unistackbot_common" \

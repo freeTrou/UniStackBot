@@ -8,10 +8,21 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <deque>
+#include <array>
 #include <string>
 #include <vector>
 
 #include "../joint_position_adapter.hpp"
+
+// Linker wrappers observe allocations originating in the adapter and bundled OTG.
+static std::size_t heap_calls = 0;
+extern "C" void * __real__Znwm(std::size_t);
+extern "C" void * __real__Znam(std::size_t);
+extern "C" void * __real_malloc(std::size_t);
+extern "C" void * __wrap__Znwm(std::size_t n) { ++heap_calls; return __real__Znwm(n); }
+extern "C" void * __wrap__Znam(std::size_t n) { ++heap_calls; return __real__Znam(n); }
+extern "C" void * __wrap_malloc(std::size_t n) { ++heap_calls; return __real_malloc(n); }
 
 namespace
 {
@@ -58,6 +69,22 @@ std::string writeConfigYaml(const std::string & path)
 	return path;
 }
 
+// Test views remain valid across helper returns and subsequent calls.
+template<class T, std::size_t N>
+T * fixture()
+{
+	static std::deque<std::array<T, N>> storage;
+	return storage.emplace_back().data();
+}
+
+CycleOutput outputBuffer()
+{
+	CycleOutput out{};
+	out.refs = {fixture<InterfaceReference, 2>(), 0, 2};
+	out.events = {fixture<EventOut, 8>(), 0, 8};
+	return out;
+}
+
 // 资源序 = 配置序 (单轴); 观测绑定 = position + velocity (metre/metre_per_s)
 constexpr std::size_t kNBindings = 2;
 
@@ -81,10 +108,12 @@ AlgorithmConfig makeConfig(const char * yaml_path)
 {
 	AlgorithmConfig c{};
 	c.abi_version = kAlgorithmAbiVersion;
-	c.command_resource_count = 1;
-	std::snprintf(c.command_resources[0], kMaxResourceName, "%s", kJoint);
-	c.observation_binding_count = kNBindings;
-	makeBindings(c.observation_bindings);
+	auto * command_resources = fixture<ResourceName, 2>();
+	c.command_resources = {command_resources, 1};
+	std::snprintf(command_resources[0], kMaxResourceName, "%s", kJoint);
+	auto * observation_bindings = fixture<ObservationBinding, 4>();
+	c.observation_bindings = {observation_bindings, kNBindings};
+	makeBindings(observation_bindings);
 	c.dt_s = kDt;
 	std::snprintf(c.private_config_path, kMaxNameLen, "%s", yaml_path);
 	std::snprintf(c.model_path, kMaxNameLen, "%s", "");
@@ -95,12 +124,13 @@ AlgorithmConfig makeConfig(const char * yaml_path)
 ObservationView makeObservation(double pos, double vel, bool valid)
 {
 	ObservationView v{};
-	v.field_count = kNBindings;
+	auto * fields = fixture<ObservationField, 2>();
+	v.fields = {fields, kNBindings};
 	v.snapshot_id = 100;
 	v.freshest_sample_id = 7;
 	v.anchor_valid = valid;
-	v.fields[0] = {pos, valid, true, 1, 7};
-	v.fields[1] = {vel, valid, true, 1, 7};
+	fields[0] = {pos, valid, true, 1, 7};
+	fields[1] = {vel, valid, true, 1, 7};
 	return v;
 }
 
@@ -110,10 +140,12 @@ AlgorithmCommand makeServoCmd(double target, double rate)
 	AlgorithmCommand c{};
 	c.type = CommandType::kJointServo;
 	c.request_id.bytes[0] = 0x2B;   // 非零身份 (uuidZero 拒)
-	c.joint_target_count = 1;
-	std::snprintf(c.joint_targets[0], kMaxResourceName, "%s", kJoint);
-	c.value_count = 1;
-	c.values[0] = target;
+	auto * joint_targets = fixture<ResourceName, 1>();
+	c.joint_targets = {joint_targets, 1};
+	std::snprintf(joint_targets[0], kMaxResourceName, "%s", kJoint);
+	auto * values = fixture<double, 1>();
+	c.values = {values, 1};
+	values[0] = target;
 	c.speed_rate = rate;
 	c.valid_for_ns = 1000000000ULL;
 	return c;
@@ -124,8 +156,9 @@ AlgorithmCommand makeLinearCmd(double height, double rate)
 	AlgorithmCommand c{};
 	c.type = CommandType::kLinearServo;
 	c.request_id.bytes[0] = 0x2C;
-	c.value_count = 1;
-	c.values[0] = height;
+	auto * values = fixture<double, 1>();
+	c.values = {values, 1};
+	values[0] = height;
 	c.speed_rate = rate;
 	c.valid_for_ns = 1000000000ULL;
 	return c;
@@ -154,9 +187,10 @@ CycleOutput stepN(ControlAlgorithm & alg, const ObservationView & obs, int n,
 	std::uint64_t stop_tx = 0)
 {
 	CycleOutput last{};
+	const auto buffer = outputBuffer();
 	for (int i = 0; i < n; ++i)
 	{
-		CycleOutput out{};
+		CycleOutput out = buffer;
 		CycleInput in = makeCycleInput(obs, stop_tx);
 		(void)alg.step(in, out);
 		last = out;
@@ -166,13 +200,13 @@ CycleOutput stepN(ControlAlgorithm & alg, const ObservationView & obs, int n,
 
 double refOf(const CycleOutput & out)
 {
-	return out.ref_count > 0 ? out.refs[0].value : 0.0;
+	return out.refs.count > 0 ? out.refs[0].value : 0.0;
 }
 
 // 写事件码集合 (观测失效受控停断言用)
 bool hasEvent(const CycleOutput & out, std::uint8_t code)
 {
-	for (std::size_t i = 0; i < out.event_count; ++i)
+	for (std::size_t i = 0; i < out.events.count; ++i)
 	{
 		if (out.events[i].code == code)
 		{
@@ -180,6 +214,57 @@ bool hasEvent(const CycleOutput & out, std::uint8_t code)
 		}
 	}
 	return false;
+}
+
+void testSixtyAxes()
+{
+	constexpr std::size_t axes = 60;
+	ResourceName names[axes]{};
+	ObservationBinding bindings[axes * 2]{};
+	ObservationField fields[axes * 2]{};
+	double targets[axes]{};
+	InterfaceReference refs[axes]{};
+	const char * path = "/tmp/p2a1_sixty_axis.yaml";
+	std::ofstream yaml(path);
+	yaml << "schema: joint_position_algorithm/1\njoints:\n";
+	for (std::size_t i = 0; i < axes; ++i) {
+		std::snprintf(names[i], sizeof(ResourceName), "joint%zu", i);
+		yaml << "  " << names[i] << ": {unit: rad, min: -1, max: 1, max_velocity: 1}\n";
+		makeBindings(bindings + 2*i);
+		for (auto j : {2*i, 2*i+1}) {
+			std::strcpy(bindings[j].resource, names[i]);
+			fields[j] = {0., true, true, 1, 1};
+		}
+		bindings[2*i].unit = Unit::kRad;
+		bindings[2*i+1].unit = Unit::kRadPerS;
+		targets[i] = .01;
+	}
+	yaml << "otg: {max_acceleration: 1, max_jerk: 2, max_target_jump: 0.02}\n";
+	yaml.close();
+	auto cfg = makeConfig(path);
+	cfg.command_resources = {names, axes};
+	cfg.observation_bindings = {bindings, axes*2};
+	JointPositionAdapter alg;
+	CHECK(alg.configure(cfg).code == Status::kOk);
+	auto obs = makeObservation(0, 0, true);
+	obs.fields = {fields, axes*2};
+	CHECK(alg.activate(obs).code == Status::kOk);
+	auto cmd = makeServoCmd(.01, .8);
+	cmd.joint_targets = {names, axes};
+	cmd.values = {targets, axes};
+	const auto before = heap_calls;
+	CHECK(alg.submit(cmd, obs).kind == AdmissionKind::kAccepted);
+	CycleOutput out{};
+	out.refs = {refs, 0, axes};
+	for (int n = 0; n < 500; ++n) {
+		out.refs.count = 0;
+		CHECK(alg.step(makeCycleInput(obs), out) != StepResult::kFault);
+	}
+	CHECK(heap_calls == before);
+	CHECK(out.refs.count == axes);
+	for (std::size_t i = 0; i < axes; ++i)
+		CHECK(refs[i].resource_index == i && std::abs(refs[i].value - targets[i]) < 1e-6);
+	std::printf("60-axis adapter, submit + 500 steps, heap calls = %zu\n", heap_calls - before);
 }
 
 void testConfigureAndCapabilities()
@@ -197,8 +282,8 @@ void testConfigureAndCapabilities()
 	CHECK(!r.capabilities.supports[static_cast<std::size_t>(CommandType::kCartesianServo)]);
 	CHECK(!r.capabilities.supports[static_cast<std::size_t>(CommandType::kJointPlan)]);
 	CHECK(!r.capabilities.frozen_non_commanded_joints);   // 冻结能力诚实 false
-	CHECK_EQ_MSG(r.capabilities.atomic_group_count, 1u, "单原子组");
-	CHECK_EQ_MSG(r.capabilities.atomic_groups[0].count, 1u, "原子组 = 全资源");
+	CHECK_EQ_MSG(r.capabilities.atomic_groups.count, 1u, "单原子组");
+	CHECK_EQ_MSG(r.capabilities.atomic_groups[0].resources.count, 1u, "原子组 = 全资源");
 	CHECK(!r.capabilities.atomic_groups[0].splittable);
 	CHECK(r.capabilities.produces_reference_sequence);
 
@@ -242,9 +327,10 @@ void testConfigureAndCapabilities()
 	{
 		JointPositionAdapter a5;
 		AlgorithmConfig c = makeConfig(yaml.c_str());
-		c.observation_binding_count = 1;
-		makeBindings(c.observation_bindings);
-		c.observation_bindings[0].kind = FieldKind::kVelocity;
+		auto * observation_bindings = fixture<ObservationBinding, 4>();
+		c.observation_bindings = {observation_bindings, 1};
+		makeBindings(observation_bindings);
+		observation_bindings[0].kind = FieldKind::kVelocity;
 		CHECK_EQ_MSG(a5.configure(c).code, Status::kInvalid, "缺 position 绑定 = kInvalid");
 	}
 }
@@ -262,7 +348,7 @@ void testAnchorAndHold()
 		"非零锚定激活");
 	// 无目标不跳零: 保持实测位
 	const CycleOutput out = stepN(alg, makeObservation(kAnchor, 0.0, true), 50);
-	CHECK_EQ_MSG(out.ref_count, 1u, "参考输出");
+	CHECK_EQ_MSG(out.refs.count, 1u, "参考输出");
 	CHECK(std::fabs(refOf(out) - kAnchor) < 1e-12);
 	CHECK_EQ_MSG(out.state, AlgorithmState::kReady, "保持态 = kReady");
 	CHECK_EQ_MSG(out.output_class, OutputClass::kNormal, "Normal 输出类");
@@ -375,7 +461,7 @@ void testStopTransactionAndResume()
 		unsigned brake_events = 0;
 		for (int i = 0; i < 2000; ++i)
 		{
-			CycleOutput o{};
+			CycleOutput o = outputBuffer();
 			(void)alg.step(makeCycleInput(makeObservation(0.3, 0.0, true), 777), o);
 			if (o.brake_complete)
 			{
@@ -452,7 +538,7 @@ void testDeactivateBudget()
 		CHECK_EQ_MSG(r.code, Status::kOk, "静止停用 kOk");
 		CHECK(r.brake_state_reported);
 		CHECK(r.threads_stopped);
-		CycleOutput out{};
+		CycleOutput out = outputBuffer();
 		CycleInput in = makeCycleInput(makeObservation(kAnchor, 0.0, true), 0);
 		CHECK_EQ_MSG(alg.step(in, out), StepResult::kFault, "释放后 step kFault");
 	}
@@ -470,7 +556,7 @@ void testDeactivateBudget()
 		CHECK_EQ_MSG(r1.code, Status::kTimeout, "预算耗尽 kTimeout");
 		CHECK(!r1.threads_stopped);
 		CHECK(!r1.brake_state_reported);
-		CycleOutput out{};
+		CycleOutput out = outputBuffer();
 		CycleInput in = makeCycleInput(makeObservation(0.3, 0.0, true), 0);
 		CHECK(alg.step(in, out) != StepResult::kFault);   // 所有权保留, 对象仍服务
 		DeactivateRequest req2{};
@@ -498,11 +584,13 @@ void testMultiAxisRejectLinear()
 	JointPositionAdapter alg;
 	AlgorithmConfig c{};
 	c.abi_version = kAlgorithmAbiVersion;
-	c.command_resource_count = 2;
-	std::snprintf(c.command_resources[0], kMaxResourceName, "%s", "torso_j1");
-	std::snprintf(c.command_resources[1], kMaxResourceName, "%s", "torso_j2");
-	c.observation_binding_count = 4;
-	ObservationBinding * b = c.observation_bindings;
+	auto * command_resources = fixture<ResourceName, 2>();
+	c.command_resources = {command_resources, 2};
+	std::snprintf(command_resources[0], kMaxResourceName, "%s", "torso_j1");
+	std::snprintf(command_resources[1], kMaxResourceName, "%s", "torso_j2");
+	auto * observation_bindings = fixture<ObservationBinding, 4>();
+	c.observation_bindings = {observation_bindings, 4};
+	ObservationBinding * b = observation_bindings;
 	std::snprintf(b[0].resource, kMaxResourceName, "%s", "torso_j1");
 	b[0].kind = FieldKind::kPosition;
 	b[0].unit = Unit::kRad;
@@ -520,32 +608,36 @@ void testMultiAxisRejectLinear()
 	const ConfigureResult r = alg.configure(c);
 	CHECK_EQ_MSG(r.code, Status::kOk, "两轴装配 configure");
 	CHECK(!r.capabilities.supports[static_cast<std::size_t>(CommandType::kLinearServo)]);  // 非单轴
-	CHECK_EQ_MSG(r.capabilities.atomic_groups[0].count, 2u, "原子组含两轴");
+	CHECK_EQ_MSG(r.capabilities.atomic_groups[0].resources.count, 2u, "原子组含两轴");
 	// 混合单位锚定 (rad + metre) + 命名目标 (逐名映射, 不按位置猜)
 	ObservationView obs = makeObservation(0.0, 0.0, true);
-	obs.field_count = 4;
-	obs.fields[0] = {0.1, true, true, 1, 7};    // torso_j1 pos (rad)
-	obs.fields[1] = {0.0, true, true, 1, 7};
-	obs.fields[2] = {kAnchor, true, true, 1, 7};
-	obs.fields[3] = {0.0, true, true, 1, 7};
+	auto * fields = fixture<ObservationField, 4>();
+	obs.fields = {fields, 4};
+	fields[0] = {0.1, true, true, 1, 7};    // torso_j1 pos (rad)
+	fields[1] = {0.0, true, true, 1, 7};
+	fields[2] = {kAnchor, true, true, 1, 7};
+	fields[3] = {0.0, true, true, 1, 7};
 	CHECK_EQ_MSG(alg.activate(obs).code, Status::kOk, "混合单位锚定激活");
 	AlgorithmCommand cmd{};
 	cmd.type = CommandType::kJointServo;
 	cmd.request_id.bytes[0] = 0x2D;
-	cmd.joint_target_count = 2;
-	std::snprintf(cmd.joint_targets[0], kMaxResourceName, "%s", "torso_j2");
-	std::snprintf(cmd.joint_targets[1], kMaxResourceName, "%s", "torso_j1");   // 故意逆序
-	cmd.value_count = 2;
-	cmd.values[0] = 0.2;   // torso_j2 (metre)
-	cmd.values[1] = -0.1;  // torso_j1 (rad)
+	auto * joint_targets = fixture<ResourceName, 2>();
+	cmd.joint_targets = {joint_targets, 2};
+	std::snprintf(joint_targets[0], kMaxResourceName, "%s", "torso_j2");
+	std::snprintf(joint_targets[1], kMaxResourceName, "%s", "torso_j1");   // 故意逆序
+	auto * values = fixture<double, 2>();
+	cmd.values = {values, 2};
+	values[0] = 0.2;   // torso_j2 (metre)
+	values[1] = -0.1;  // torso_j1 (rad)
 	cmd.speed_rate = 1.0;
 	cmd.valid_for_ns = 1000000000ULL;
 	CHECK_EQ_MSG(alg.submit(cmd, obs).kind, AdmissionKind::kAccepted, "逆序命名目标受理");
 	// 收敛后: j1 → -0.1 (rad), j2 → 0.2 (m) —— 名字对位而非位置对位
 	CycleOutput fin{};
+	const auto buffer = outputBuffer();
 	for (int i = 0; i < 6000; ++i)
 	{
-		CycleOutput o{};
+		CycleOutput o = buffer;
 		(void)alg.step(makeCycleInput(obs, 0), o);
 		fin = o;
 	}
@@ -554,8 +646,8 @@ void testMultiAxisRejectLinear()
 	// 缺名拒
 	{
 		AlgorithmCommand partial = cmd;
-		partial.joint_target_count = 1;
-		partial.value_count = 1;
+		partial.joint_targets.count = 1;
+		partial.values.count = 1;
 		CHECK_EQ_MSG(alg.submit(partial, obs).reason, AdmissionReason::kInputInvalid,
 			"缺资源名 = kInputInvalid");
 	}
@@ -565,6 +657,7 @@ void testMultiAxisRejectLinear()
 
 int main()
 {
+	testSixtyAxes();
 	testConfigureAndCapabilities();
 	testAnchorAndHold();
 	testServoTargetAndLimits();

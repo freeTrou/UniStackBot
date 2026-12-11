@@ -77,11 +77,10 @@ public:
 				config.abi_version, kAlgorithmAbiVersion);
 			return r;
 		}
-		if (config.command_resource_count == 0 || config.command_resource_count > kMaxResources)
+		if (config.command_resources.count == 0 || !config.command_resources.data || (config.observation_bindings.count && !config.observation_bindings.data))
 		{
 			r.code = Status::kInvalid;
-			std::snprintf(r.reason, sizeof(r.reason), "命令资源数 %zu 越界 (1..%zu)",
-				config.command_resource_count, kMaxResources);
+			std::snprintf(r.reason, sizeof(r.reason), "invalid configuration spans");
 			return r;
 		}
 		if (config.dt_s <= 0.0 || config.dt_s < kMinDtS || config.dt_s > kMaxDtS)
@@ -98,7 +97,7 @@ public:
 			return r;
 		}
 		std::vector<std::string> res;
-		for (std::size_t i = 0; i < config.command_resource_count; ++i)
+		for (std::size_t i = 0; i < config.command_resources.count; ++i)
 		{
 			const std::string name(config.command_resources[i]);
 			if (name.empty())
@@ -128,7 +127,7 @@ public:
 		// 观测绑定: 每命令资源 position 绑定必需 (锚定), unit 与机型资产一致;
 		// velocity 可选 (锚定时有效则用, 无效/缺失 = 0)
 		std::vector<ObservationBinding> bindings;
-		for (std::size_t i = 0; i < config.observation_binding_count && i < kMaxObsFields; ++i)
+		for (std::size_t i = 0; i < config.observation_bindings.count; ++i)
 		{
 			bindings.push_back(config.observation_bindings[i]);
 		}
@@ -195,6 +194,8 @@ public:
 		impl->out_pos_.assign(impl->resources_.size(), 0.0);
 		impl->last_ref_.assign(impl->resources_.size(), 0.0);
 		impl->target_.assign(impl->resources_.size(), 0.0);
+		impl->scratch_target.resize(impl->resources_.size());
+		impl->scratch_output.resize(impl->resources_.size());
 		impl->base_v_ = lim.max_velocity;
 		impl->scale_ = 1.0;
 		impl_ = std::move(impl);
@@ -204,22 +205,11 @@ public:
 		r.capabilities.supports[static_cast<std::size_t>(CommandType::kStop)] = true;
 		r.capabilities.supports[static_cast<std::size_t>(CommandType::kResume)] = true;
 		r.capabilities.supports[static_cast<std::size_t>(CommandType::kLinearServo)] = impl_->linear_ok_;
-		auto & grp = r.capabilities.atomic_groups[0];
-		for (std::size_t i = 0; i < impl_->resources_.size(); ++i)
-		{
-			std::snprintf(grp.resources[i], kMaxResourceName, "%s", impl_->resources_[i].c_str());
-		}
-		grp.count = impl_->resources_.size();
-		grp.splittable = false;   // 本实例整组拥有; 部分权限裁剪不由通用层代做
-		r.capabilities.atomic_group_count = 1;
-		// 冻结能力 = false: 未选部位可由其他实例拥有/保持, 本层不做冻结保证
-		r.capabilities.frozen_non_commanded_joints = false;
-		std::size_t d = 0;
-		for (const auto & name : impl_->resources_)
-		{
-			std::snprintf(r.capabilities.observation_dependencies[d++], kMaxResourceName, "%s", name.c_str());
-		}
-		r.capabilities.observation_dependency_count = d;
+		impl_->names.reset(new ResourceName[config.command_resources.count]);
+		std::memcpy(impl_->names.get(), config.command_resources.data, config.command_resources.count * sizeof(ResourceName));
+		impl_->group = {{impl_->names.get(), config.command_resources.count}, false};
+		r.capabilities.atomic_groups = {&impl_->group, 1};
+		r.capabilities.observation_dependencies = impl_->group.resources;
 		r.capabilities.min_dt_s = kMinDtS;
 		r.capabilities.max_dt_s = kMaxDtS;
 		r.capabilities.produces_reference_sequence = true;   // OTG 连续参考流
@@ -314,7 +304,7 @@ public:
 				a.reason = AdmissionReason::kInputInvalid;
 				return a;
 			}
-			std::vector<double> t;
+			auto & t = impl_->scratch_target;
 			if (!namedTargets(command, t))
 			{
 				a.reason = AdmissionReason::kInputInvalid;
@@ -341,7 +331,7 @@ public:
 				a.reason = AdmissionReason::kUnsupportedCmd;
 				return a;
 			}
-			if (command.value_count < 1 || !std::isfinite(command.values[0]))
+			if (!command.values.data || command.values.count < 1 || !std::isfinite(command.values[0]))
 			{
 				a.reason = AdmissionReason::kInputInvalid;
 				return a;
@@ -401,6 +391,7 @@ public:
 			return StepResult::kFault;
 		}
 		const std::size_t n = impl_->resources_.size();
+		if (output.refs.capacity < n || !output.refs.data) return StepResult::kFault;
 		// ① 自身观测健康 (position 全资源有效且有限); 失效 + 运动中 → 受控停
 		bool obs_ok = input.observation.anchor_valid;
 		if (obs_ok)
@@ -457,8 +448,9 @@ public:
 			}
 		}
 		// ③ OTG 每拍推进 (点流语义: 有目标走向目标, 无目标保持当前位)
-		std::vector<double> tgt = impl_->target_set_ ? impl_->target_ : impl_->out_pos_;
-		std::vector<double> out;
+		auto & tgt = impl_->scratch_target;
+		tgt = impl_->target_set_ ? impl_->target_ : impl_->out_pos_;
+		auto & out = impl_->scratch_output;
 		const bool otg_ok =
 			impl_->otg.update(tgt, out) == unistackbot_common::OtgStreamDyn::UpdateResult::Ok;
 		if (otg_ok)
@@ -521,13 +513,13 @@ public:
 				ref_changed = true;
 			}
 			impl_->last_ref_[i] = clamped;
-			output.refs[i].resource_index = static_cast<std::uint16_t>(i);
+			output.refs[i].resource_index = i;
 			output.refs[i].channel = 0;   // position
 			output.refs[i].element = 0;
 			output.refs[i].value = clamped;
 			output.refs[i].feedforward = false;
 		}
-		output.ref_count = n;
+		output.refs.count = n;
 		if (ref_changed)
 		{
 			++impl_->reference_sequence_;
@@ -576,11 +568,12 @@ public:
 			// 制动 = 确定性前滚至静止 (无线程; 预算内完成为准, 不冒充完成)
 			const auto deadline = std::chrono::steady_clock::now() +
 				std::chrono::nanoseconds(request.phase_deadline_ns);
-			std::vector<double> out;
+			auto & out = impl_->scratch_output;
 			bool at_rest = velocitiesAtRest();
 			while (!at_rest && std::chrono::steady_clock::now() < deadline)
 			{
-				std::vector<double> hold = impl_->out_pos_;   // 目标 = 当前位 → 制动
+				auto & hold = impl_->scratch_target;
+				hold = impl_->out_pos_;   // 目标 = 当前位 → 制动
 				(void)impl_->otg.update(hold, out);
 				impl_->out_pos_ = out;
 				at_rest = velocitiesAtRest();
@@ -622,6 +615,9 @@ private:
 	class Impl
 	{
 	public:
+		std::unique_ptr<ResourceName[]> names;
+		AtomicGroup group{};
+		std::vector<double> scratch_target, scratch_output;
 		std::vector<std::string> resources_;
 		std::vector<JointSpec> specs_;
 		std::vector<ObservationBinding> bindings_;
@@ -750,16 +746,16 @@ private:
 	// 命名关节目标: 全资源逐名 (缺任一/越权资源/值非有限/值数不符 = false)
 	[[nodiscard]] bool namedTargets(const AlgorithmCommand & cmd, std::vector<double> & t) const
 	{
-		if (cmd.joint_target_count == 0 || cmd.joint_target_count != cmd.value_count ||
-			cmd.joint_target_count > kMaxResources)
+		if (cmd.joint_targets.count == 0 || cmd.joint_targets.count != cmd.values.count ||
+			cmd.joint_targets.count != impl_->resources_.size() || !cmd.joint_targets.data || !cmd.values.data)
 		{
 			return false;
 		}
 		t.assign(impl_->resources_.size(), 0.0);
 		for (std::size_t i = 0; i < impl_->resources_.size(); ++i)
 		{
-			std::size_t pos = cmd.joint_target_count;
-			for (std::size_t k = 0; k < cmd.joint_target_count; ++k)
+			std::size_t pos = cmd.joint_targets.count;
+			for (std::size_t k = 0; k < cmd.joint_targets.count; ++k)
 			{
 				if (std::strncmp(cmd.joint_targets[k], impl_->resources_[i].c_str(),
 					kMaxResourceName) == 0)
@@ -768,7 +764,7 @@ private:
 					break;
 				}
 			}
-			if (pos == cmd.joint_target_count)
+			if (pos == cmd.joint_targets.count)
 			{
 				return false;   // 缺本实例资源 (装配/命令错配)
 			}
@@ -778,7 +774,7 @@ private:
 			}
 			t[i] = cmd.values[pos];
 		}
-		for (std::size_t k = 0; k < cmd.joint_target_count; ++k)
+		for (std::size_t k = 0; k < cmd.joint_targets.count; ++k)
 		{
 			bool known = false;
 			for (const auto & r : impl_->resources_)
@@ -805,19 +801,8 @@ private:
 		{
 			return;
 		}
-		const std::vector<double> vel = impl_->otg.lastVelocity();
-		unistackbot_common::OtgStreamDyn::Limits lim;
-		lim.max_velocity.resize(impl_->base_v_.size());
-		lim.max_acceleration.resize(impl_->base_v_.size());
-		lim.max_jerk.resize(impl_->base_v_.size());
-		for (std::size_t i = 0; i < impl_->base_v_.size(); ++i)
-		{
-			lim.max_velocity[i] = impl_->base_v_[i] * scale;
-			lim.max_acceleration[i] = impl_->a_max;
-			lim.max_jerk[i] = impl_->j_max;
-		}
-		(void)impl_->otg.init(impl_->base_v_.size(), impl_->dt_s_, lim, impl_->jump_max);
-		impl_->otg.reset(impl_->out_pos_, vel);
+		impl_->otg.scaleVelocityLimits(impl_->base_v_, scale);
+		impl_->otg.reset(impl_->out_pos_, impl_->otg.lastVelocity());
 		impl_->scale_ = scale;
 	}
 
@@ -841,7 +826,7 @@ private:
 	static const ObservationField * findField(const ObservationView & view,
 		const std::vector<ObservationBinding> & bindings, const char * resource, FieldKind kind)
 	{
-		for (std::size_t i = 0; i < bindings.size(); ++i)
+		for (std::size_t i = 0; view.fields.data && i < view.fields.count && i < bindings.size(); ++i)
 		{
 			if (bindings[i].kind == kind &&
 				std::strncmp(bindings[i].resource, resource, kMaxResourceName) == 0)
@@ -855,11 +840,11 @@ private:
 	static void emit(CycleOutput & output, std::uint8_t code, std::uint8_t severity,
 		std::uint64_t subject_seq, const char * detail)
 	{
-		if (output.event_count >= kMaxEvents)
+		if (!output.events.data || output.events.count >= output.events.capacity)
 		{
 			return;
 		}
-		EventOut & e = output.events[output.event_count++];
+		EventOut & e = output.events[output.events.count++];
 		e.code = code;
 		e.severity = severity;
 		e.subject_seq = subject_seq;

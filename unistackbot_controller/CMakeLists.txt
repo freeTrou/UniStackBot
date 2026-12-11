@@ -234,6 +234,7 @@ install(DIRECTORY launch config
 )
 
 if(BUILD_TESTING)
+  add_subdirectory(algorithm_host/test)
   find_package(ament_lint_auto REQUIRED)
   ament_lint_auto_find_test_dependencies()
 endif()

@@ -324,6 +324,11 @@ public:
 		return true;
 	}
 
+	void scaleVelocityLimits(const std::vector<double> & base, double scale)
+	{
+		for (std::size_t i = 0; i < dofs_; ++i) lim_.max_velocity[i] = base.at(i) * scale;
+	}
+
 	void reset(const std::vector<double> & current_position)
 	{
 		reset(current_position, {});
@@ -363,7 +368,7 @@ public:
 			hold(NotInitialized, target, out_pos, true);
 			return UpdateResult::Hold;
 		}
-		out_pos.resize(dofs_);
+		if (out_pos.size() != dofs_) out_pos.resize(dofs_);
 
 		for (std::size_t i = 0; i < dofs_; ++i)
 		{
@@ -444,7 +449,7 @@ private:
 		}
 		++error_count_;
 		last_error_ = code;
-		out_pos.resize(dofs_);
+		if (out_pos.size() != dofs_) out_pos.resize(dofs_);
 		const bool target_ok = attempted_target.size() == dofs_;
 		if (advance_target && !target_ok)
 		{
