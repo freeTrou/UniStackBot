@@ -9,6 +9,6 @@
 | P1-A 包依赖规范化 | [Codex P1-A 包依赖规范化任务单](codex_p1a_package_deps_task.md) | 将 `unistackbot_common` 升格为零 ROS 纯 CMake 包导出 `ruckig`，清零全仓跨包 `../` 直引与反向依赖（已通过审核） |
 | P2-A1 ABI v3 与多形态宿主 | [Codex P2-A1 任务单](codex_p2a1_abi_v3_and_universal_host_task.md) | 落地运行期可配置容量（POD Span + Slot Arena，ABI v3）、多通道命令、非关节传感器观测与 `health_source_mode`（已通过审核） |
 | P2-A2 Sim2Real 同构与双闭环 | [Codex P2-A2 任务单](codex_p2a2_sim2real_parity_and_demos_task.md) | 升级 `SimControlHardware` 健康/多通道/延迟失鲜注入，落地 `host.launch.py` 与 `piper` Sim2Real + `stationlite` 分开/合一热切闭环（已通过审核） |
-| P2-B + P3 最终收口 | [Codex P2-B + P3 任务单](codex_p2b_p3_final_convergence_task.md) | 补齐 `RobotSystem` 三主站注册与硬件单测、增强 `rt_tune`/`ulog` 并新增 `rt_stats`/`rt_filter`、升级 MCAP 录制与开发者主文档（本地验收通过，待审核） |
+| P2-B + P3 最终收口 | [Codex P2-B + P3 任务单](codex_p2b_p3_final_convergence_task.md) | 补齐 `RobotSystem` 三主站注册与硬件单测、增强 `rt_tune`/`ulog` 并新增 `rt_stats`/`rt_filter`、升级 MCAP 录制与开发者主文档（已通过审核） |
 
 旧迁仓方案、执行状态及双终端任务单见 [RC-00R 历史归档](../history/2026-11-06_rc00r_migration_plans/)。
