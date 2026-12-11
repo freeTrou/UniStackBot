@@ -116,7 +116,7 @@ configure_package_config_file(
 )
 write_basic_package_version_file(
 	${CMAKE_CURRENT_BINARY_DIR}/unistackbot_algorithm_contractConfigVersion.cmake
-	VERSION 0.2.0 COMPATIBILITY ExactVersion
+	VERSION 0.3.0 COMPATIBILITY ExactVersion
 )
 install(TARGETS contract EXPORT contractTargets)
 install(EXPORT contractTargets

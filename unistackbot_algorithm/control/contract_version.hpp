@@ -11,17 +11,13 @@
 namespace unistackbot_algorithm
 {
 
-inline constexpr std::uint32_t kAlgorithmAbiVersion = 2;   // [RC-02] ABI=2: 观测 valid/stamp 真实化 + 参考通道字段语义定稿 (计划v2 §4.2)
+inline constexpr std::uint32_t kAlgorithmAbiVersion = 3;
 
 inline constexpr std::size_t kMaxResourceName  = 48;
-inline constexpr std::size_t kMaxResources     = 32;
-inline constexpr std::size_t kMaxEndEffectors  = 4;
-inline constexpr std::size_t kMaxObsFields     = 128;
-inline constexpr std::size_t kMaxInterfaceRefs = 96;
-inline constexpr std::size_t kMaxAtomicGroups  = 4;
-inline constexpr std::size_t kMaxEvents        = 8;
 inline constexpr std::size_t kMaxNameLen       = 256;
-inline constexpr std::size_t kMaxPlanResultsPerCycle = 4;
+
+inline constexpr std::size_t kDefaultCommandQueueDepth = 16;
+inline constexpr std::size_t kDefaultSafetyResourceGuard = 256;
 
 // ── 域A 调用状态 ──
 enum class Status : std::uint8_t

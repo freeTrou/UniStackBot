@@ -6,6 +6,8 @@
 | 全分支历史清除 | [Codex 全分支历史清除任务单](codex_all_branches_history_purge_task.md) | 全分支核验 `ulog` 并隔离重写历史彻底抹除 MOS URDF/STL、`dev`/`StationPro` 补齐提交、零触碰 `unistackbot` dirty 工作区（已通过审核） |
 | 分支精简收口 | [Codex 分支精简任务单](codex_branch_consolidation_task.md) | 打旧基线归档 Tag、按 6 批次整洁提交工作区并精简为 `main` / `dev` / `unistackbot_22.04` 三分支（已通过审核） |
 | P0 架构边界收口 | [Codex P0 框架/产品边界任务单](codex_p0_framework_product_boundary_task.md) | 确立 19 纯通用框架包 + 1 产品示范包 `mos_compat` 单向边界，迁出 bringup/solvers 中全部 MOS 资产，恢复原生包发现并归档旧 RC-00R 计划（已通过审核） |
-| P1-A 包依赖规范化 | [Codex P1-A 包依赖规范化任务单](codex_p1a_package_deps_task.md) | 将 `unistackbot_common` 升格为零 ROS 纯 CMake 包导出 `ruckig`，清零全仓跨包 `../` 直引与反向依赖 |
+| P1-A 包依赖规范化 | [Codex P1-A 包依赖规范化任务单](codex_p1a_package_deps_task.md) | 将 `unistackbot_common` 升格为零 ROS 纯 CMake 包导出 `ruckig`，清零全仓跨包 `../` 直引与反向依赖（已通过审核） |
+| P2-A1 ABI v3 与多形态宿主 | [Codex P2-A1 任务单](codex_p2a1_abi_v3_and_universal_host_task.md) | 落地运行期可配置容量（POD Span + Slot Arena，ABI v3）、多通道命令、非关节传感器观测与 `health_source_mode` |
+| P2-A2 Sim2Real 同构与双闭环 | [Codex P2-A2 任务单](codex_p2a2_sim2real_parity_and_demos_task.md) | 升级 `SimControlHardware` 健康/多通道/延迟失鲜注入，落地 `host.launch.py` 与 `piper` Sim2Real + `stationlite` 分开/合一热切闭环 |
 
 旧迁仓方案、执行状态及双终端任务单见 [RC-00R 历史归档](../history/2026-11-06_rc00r_migration_plans/)。

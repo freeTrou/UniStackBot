@@ -16,11 +16,11 @@ namespace unistackbot_algorithm
 [[nodiscard]] inline bool validateAtomicGroups(const ResourceName * allow, std::size_t allow_count,
 	const AlgorithmCapabilities & caps, std::size_t * violating_group)
 {
-	for (std::size_t g = 0; g < caps.atomic_group_count; ++g)
+	for (std::size_t g = 0; g < caps.atomic_groups.count; ++g)
 	{
 		const AtomicGroup & grp = caps.atomic_groups[g];
 		std::size_t inside = 0;
-		for (std::size_t k = 0; k < grp.count; ++k)
+		for (std::size_t k = 0; k < grp.resources.count; ++k)
 		{
 			for (std::size_t a = 0; a < allow_count; ++a)
 			{
@@ -31,7 +31,7 @@ namespace unistackbot_algorithm
 				}
 			}
 		}
-		if (inside != 0 && inside != grp.count)
+		if (inside != 0 && inside != grp.resources.count)
 		{
 			if (violating_group != nullptr)
 			{

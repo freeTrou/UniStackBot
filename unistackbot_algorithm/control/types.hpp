@@ -5,10 +5,31 @@
  * RT 载荷 (ObservationView/AlgorithmCommand/CycleInput/CycleOutput) 固定布局平凡可复制;
  * 非 RT 配置对象允许指针/定容数组, 不引入 std 容器 (保持头零依赖+平凡布局可审计)。
  */
+#include <type_traits>
+
 #include "unistackbot_algorithm/control/contract_version.hpp"
 
 namespace unistackbot_algorithm
 {
+
+// Views borrow storage. Input views are valid only during the call. Capability
+// views returned by configure remain valid until the plugin is deactivated.
+template<class T>
+struct Span
+{
+	const T * data = nullptr;
+	std::size_t count = 0;
+	const T & operator[](std::size_t i) const noexcept { return data[i]; }
+};
+
+template<class T>
+struct MutableSpan
+{
+	T * data = nullptr;
+	std::size_t count = 0;
+	std::size_t capacity = 0;
+	T & operator[](std::size_t i) const noexcept { return data[i]; }
+};
 
 using ResourceName = char[kMaxResourceName];
 
@@ -43,8 +64,7 @@ struct ObservationField
 struct ObservationView
 {
 	std::uint16_t schema_minor;
-	ObservationField fields[kMaxObsFields];
-	std::size_t  field_count;
+	Span<ObservationField> fields;
 	std::uint64_t snapshot_id;
 	std::uint16_t freshest_source_id;
 	std::uint64_t freshest_sample_id;
@@ -57,7 +77,7 @@ struct ObservationView
 // ── 输出 ──
 struct InterfaceReference
 {
-	std::uint16_t resource_index;
+	std::size_t resource_index;
 	std::uint8_t  channel;      // 0 pos/1 vel/2 eff/3 discrete_group
 	std::uint16_t element;      // channel=3 组内序
 	double       value;
@@ -67,14 +87,14 @@ struct InterfaceReference
 // ── 命令 (RT) ──
 struct EndEffectorTarget
 {
-	std::uint16_t end_effector_index;
+	std::size_t end_effector_index;
 	double       position[3];
 	double       quaternion[4];
 };
 
 struct EndEffectorOffset
 {
-	std::uint16_t end_effector_index;
+	std::size_t end_effector_index;
 	double       xyz[3];
 	double       rpy[3];
 };
@@ -89,14 +109,10 @@ struct AlgorithmCommand
 	std::int64_t  generated_ns;
 	std::uint8_t  clock_domain_id;
 	std::uint64_t valid_for_ns;    // 0 = 拒绝 (kInputInvalid); TTL 显式
-	ResourceName joint_targets[kMaxResources];
-	std::size_t  joint_target_count;
-	double       values[kMaxResources];
-	std::size_t  value_count;
-	EndEffectorTarget ee_targets[kMaxEndEffectors];
-	std::size_t  ee_target_count;
-	EndEffectorOffset ee_offsets[kMaxEndEffectors];
-	std::size_t  ee_offset_count;
+	Span<ResourceName> joint_targets;
+	Span<double> values;
+	Span<EndEffectorTarget> ee_targets;
+	Span<EndEffectorOffset> ee_offsets;
 	bool         tcp_frame;        // 偏移参考系语义; 转换唯一时点=适配器
 	double       linear[3];        // LinearServo: values[0]=绝对高度承接 setBody
 	double       twist[6];
@@ -144,8 +160,7 @@ struct PlanResultDelivery
 
 struct CycleOutput
 {
-	InterfaceReference refs[kMaxInterfaceRefs];
-	std::size_t  ref_count;
+	MutableSpan<InterfaceReference> refs;
 	std::uint64_t reference_sequence;
 	std::uint64_t used_snapshot_id;
 	std::uint64_t used_freshest_sample_id;
@@ -157,10 +172,8 @@ struct CycleOutput
 	std::uint64_t output_epoch;
 	OutputClass  output_class;
 	bool         brake_complete;
-	PlanResultDelivery plan_results[kMaxPlanResultsPerCycle];
-	std::size_t  plan_result_count;
-	EventOut     events[kMaxEvents];
-	std::size_t  event_count;
+	MutableSpan<PlanResultDelivery> plan_results;
+	MutableSpan<EventOut> events;
 };
 
 enum class StepResult : std::uint8_t
@@ -176,29 +189,24 @@ struct ActivateResult { Status code; char reason[128]; bool module_initialized; 
 struct AlgorithmConfig
 {
 	std::uint32_t abi_version;      // 宿主写入, 插件校验相等
-	ResourceName command_resources[kMaxResources];
-	std::size_t  command_resource_count;
-	EndEffectorBinding end_effectors[kMaxEndEffectors];
-	std::size_t  end_effector_count;
-	ObservationBinding observation_bindings[kMaxObsFields];
-	std::size_t  observation_binding_count;
+	Span<ResourceName> command_resources;
+	Span<EndEffectorBinding> end_effectors;
+	Span<ObservationBinding> observation_bindings;
 	double       dt_s;
 	char         model_path[kMaxNameLen];
 	char         private_config_path[kMaxNameLen];
 	Digest       config_digest;
 };
 
-struct AtomicGroup { ResourceName resources[kMaxResources]; std::size_t count; bool splittable; };
+struct AtomicGroup { Span<ResourceName> resources; bool splittable; };
 
 struct AlgorithmCapabilities
 {
 	std::uint16_t semantic_version;
 	bool         supports[12];
-	AtomicGroup  atomic_groups[kMaxAtomicGroups];
-	std::size_t  atomic_group_count;
+	Span<AtomicGroup> atomic_groups;
 	bool         frozen_non_commanded_joints;
-	ResourceName observation_dependencies[kMaxObsFields];
-	std::size_t  observation_dependency_count;
+	Span<ResourceName> observation_dependencies;
 	double       min_dt_s;
 	double       max_dt_s;
 	bool         produces_reference_sequence;
@@ -206,6 +214,14 @@ struct AlgorithmCapabilities
 };
 
 struct ConfigureResult { Status code; char reason[128]; AlgorithmCapabilities capabilities; };
+
+static_assert(std::is_standard_layout_v<Span<double>> && std::is_trivially_copyable_v<Span<double>>);
+static_assert(std::is_standard_layout_v<MutableSpan<double>> && std::is_trivially_copyable_v<MutableSpan<double>>);
+static_assert(std::is_standard_layout_v<ObservationView> && std::is_trivially_copyable_v<ObservationView>);
+static_assert(std::is_standard_layout_v<CycleOutput> && std::is_trivially_copyable_v<CycleOutput>);
+static_assert(std::is_standard_layout_v<AlgorithmCommand> && std::is_trivially_copyable_v<AlgorithmCommand>);
+static_assert(std::is_standard_layout_v<AlgorithmConfig> && std::is_trivially_copyable_v<AlgorithmConfig>);
+static_assert(std::is_standard_layout_v<ConfigureResult> && std::is_trivially_copyable_v<ConfigureResult>);
 
 }  // namespace unistackbot_algorithm
 #endif  // UNISTACKBOT_ALGORITHM__CONTROL__TYPES_HPP_

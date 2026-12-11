@@ -10,6 +10,9 @@
 namespace unistackbot_algorithm
 {
 
+// Distinct RTTI prevents class_loader from constructing a v2 binary with v3 views.
+inline namespace abi_v3
+{
 class ControlAlgorithm
 {
 public:
@@ -23,5 +26,6 @@ public:
 	[[nodiscard]] virtual DeactivateResult deactivate(const DeactivateRequest & request) = 0;
 };
 
+}  // namespace abi_v3
 }  // namespace unistackbot_algorithm
 #endif  // UNISTACKBOT_ALGORITHM__CONTROL__ALGORITHM_HPP_
