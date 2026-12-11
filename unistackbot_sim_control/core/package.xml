@@ -8,6 +8,7 @@
   <license>TODO: Declaration of license</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>unistackbot_common</depend>
   <buildtool_depend>rosidl_default_generators</buildtool_depend>
   <buildtool_depend>rosidl_default_generators</buildtool_depend>
 

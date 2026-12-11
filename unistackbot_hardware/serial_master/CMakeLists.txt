@@ -5,13 +5,13 @@ if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
 	add_compile_options(-Wall -Wextra -Wpedantic)
 endif()
 
+find_package(unistackbot_common REQUIRED)
 find_package(ament_cmake REQUIRED)
 find_package(unistackbot_protocol REQUIRED)
 find_package(unistackbot_statemachine REQUIRED)
 find_package(unistackbot_bus REQUIRED)
 
 # 串口总线骨架 (2026-09-24 切片1步3-4): 五件套 IO 层 + SerialMaster (MasterBase 实现)。
-# 依赖 common 组件 (SpLatest/rt_tune)——monorepo 内直引, 对外发布前需调整 (同 controller 先例)。
 add_library(${PROJECT_NAME}
   src/framer.cpp
   src/termios_transport.cpp
@@ -20,10 +20,9 @@ add_library(${PROJECT_NAME}
 target_compile_features(${PROJECT_NAME} PUBLIC cxx_std_17)
 target_include_directories(${PROJECT_NAME} PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/../../unistackbot_common>
   $<INSTALL_INTERFACE:include>
 )
-target_link_libraries(${PROJECT_NAME}
+target_link_libraries(${PROJECT_NAME} unistackbot_common::unistackbot_common
   unistackbot_protocol::unistackbot_protocol
   unistackbot_statemachine::unistackbot_statemachine
   unistackbot_bus::unistackbot_bus
@@ -36,7 +35,7 @@ install(TARGETS ${PROJECT_NAME} EXPORT export_${PROJECT_NAME}
 install(DIRECTORY include/ DESTINATION include)
 ament_export_targets(export_${PROJECT_NAME} HAS_LIBRARY_TARGET)
 ament_export_include_directories(include)
-ament_export_dependencies(unistackbot_protocol unistackbot_statemachine unistackbot_bus)
+ament_export_dependencies(unistackbot_common unistackbot_protocol unistackbot_statemachine unistackbot_bus)
 
 if(BUILD_TESTING)
 	find_package(ament_lint_auto REQUIRED)

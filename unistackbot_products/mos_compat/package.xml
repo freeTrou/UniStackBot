@@ -8,6 +8,7 @@
   <license>TODO: Declaration of license</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>unistackbot_common</depend>
 
   <depend>unistackbot_algorithm</depend>
   <depend>pluginlib</depend>
@@ -33,7 +34,7 @@
   <depend>unistackbot_interface</depend>
 
   <exec_depend>unistackbot_controller</exec_depend>
-  <exec_depend>unistackbot_bringup</exec_depend>
+  <depend>unistackbot_bringup</depend>
   <exec_depend>unistackbot_udp_board</exec_depend>
 
   <test_depend>ament_lint_auto</test_depend>

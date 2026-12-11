@@ -8,6 +8,7 @@
   <license>TODO: Declaration of license</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>unistackbot_common</depend>
 
   <depend>unistackbot_protocol</depend>
   <depend>unistackbot_statemachine</depend>

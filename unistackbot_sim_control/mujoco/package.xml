@@ -8,6 +8,7 @@
   <license>TODO: Declaration of license</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>unistackbot_common</depend>
 
   <!-- /sim_control 的 mujoco 适配器 (0d): 契约住 sim_control, 服务类型住 msgs -->
   <depend>rclcpp</depend>
@@ -19,7 +20,7 @@
   <exec_depend>xacro</exec_depend>
   <exec_depend>controller_manager</exec_depend>
   <exec_depend>unistackbot_controller</exec_depend>
-  <exec_depend>unistackbot_interface</exec_depend>
+  <depend>unistackbot_interface</depend>
   <exec_depend>unistackbot_description</exec_depend>
   <exec_depend>unistackbot_bringup</exec_depend>
 

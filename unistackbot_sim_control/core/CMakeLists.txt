@@ -13,6 +13,7 @@ set(THIS_PACKAGE_INCLUDE_DEPENDS
 	unistackbot_interface
 )
 
+find_package(unistackbot_common REQUIRED)
 find_package(ament_cmake REQUIRED)
 find_package(rosidl_default_generators REQUIRED)
 foreach(Dependency IN ITEMS ${THIS_PACKAGE_INCLUDE_DEPENDS})
@@ -30,8 +31,6 @@ add_library(sim_control_hardware SHARED
 target_compile_features(sim_control_hardware PUBLIC cxx_std_17)
 target_include_directories(sim_control_hardware PUBLIC
 	$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-	$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/../../unistackbot_common>   # 交换原语 (monorepo 内直引)
-	$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/../../unistackbot_interface/include>   # /sim_control 契约头 (同上)
 	$<INSTALL_INTERFACE:include>
 )
 ament_target_dependencies(sim_control_hardware
@@ -41,7 +40,7 @@ ament_target_dependencies(sim_control_hardware
 
 # 同包 srv 类型支持 (intra-package 规范写法)
 rosidl_get_typesupport_target(cpp_typesupport_target ${PROJECT_NAME} rosidl_typesupport_cpp)
-target_link_libraries(sim_control_hardware "${cpp_typesupport_target}")
+target_link_libraries(sim_control_hardware unistackbot_common::unistackbot_common "${cpp_typesupport_target}")
 
 pluginlib_export_plugin_description_file(hardware_interface hardware_plugin.xml)
 
@@ -60,7 +59,7 @@ if(BUILD_TESTING)
 endif()
 
 ament_export_targets(export_${PROJECT_NAME} HAS_LIBRARY_TARGET)
-ament_export_dependencies(${THIS_PACKAGE_INCLUDE_DEPENDS})
+ament_export_dependencies(unistackbot_common ${THIS_PACKAGE_INCLUDE_DEPENDS})
 ament_export_include_directories(include)
 ament_export_libraries(sim_control_hardware)
 

@@ -35,7 +35,7 @@
 #include "unistackbot_interface/srv/command_receipt.hpp"
 #include "unistackbot_interface/srv/recover.hpp"
 #include "unistackbot_interface/srv/submit_command.hpp"
-#include "unistackbot_controller/runtime/runtime_context.hpp"
+#include "runtime/runtime_context.hpp"
 
 namespace unistackbot_controller
 {

@@ -8,6 +8,7 @@
   <license>TODO: Declaration of license</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>unistackbot_common</depend>
 
   <depend>control_msgs</depend>
   <depend>rclcpp</depend>
@@ -24,7 +25,6 @@
   <depend>unistackbot_interface</depend>
   <depend>unistackbot_algorithm</depend>
   <!-- D3-PAR: 宿主 IDL 并入 unistackbot_interface -->
-  <depend>unistackbot_algorithm_solvers</depend>
 
   <depend>interactive_markers</depend>
   <depend>visualization_msgs</depend>

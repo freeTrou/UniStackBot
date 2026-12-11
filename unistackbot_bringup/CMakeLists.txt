@@ -5,6 +5,7 @@ if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
   add_compile_options(-Wall -Wextra -Wpedantic)
 endif()
 
+find_package(unistackbot_common REQUIRED)
 find_package(ament_cmake REQUIRED)
 find_package(ament_cmake_python REQUIRED)   # 配方解析模块 (recipe_assembly; launch 与 deploy_assemble 同源消费)
 find_package(rclcpp REQUIRED)
@@ -26,14 +27,9 @@ install(DIRECTORY include/ DESTINATION include)
 
 add_executable(supervisor_node src/supervisor_node.cpp)
 target_compile_features(supervisor_node PUBLIC cxx_std_17)
+target_link_libraries(supervisor_node unistackbot_common::unistackbot_common)
 target_include_directories(supervisor_node PRIVATE
 	${CMAKE_CURRENT_SOURCE_DIR}/include
-	${CMAKE_CURRENT_SOURCE_DIR}/../unistackbot_common
-	${CMAKE_CURRENT_SOURCE_DIR}/../unistackbot_interface/include
-)
-target_include_directories(supervisor_node PRIVATE
-  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/../unistackbot_common>              # ulog
-  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/../unistackbot_interface/include>
 )
 ament_target_dependencies(supervisor_node
   rclcpp diagnostic_msgs sensor_msgs geometry_msgs unistackbot_interface
@@ -55,4 +51,6 @@ if(BUILD_TESTING)
   ament_lint_auto_find_test_dependencies()
 endif()
 
+ament_export_include_directories(include)
+ament_export_dependencies(unistackbot_common unistackbot_interface unistackbot_sim_control)
 ament_package()

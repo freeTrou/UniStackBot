@@ -8,6 +8,7 @@
   <license>TODO: Declaration of license</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>unistackbot_common</depend>
 
   <!-- gz 后端适配器 (本包编译): /sim_control 契约 + 类型包 -->
   <depend>rclcpp</depend>

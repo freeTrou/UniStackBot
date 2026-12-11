@@ -9,6 +9,7 @@ if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
 	add_compile_options(-Wall -Wextra -Wpedantic)
 endif()
 
+find_package(unistackbot_common REQUIRED)
 find_package(ament_cmake REQUIRED)
 find_package(unistackbot_algorithm REQUIRED)
 find_package(orocos_kdl REQUIRED)
@@ -17,10 +18,6 @@ find_package(urdfdom REQUIRED)
 find_package(kdl_parser REQUIRED)
 find_package(Eigen3 REQUIRED)
 find_package(pluginlib REQUIRED)
-
-# 显式 include 路径 (same workspace monorepo)
-set(SDK_INCLUDE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../unistackbot_algorithm)
-set(COMMON_INCLUDE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../unistackbot_common)
 
 # IK 源文件 (含 IKFast 生成物, 直接编进插件库)
 set(IK_SOURCES
@@ -46,14 +43,11 @@ add_library(ik_solvers SHARED
 target_compile_features(ik_solvers PUBLIC cxx_std_17)
 target_include_directories(ik_solvers PRIVATE
 	${CMAKE_CURRENT_SOURCE_DIR}
-	${SDK_INCLUDE_DIR}
-
-	${COMMON_INCLUDE_DIR}
 )
 ament_target_dependencies(ik_solvers
 	pluginlib urdf urdfdom orocos_kdl kdl_parser
 )
-target_link_libraries(ik_solvers
+target_link_libraries(ik_solvers unistackbot_common::unistackbot_common
 	unistackbot_algorithm::unistackbot_algorithm
 	Eigen3::Eigen
 )
@@ -76,7 +70,6 @@ if(UNISTACKBOT_BUILD_TRAC_IK)
 	target_include_directories(unistackbot_trac_ik PUBLIC
 		${CMAKE_CURRENT_SOURCE_DIR}
 		${CMAKE_CURRENT_SOURCE_DIR}/trac_ik_solver/vendor
-		${SDK_INCLUDE_DIR}
 	)
 	ament_target_dependencies(unistackbot_trac_ik
 		rclcpp urdf urdfdom orocos_kdl kdl_parser
@@ -107,15 +100,11 @@ add_library(whole_body_solvers SHARED
 target_compile_features(whole_body_solvers PUBLIC cxx_std_17)
 target_include_directories(whole_body_solvers PRIVATE
 	${CMAKE_CURRENT_SOURCE_DIR}
-	${SDK_INCLUDE_DIR}
-	${SDK_INCLUDE_DIR}/whole_body
-
-	${COMMON_INCLUDE_DIR}
 )
 ament_target_dependencies(whole_body_solvers
 	pluginlib urdf urdfdom orocos_kdl kdl_parser
 )
-target_link_libraries(whole_body_solvers
+target_link_libraries(whole_body_solvers unistackbot_common::unistackbot_common
 	unistackbot_algorithm::unistackbot_algorithm
 	Eigen3::Eigen
 )
@@ -133,21 +122,16 @@ install(FILES ik_plugins/whole_body_plugins.xml DESTINATION share/${PROJECT_NAME
 
 # ---- 关节位置插件库 (D3-B 腰插件): 同一 ControlAlgorithm 契约, 框架仓参考实现 ----
 # joint_position_adapter: 命名关节目标/实测锚定/限位/停止保持; OtgStreamDyn 轨迹复用
-# (ruckig 源随库编译, unistackbot_controller 同款 GLOB 先例); 零 MOS 依赖, 纯仓内恒可用。
 add_library(position_solvers SHARED
 	control_plugins/joint_position_plugins.cpp
 )
-file(GLOB POSITION_RUCKIG_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/../unistackbot_common/ruckig/src/ruckig/*.cpp)
-target_sources(position_solvers PRIVATE ${POSITION_RUCKIG_SOURCES})
 target_compile_features(position_solvers PUBLIC cxx_std_17)
 target_include_directories(position_solvers PRIVATE
 	${CMAKE_CURRENT_SOURCE_DIR}/control_plugins
-	${CMAKE_CURRENT_SOURCE_DIR}/../unistackbot_common
-	${CMAKE_CURRENT_SOURCE_DIR}/../unistackbot_common/ruckig/include
 )
 ament_target_dependencies(position_solvers unistackbot_algorithm pluginlib)
 find_package(yaml-cpp REQUIRED)   # 非 ament 包 (classic; 机型资产/私有配置装载)
-target_link_libraries(position_solvers
+target_link_libraries(position_solvers unistackbot_common::ruckig
 	unistackbot_algorithm::unistackbot_algorithm
 	${YAML_CPP_LIBRARIES}
 )

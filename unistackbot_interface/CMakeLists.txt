@@ -18,7 +18,7 @@ find_package(builtin_interfaces REQUIRED)
 # 接口定义目录:
 #   msg/   话题与服务字段定义 (rosidl 生成 C++/Python 类型)
 #   srv/ + action/
-# 纯 C++ 共享头 (非 rosidl) 放 include/unistackbot_interface/, 由消费方加 include 路径直引
+# 纯 C++ 共享头 (非 rosidl) 放 include/unistackbot_interface/, 由 headers 目标导出
 # mos_sdk_msgs 全量吸收 (2026-11-02 用户裁决: 吸收入本包, 后续融合为一仓)——外部 /sdk
 # 调用方类型面 = 本包单一事实源; SetControlMode 为吸收版 (int8 常量与 mos 对齐)。
 set(INTERFACE_FILES
@@ -62,6 +62,16 @@ if(INTERFACE_FILES)
 	)
 	ament_export_dependencies(rosidl_default_runtime action_msgs)
 endif()
+
+# rosidl exports its own generated include root. Export handwritten headers
+# as a target too so target-based consumers receive both include roots.
+add_library(headers INTERFACE)
+target_include_directories(headers INTERFACE
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+  $<INSTALL_INTERFACE:include>
+)
+install(TARGETS headers EXPORT export_headers)
+ament_export_targets(export_headers)
 
 install(DIRECTORY include/
 	DESTINATION include

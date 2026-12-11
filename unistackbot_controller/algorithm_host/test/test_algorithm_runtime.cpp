@@ -9,7 +9,7 @@
 #include <thread>
 
 #include "arm_controller_adapter.hpp"
-#include "unistackbot_controller/runtime/runtime_context.hpp"
+#include "runtime/runtime_context.hpp"
 #include "unistackbot_algorithm/control/contract_version.hpp"
 
 namespace
