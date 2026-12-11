@@ -36,6 +36,7 @@ enum class SimCmdType : uint8_t
 	SET_STATE = 1,   // 瞬移到指定状态 (mask 标记生效关节)
 	PAUSE = 2,       // 冻结状态推进
 	RESUME = 3,      // 恢复推进
+	SET_VALID = 5,
 	STEP = 4,        // 暂停状态下推进一步
 };
 

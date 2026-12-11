@@ -1,6 +1,7 @@
 #include "unistackbot_sim_control/sim_control_hardware.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <chrono>
 #include <cmath>
 #include <limits>
@@ -110,7 +111,7 @@ hardware_interface::CallbackReturn SimControlHardware::on_init(const hardware_in
 		bool has = false;
 		for (const auto & ci : info_.joints[i].command_interfaces)
 		{
-			if (!ci.initial_value.empty())
+			if (ci.name == "position" && !ci.initial_value.empty())
 			{
 				init = std::atof(ci.initial_value.c_str());
 				has = true;
@@ -121,7 +122,7 @@ hardware_interface::CallbackReturn SimControlHardware::on_init(const hardware_in
 		{
 			for (const auto & si : info_.joints[i].state_interfaces)
 			{
-				if (!si.initial_value.empty())
+				if (si.name == "position" && !si.initial_value.empty())
 				{
 					init = std::atof(si.initial_value.c_str());
 					has = true;
@@ -166,20 +167,21 @@ hardware_interface::CallbackReturn SimControlHardware::on_init(const hardware_in
 			return hardware_interface::CallbackReturn::ERROR;
 		}
 
-		// 命令接口契约: 恰好一个 position; 0 个 = state-only 合法 (被动观测关节)
-		// (2026-10-20 mimic 从指首例 → 2026-10-30 一般化: ros2_control 语义本允许无命令接口关节;
-		//  P20 轮系 mock 链被动观测触发——命令集不含它们, JSB 照发 state, TF/可视化完整)
-		if (joint.command_interfaces.size() == 0)
-		{
-			joints_[i].has_command = false;
+		auto & meta = joints_[i];
+		if (!std::isfinite(meta.min) || !std::isfinite(meta.max) || meta.min > meta.max ||
+			!std::isfinite(meta.max_velocity) || meta.max_velocity < 0) return hardware_interface::CallbackReturn::ERROR;
+		meta.has_command = !joint.command_interfaces.empty();
+		if (joint.parameters.count("motion")) {
+			const auto & value = joint.parameters.at("motion");
+			if (value != "true" && value != "false") return hardware_interface::CallbackReturn::ERROR;
+			meta.motion = value == "true";
 		}
-		else if (joint.command_interfaces.size() != 1 || joint.command_interfaces[0].name != hardware_interface::HW_IF_POSITION)
-		{
-			ULOG_ERROR("Joint '%s' must declare exactly one position command interface (0 个 = state-only, 其余组合非法)", joint.name.c_str());
-			return hardware_interface::CallbackReturn::ERROR;
+		for (const auto & ci : joint.command_interfaces) {
+			if (ci.name == "position") meta.position_command = true;
+			else if (ci.name == "velocity") meta.velocity_command = true;
+			else if (ci.name != "effort") return hardware_interface::CallbackReturn::ERROR;
 		}
 
-		// 状态接口契约: position 必须有, 其余只能是 velocity/effort (effort 恒 0)
 		bool has_position = false;
 		for (const auto & si : joint.state_interfaces)
 		{
@@ -187,7 +189,8 @@ hardware_interface::CallbackReturn SimControlHardware::on_init(const hardware_in
 			{
 				has_position = true;
 			}
-			else if (si.name != hardware_interface::HW_IF_VELOCITY && si.name != hardware_interface::HW_IF_EFFORT)
+			else if (si.name != hardware_interface::HW_IF_VELOCITY && si.name != hardware_interface::HW_IF_EFFORT &&
+				si.name != "feedback_valid" && si.name != "feedback_stamp")
 			{
 				ULOG_ERROR("Joint '%s' declares unsupported state interface '%s'", joint.name.c_str(), si.name.c_str());
 				return hardware_interface::CallbackReturn::ERROR;
@@ -199,6 +202,29 @@ hardware_interface::CallbackReturn SimControlHardware::on_init(const hardware_in
 			return hardware_interface::CallbackReturn::ERROR;
 		}
 	}
+
+	cmd_velocity_.assign(joint_count, 0);
+	cmd_effort_.assign(joint_count, 0);
+	target_ = observed_position_ = state_position_;
+	observed_velocity_ = state_velocity_;
+	observed_effort_ = state_effort_;
+	fresh_.assign(joint_count, true);
+	feedback_valid_.assign(joint_count, 1);
+	feedback_stamp_.assign(joint_count, 0);
+	auto init_delay = [&](const char * name, Delay & delay) {
+		auto param = info_.hardware_parameters.find(name);
+		if (param == info_.hardware_parameters.end()) return true;
+		const auto & value = param->second;
+		std::size_t cycles{};
+		auto end = value.data() + value.size();
+		auto parsed = std::from_chars(value.data(), end, cycles);
+		if (parsed.ec != std::errc{} || parsed.ptr != end) return false;
+		try { delay.slots.assign(cycles, std::vector<Sample>(joint_count)); }
+		catch (const std::exception &) { return false; }
+		return true;
+	};
+	if (!init_delay("cmd_delay_cycles", cmd_delay_) || !init_delay("state_delay_cycles", state_delay_))
+		return hardware_interface::CallbackReturn::ERROR;
 
 	// 第二遍: mimic 关系解析
 	for (size_t i = 0; i < joint_count; ++i)
@@ -260,19 +286,21 @@ std::vector<hardware_interface::StateInterface> SimControlHardware::export_state
 	std::vector<hardware_interface::StateInterface> interfaces;
 	for (size_t i = 0; i < info_.joints.size(); ++i)
 	{
+		interfaces.emplace_back(info_.joints[i].name, "feedback_valid", &feedback_valid_[i]);
+		interfaces.emplace_back(info_.joints[i].name, "feedback_stamp", &feedback_stamp_[i]);
 		for (const auto & si : info_.joints[i].state_interfaces)
 		{
 			if (si.name == hardware_interface::HW_IF_POSITION)
 			{
-				interfaces.emplace_back(info_.joints[i].name, si.name, &state_position_[i]);
+				interfaces.emplace_back(info_.joints[i].name, si.name, &observed_position_[i]);
 			}
 			else if (si.name == hardware_interface::HW_IF_VELOCITY)
 			{
-				interfaces.emplace_back(info_.joints[i].name, si.name, &state_velocity_[i]);
+				interfaces.emplace_back(info_.joints[i].name, si.name, &observed_velocity_[i]);
 			}
 			else if (si.name == hardware_interface::HW_IF_EFFORT)
 			{
-				interfaces.emplace_back(info_.joints[i].name, si.name, &state_effort_[i]);
+				interfaces.emplace_back(info_.joints[i].name, si.name, &observed_effort_[i]);
 			}
 		}
 	}
@@ -285,11 +313,10 @@ std::vector<hardware_interface::CommandInterface> SimControlHardware::export_com
 	interfaces.reserve(cmd_position_.size());
 	for (size_t i = 0; i < cmd_position_.size(); ++i)
 	{
-		if (!joints_[i].has_command)
-		{
-			continue;   // state-only mimic 从动: 不进命令面 (由后端从源推导)
+		for (const auto & ci : info_.joints[i].command_interfaces) {
+			auto & buffer = ci.name == "position" ? cmd_position_ : ci.name == "velocity" ? cmd_velocity_ : cmd_effort_;
+			interfaces.emplace_back(info_.joints[i].name, ci.name, &buffer[i]);
 		}
-		interfaces.emplace_back(info_.joints[i].name, hardware_interface::HW_IF_POSITION, &cmd_position_[i]);
 	}
 	return interfaces;
 }
@@ -305,6 +332,25 @@ hardware_interface::CallbackReturn SimControlHardware::on_configure(const rclcpp
 		[this](const std::vector<std::string> & names, const std::vector<double> & positions, const std::vector<double> & velocities, SimCommand & command, std::string & message)
 		{
 			return validateSetState(names, positions, velocities, command, message);
+		});
+	feedback_service_ = service_node_->create_service<srv::SetFeedbackValid>("/sim_control/set_feedback_valid",
+		[this](srv::SetFeedbackValid::Request::SharedPtr req, srv::SetFeedbackValid::Response::SharedPtr res) {
+			if (req->joint_names.empty() || req->joint_names.size() != req->valid.size()) {
+				res->message = "expected parallel, nonempty joint_names and valid"; return;
+			}
+			SimCommand command{};
+			command.type = SimCmdType::SET_VALID;
+			command.count = joints_.size();
+			for (std::size_t k = 0; k < req->joint_names.size(); ++k) {
+				auto it = std::find_if(joints_.begin(), joints_.end(),
+					[&](const JointMeta & j) { return j.name == req->joint_names[k]; });
+				if (it == joints_.end()) { res->message = "unknown joint"; return; }
+				auto i = it - joints_.begin();
+				if (command.mask[i]) { res->message = "duplicate joint"; return; }
+				command.mask[i] = 1;
+				command.positions[i] = req->valid[k];
+			}
+			res->success = enqueueSink(command, res->message);
 		});
 	service_executor_ = std::make_shared<rclcpp::executors::SingleThreadedExecutor>();
 	service_executor_->add_node(service_node_);
@@ -335,6 +381,7 @@ void SimControlHardware::stopServices()
 	{
 		service_executor_->remove_node(service_node_);
 	}
+	feedback_service_.reset();
 	server_.reset();
 	service_node_.reset();
 }
@@ -348,6 +395,14 @@ hardware_interface::CallbackReturn SimControlHardware::on_activate(const rclcpp_
 		return hardware_interface::CallbackReturn::ERROR;
 	}
 	// 防线 arm (阶段0a): 基准 = 当前接口值; 真机驱动重写此处时先 read 再 cmd=state 再 arm
+	anchor_ = target_ = state_position_;
+	std::copy(anchor_.begin(), anchor_.end(), cmd_position_.begin());
+	const double stamp = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+	for (std::size_t i = 0; i < joints_.size(); ++i) {
+		cmd_velocity_[i] = cmd_effort_[i] = 0;
+		for (auto * delay : {&cmd_delay_, &state_delay_})
+			for (auto & slot : delay->slots) slot[i] = {anchor_[i], 0, 0, stamp};
+	}
 	last_cmd_ = cmd_position_;
 	last_state_ = state_position_;
 	guard_armed_ = true;
@@ -398,13 +453,13 @@ void SimControlHardware::deactivateBackend()
 //后端一拍驱动 (read() 内, 全类唯一 step 调用点); dt=0 且 integrate=false = 只重算 mimic 派生量
 void SimControlHardware::stepBackend(double dt, bool integrate)
 {
-	backend_->step(cmd_position_, state_position_, state_velocity_, dt, integrate);
+	backend_->step(target_, state_position_, state_velocity_, dt, integrate);
 }
 
 //发命令 (write() 转发): 同步后端 = 空操作 (命令已在 step 中消化); 异步后端 = cmd 下发 plant
 void SimControlHardware::writeBackend()
 {
-	backend_->transmit(cmd_position_);
+	backend_->transmit(target_);
 }
 
 //状态直写 (瞬移/回零转发): 同步后端宿主数组即 plant 状态 = 空操作; 异步后端 = 下发 plant
@@ -453,6 +508,10 @@ void SimControlHardware::drainCommands()
 				stepBackend(0.0, false);
 			}
 			break;
+			case SimCmdType::SET_VALID:
+				for (std::size_t i = 0; i < cmd.count; ++i)
+					if (cmd.mask[i]) fresh_[i] = cmd.positions[i] != 0;
+				break;
 			case SimCmdType::PAUSE:
 			{
 				paused_.store(true);
@@ -519,6 +578,16 @@ hardware_interface::return_type SimControlHardware::read(const rclcpp::Time & /*
 			ULOG_WARN("read 防线: 状态非有限, 已保持上一拍 (nonfinite=%lu)", static_cast<unsigned long>(fault_state_nonfinite_));
 		}
 	}
+	const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+	for (std::size_t i = 0; i < joints_.size(); ++i) {
+		auto sample = state_delay_.exchange(i, {state_position_[i], state_velocity_[i], state_effort_[i], now});
+		observed_position_[i] = sample.position;
+		observed_velocity_[i] = sample.velocity;
+		observed_effort_[i] = sample.effort;
+		feedback_valid_[i] = fresh_[i];
+		if (fresh_[i]) feedback_stamp_[i] = sample.stamp;
+	}
+	state_delay_.advance();
 	return hardware_interface::return_type::OK;
 }
 
@@ -537,7 +606,14 @@ hardware_interface::return_type SimControlHardware::write(const rclcpp::Time & /
 			{
 				continue;   // mimic 命令由源关节派生, 不独立设门
 			}
-			double c = cmd_position_[i];
+			auto cmd = cmd_delay_.exchange(i, {cmd_position_[i], cmd_velocity_[i], cmd_effort_[i], 0});
+			const auto & joint = joints_[i];
+			state_effort_[i] = joint.motion && std::isfinite(cmd.effort) ? cmd.effort : 0;
+			double c = joint.motion ? cmd.position : anchor_[i];
+			if (joint.motion && !joint.position_command) {
+				const double v = joint.velocity_command && std::isfinite(cmd.velocity) ? cmd.velocity : 0;
+				c = state_position_[i] + std::clamp(v, -joint.max_velocity, joint.max_velocity) * dt;
+			}
 			if (!std::isfinite(c))
 			{
 				// NaN 门: 拒绝本拍该关节命令, 保持上一拍 (绝不下发非有限值)
@@ -567,7 +643,7 @@ hardware_interface::return_type SimControlHardware::write(const rclcpp::Time & /
 					c = sat;
 				}
 			}
-			cmd_position_[i] = c;
+			target_[i] = c;
 			last_cmd_[i] = c;
 		}
 		// 告警: 命中即报 (节流版: 同一异常态 500 拍内只报一次增量)
@@ -582,6 +658,7 @@ hardware_interface::return_type SimControlHardware::write(const rclcpp::Time & /
 		}
 	}
 	// 同步后端: transmit 为空操作 (命令已在 read 的 step 中消化); 异步后端: 此处发 cmd 给 plant
+	cmd_delay_.advance();
 	writeBackend();
 	return hardware_interface::return_type::OK;
 }

@@ -1,0 +1,5 @@
+string[] joint_names
+bool[] valid
+---
+bool success
+string message

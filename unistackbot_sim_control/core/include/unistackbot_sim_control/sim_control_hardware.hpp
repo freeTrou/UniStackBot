@@ -1,6 +1,7 @@
 #ifndef UNISTACKBOT_SIM_CONTROL__SIM_CONTROL_HARDWARE_HPP_
 #define UNISTACKBOT_SIM_CONTROL__SIM_CONTROL_HARDWARE_HPP_
 
+#include "unistackbot_sim_control/srv/set_feedback_valid.hpp"
 #include <atomic>
 #include <cstdint>
 #include <memory>
@@ -26,7 +27,7 @@ namespace unistackbot_sim_control
 
 /*
  * 统一仿真控制层硬件插件 —— ros2_control 调用的入口。
- * 对外: 对 ros2_control 提供统一接口 (position 命令 + pos/vel/effort 状态);
+ * 对外: 对 ros2_control 提供统一接口 (URDF 声明的命令通道及带有效位、时间戳的反馈);
  * 对内: 按 "backend" 参数分类处理 (kinematic/...), 新仿真平台 = 新后端;
  * 同时承载 /sim_control 全部仿真控制服务 (reset/set_joint_state/pause/resume/step)。
  */
@@ -37,9 +38,9 @@ public:
 	
 	//解析 <ros2_control> 块: 接口契约校验 + mimic 解析 + 后端构造; 契约违背硬失败
 	hardware_interface::CallbackReturn on_init(const hardware_interface::HardwareInfo & info) override;
-	//状态接口镜像 URDF 声明 (声明什么导出什么, effort 恒 0)
+	// 导出 URDF 状态通道与健康伴生接口
 	std::vector<hardware_interface::StateInterface> export_state_interfaces() override;
-	//命令接口固定契约: 每关节恰一个 position
+	// 命令接口与 URDF 声明一致
 	std::vector<hardware_interface::CommandInterface> export_command_interfaces() override;
 	//拉起 /sim_control 服务线程 (与 on_cleanup 对称)
 	hardware_interface::CallbackReturn on_configure(const rclcpp_lifecycle::State & previous_state) override;
@@ -54,7 +55,7 @@ public:
 	hardware_interface::CallbackReturn on_shutdown(const rclcpp_lifecycle::State & previous_state) override;
 	//RT 周期入口: 排空命令队列 + 后端推进一个周期
 	hardware_interface::return_type read(const rclcpp::Time & time, const rclcpp::Duration & period) override;
-	//运动学后端无外部设备 —— 空实现, 命令已在 read() 消化
+	// 写入延迟槽、执行运动权限与限幅门控并发送目标
 	hardware_interface::return_type write(const rclcpp::Time & time, const rclcpp::Duration & period) override;
 
 private:
@@ -91,6 +92,21 @@ private:
 	std::vector<double> state_position_;
 	std::vector<double> state_velocity_;
 	std::vector<double> state_effort_;
+	std::vector<double> cmd_velocity_, cmd_effort_, target_, anchor_;
+	std::vector<double> feedback_valid_, feedback_stamp_, observed_position_, observed_velocity_, observed_effort_;
+	std::vector<bool> fresh_;
+	struct Sample { double position{}, velocity{}, effort{}, stamp{}; };
+	struct Delay {
+		std::vector<std::vector<Sample>> slots;
+		std::size_t cursor = 0;
+		Sample exchange(std::size_t i, Sample current) {
+			if (!slots.empty()) std::swap(slots[cursor][i], current);
+			return current;
+		}
+		void advance() { if (!slots.empty()) cursor = (cursor + 1) % slots.size(); }
+	};
+	Delay cmd_delay_, state_delay_;
+	rclcpp::Service<srv::SetFeedbackValid>::SharedPtr feedback_service_;
 
 	// 后端 (对内分类: kinematic / 未来 mujoco / ...) (RT)
 	std::unique_ptr<SimBackend> backend_;
