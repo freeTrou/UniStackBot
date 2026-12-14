@@ -25,10 +25,6 @@ machine_main:
     active_controllers: [joint_state_broadcaster, js_arms, js_head, js_torso, js_gripper, ee_state_broadcaster]
     inactive_controllers: [cartesian_motion_controller, joint_trajectory_controller, whole_body_controller]
 
-# 控制器节点参数 (顶层按节点名生效; Humble CM 不透传自身子树参数)
-joint_state_broadcaster:
-  ros__parameters:
-    publish_feedback_health: false   # D2-R4 (修2): 默认关 (mock); UDP 配方由独立 params 文件开启
 
 /**:
   ros__parameters:
@@ -41,7 +37,7 @@ controller_manager:
     cpu_affinity: 1
     lock_memory: true
     joint_state_broadcaster:
-      type: unistackbot_controller/UniJointStateBroadcaster
+      type: joint_state_broadcaster/JointStateBroadcaster
     js_arms:
       type: unistackbot_controller/JointStreamController
     js_head:

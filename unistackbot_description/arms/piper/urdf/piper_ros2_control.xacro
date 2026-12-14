@@ -191,7 +191,7 @@
         <xacro:if value="${use_gazebo in [True, 'true', 'classic']}">
             <gazebo>
                 <plugin name="gazebo_ros2_control" filename="libgazebo_ros2_control.so">
-                    <parameters>$(find unistackbot_bringup)/config/piper_controllers.yaml</parameters>
+                    <parameters>$(find unistackbot_bringup)/config/robots/piper/controllers.yaml</parameters>
                 </plugin>
             </gazebo>
         </xacro:if>
@@ -200,7 +200,7 @@
                 <plugin filename="gz_ros2_control-system" name="gz_ros2_control::GazeboSimROS2ControlPlugin">
                     <robot_param>robot_description</robot_param>
                     <robot_param_node>robot_state_publisher</robot_param_node>
-                    <parameters>$(find unistackbot_bringup)/config/piper_controllers.yaml</parameters>
+                    <parameters>$(find unistackbot_bringup)/config/robots/piper/controllers.yaml</parameters>
                 </plugin>
             </gazebo>
         </xacro:if>

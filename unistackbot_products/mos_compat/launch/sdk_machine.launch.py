@@ -26,7 +26,6 @@ from launch_ros.actions import Node
 
 
 def generate_launch_description():
-    bringup_share = get_package_share_directory('unistackbot_bringup')
     product_share = get_package_share_directory('mos_compat')
     robot = LaunchConfiguration('robot')
 
@@ -39,8 +38,8 @@ def generate_launch_description():
         config_package = 'mos_compat'
         yaml_path = os.path.join(product_share, 'config', filename)
         if not os.path.isfile(yaml_path):
-            config_package = 'unistackbot_bringup'
-            yaml_path = os.path.join(bringup_share, 'config', filename)
+            config_package = f'{robot_name}_description'
+            yaml_path = os.path.join(get_package_share_directory(config_package), 'config', filename)
         if not os.path.isfile(yaml_path):
             raise RuntimeError(f'缺机型配置 (含 mos_sdk_interface 段): {yaml_path}')
         return [
@@ -51,7 +50,7 @@ def generate_launch_description():
                 output='screen',
                 arguments=['--ros-args', '--params-file', yaml_path],
             ),
-            # WB inactive 常驻装载 (产品 launch 职责: 框架 control.launch 保持通用不带 WB;
+            # WB inactive 常驻装载 (产品 launch 职责: 兼容 control.launch 保持通用不带 WB;
             # 6s 让路 = bringup spawner 竞态防御 TimerAction(2s)+装载时宽 同款口径)
             TimerAction(period=6.0, actions=[Node(
                 package='controller_manager',
@@ -64,7 +63,7 @@ def generate_launch_description():
 
     def control_chain(config_package):
         return IncludeLaunchDescription(
-            PythonLaunchDescriptionSource(os.path.join(bringup_share, 'launch', 'control.launch.py')),
+            PythonLaunchDescriptionSource(os.path.join(product_share, 'launch', 'control.launch.py')),
             launch_arguments={
                 'robot': robot,
                 'config_package': config_package,

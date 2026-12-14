@@ -140,8 +140,7 @@ def _launch_setup(context):
     ]
     # 健康伴生 = UDP 配方专属 (feedback_valid 接口仅 RobotSystem 导出; D2-R4 修2)
     if backend == 'udp_board':
-        cm_parameters.append({'joint_state_broadcaster.ros__parameters.publish_feedback_health': True,
-                              'ee_state_broadcaster.ros__parameters.publish_feedback_health': True})
+        cm_parameters.append({'ee_state_broadcaster.ros__parameters.publish_feedback_health': True})
     # 宿主参数走**独立 params 文件** (yaml.safe_dump): launch dict 直传会把列表序列化成
     # !!python/tuple, CM 的 rcl yaml 解析器在首个 tuple 行中断整个文件 (实测:
     # algorithm 之后全部丢失)——文件路径交 CM, 列表保持标准序列。

@@ -26,8 +26,8 @@ def _launch_setup(context):
         return None
 
     robot_dir = find_robot_dir(desc_share, robot)
-    # 配置包: 框架机型住 bringup; 产品域机型 (2026-10-30 起) 按 <robot>_description 命名约定自带
-    config_pkg = 'unistackbot_bringup'
+    # 配置包: 兼容配置住 mos_compat; 产品域机型 (2026-10-30 起) 按 <robot>_description 命名约定自带
+    config_pkg = 'mos_compat'
     if robot_dir is None:
         # 产品域机型回退: 包名约定 <robot>_description, 自带 urdf/ 与 config/ (新机型=新包, 框架零改动)
         try:
@@ -96,7 +96,7 @@ def _launch_setup(context):
         controllers_yaml,
     ]
     # D2-R4 (修2): 健康伴生开关限定 UDP 配方——独立 params 文件, backend=udp_board 才加载
-    udp_health_yaml = os.path.join(get_package_share_directory('unistackbot_bringup'),
+    udp_health_yaml = os.path.join(get_package_share_directory(config_pkg),
                                    'config', f'{robot}_udp_health.yaml')
     if backend == 'udp_board':
         if not os.path.isfile(udp_health_yaml):
@@ -235,7 +235,7 @@ def generate_launch_description():
                               description="JS 实例列表: 'auto' = 推导 (udp_board 按配方允许集; kinematic 按 yaml type 发现); 或显式列表 (udp_board 下过权限校验)"),
         DeclareLaunchArgument('config_package', default_value='', description='提供机型控制配置的 ROS 包'),
         DeclareLaunchArgument('robot',
-                              description='机型名(必填), 对应 unistackbot_description/arms/<robot>/ 与 bringup config/<robot>_controllers.yaml'),
+                              description='机型名(必填), 对应 unistackbot_description/arms/<robot>/ 与配置包 config/<robot>_controllers.yaml'),
         DeclareLaunchArgument('use_rviz', default_value='false',
                               description='是否启动 RViz2'),
         DeclareLaunchArgument('backend', default_value='kinematic',
@@ -245,7 +245,7 @@ def generate_launch_description():
         DeclareLaunchArgument('board_port', default_value='10086',
             description='udp_board 板端口'),
         DeclareLaunchArgument('motion_profile', default_value='arm_lift',
-                              description='运动配方 (arms | arm_lift); 解析为 bringup config 文件选择'),
+                              description='运动配方 (arms | arm_lift); 解析为配置包的配方文件'),
         DeclareLaunchArgument('bind_port', default_value='9090',
             description='udp_board 绑定接收端口'),
         DeclareLaunchArgument('bus_hz', default_value='',

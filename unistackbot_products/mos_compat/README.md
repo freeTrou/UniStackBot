@@ -4,7 +4,9 @@
 > **/sdk 面 = mos_sdk SDK_V2 逐项对齐**：13 订阅 + 9 服务 + `/sdk/status` 状态板
 > （QoS 精确对齐：命令 best_effort / 规划 reliable）。机型差异住参数
 > （本包 `config/<robot>_controllers.yaml` 的 `mos_sdk_interface:` 段）——新机型 = 新 yaml 段，代码零改动。
-> 一键整机：`ros2 launch mos_compat sdk_machine.launch.py robot:=mos_p20 [backend:=udp_board fake_board:=true]`。
+> 历史 SDK 配方入口为 `ros2 launch mos_compat sdk_machine.launch.py robot:=mos_p20 [backend:=udp_board fake_board:=true]`。
+
+`sdk_machine.launch.py` 从本包加载 `launch/control.launch.py` 和产品配置。旧 SDK 配方仍依赖仓外模型及旧运动插件，当前框架不再提供这些控制器。标准关节广播器发布 `/joint_states` 与 `/dynamic_joint_states`，按关节名读取。通用机器人使用 `unistackbot_bringup robot.launch.py`。
 
 MOS 专属算法由 `plugins/` 导出，配置与调试入口分别位于 `config/`、`launch/` 和 `scripts/`。部署时将配方的模型路径指向外部资产。未配置厂商库前缀时可构建产品包；启用相应插件需提供配套前缀。
 

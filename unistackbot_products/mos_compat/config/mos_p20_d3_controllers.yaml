@@ -17,7 +17,7 @@ controller_manager:
     cpu_affinity: 1
     lock_memory: true
     joint_state_broadcaster:
-      type: unistackbot_controller/UniJointStateBroadcaster
+      type: joint_state_broadcaster/JointStateBroadcaster
     ee_state_broadcaster:
       type: unistackbot_controller/EeStateBroadcaster
     arms_host:
@@ -54,10 +54,7 @@ machine_main:
     active_controllers: [joint_state_broadcaster, ee_state_broadcaster, arms_host, torso_host]
     # inactive_controllers 缺省=空 (rcl yaml 空数组无类型坑, 勿写 [])
 
-# JSB: 15 轴反馈 (name 序 = URDF 声明序契约; UDP 链健康伴生开)
-joint_state_broadcaster:
-  ros__parameters:
-    publish_feedback_health: false   # feedback_valid 接口仅 UDP/RobotSystem 导出 (D2-R4 修2); kinematic 开它会激活拒
+
 
 # EEB: 左臂 FK 流 (base=body_link 树根; 与业务基准同源)
 ee_state_broadcaster:
