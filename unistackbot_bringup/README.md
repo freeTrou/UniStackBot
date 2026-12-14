@@ -29,4 +29,4 @@ ros2 launch unistackbot_bringup robot.launch.py robot:=r1_pro mode:=single algor
 
 `use_supervisor:=true` 启用整机监控，从 `/supervisor/alerts` 读取结果。产品装配校验仍可使用 `scripts/deploy_assemble.py` 和共享的 `recipe_assembly.py`。
 
-在仓库根目录执行 `bash test/smoke_sim_control.sh`，检查 mock 控制、暂停与复位、夹爪联动、拒绝非法输入及宿主轨迹跟踪。
+在仓库根目录执行 `bash test/e2e/smoke_sim_control.sh`，检查 mock 控制、暂停与复位、夹爪联动、拒绝非法输入及宿主轨迹跟踪。

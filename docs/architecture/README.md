@@ -1,16 +1,9 @@
-# 控制架构文档
+# 框架架构
 
-当前决定：**一台机器人一套ros2_control CM/RM，原算法无自主线程，薄SDK直接提交业务目标。** 原仓保留，生产不保留旧新双轨。
+20 个通用包提供统一入口 robot.launch.py、AlgorithmHost 与 ABI v5 算法运行时。可选产品包 mos_compat 单向依赖框架。
 
-执行范围见 [任务单](plans/README.md)。20 个框架包独立构建，产品配置与专属插件归属 mos_compat。
-
-| 目录 | 内容 |
-|---|---|
-| [plans](plans/README.md) | 本仓任务单及验收条件 |
-| [design](design/README.md) | 单一管理总体结构和多自由度torso |
-| [interfaces](interfaces/README.md) | 计算/ROS/生命周期/配置与外部兼容规范 |
-| [reference](reference/README.md) | 现场资料、硬件背景和瘦身参考 |
-| [reports](reports/) | 实际报告及[路线源码复核](reports/control_management_route_review.md) |
-| [history](history/README.md) | 历史文档；[本次决定前快照](history/2026-11-05_single_manager_decision/README.md)不作为执行指令 |
-
-旧迁仓方案见 [历史归档](history/2026-11-06_rc00r_migration_plans/)。
+- [接口规范](interfaces/README.md) 用于核对当前 ROS 消息、配置与运行期行为。
+- [设计说明](design/README.md) 说明资源归属、控制周期与仿真后端。
+- [专题参考](reference/README.md) 涵盖硬件、实时软件和轮式机械臂。
+- [执行计划](plans/README.md) 记录各阶段的验收范围。
+- [开发者文档](../README.md) 提供可运行的接入步骤。

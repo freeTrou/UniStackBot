@@ -1,22 +1,11 @@
-# 项目文档
+# UniStackBot 开发文档
 
-对接统一启动入口、订阅观测、发送命令或查询回执，请查[对外 ROS 接口与机器人配置规范](architecture/interfaces/external_ros_api.md)。
+第一次接触框架请从[外部开发者上手手册](guides/getting_started.md)开始。通用框架有 20 个包，另有可选产品包 mos_compat。统一启动入口为 robot.launch.py。
 
-框架由 20 个通用包组成，产品示范包 mos_compat 单向消费框架。开发入口见 [架构导航](architecture/README.md) 和 [执行任务单](architecture/plans/README.md)。
-
-## 开发者指南
-
-- [编写 ControlAlgorithm 插件](guides/writing_control_algorithm_plugin.md)
-- [Sim-to-Real 后端切换与验证](guides/sim2real_backend_guide.md)
-
-## 专题资料
-
-| 目录/文件 | 用途 |
+| 我要做什么 | 阅读顺序 |
 |---|---|
-| [架构基线](architecture/design/robot_control_architecture_baseline_v1.0.md) | 控制仓、SDK、算法、硬件边界 |
-| [总线与硬件](bus/) | 协议、同步和硬件后端设计 |
-| [仿真与验证](sim/) | 仿真能力、录制和机型验证参考 |
-| [开发规范](guides/) | 编码风格、RT调优等 |
-| [历史记录](architecture/history/README.md) | 旧执行单、评审与整理前快照 |
-
-仅计划/状态/任务单维护执行安排；其他文档是规范、技术参考或证据。保留历史来源，避免每轮再新增同义“下一步计划”。
+| 发送指令、查询状态 | [对外 ROS API 与配置规范](architecture/interfaces/external_ros_api.md) |
+| 接入机型 | [模型导入](guides/robot_import_sop.md) → [AlgorithmHost 配置](guides/controller_config_guide.md) → [切换后端](guides/sim2real_backend_guide.md) |
+| 开发算法 | [ABI v5 插件](guides/writing_control_algorithm_plugin.md) · [IK 验证](guides/ik_validation_playbook.md) · [C++ 规范](guides/cpp_style_guide.md) |
+| 部署验证 | [Linux RT](guides/linux_rt_guide.md) · [总线设计](bus/) · [测试索引](../test/README.md) |
+| 理解框架 | [架构导航](architecture/README.md) · [任务单索引](architecture/plans/README.md) |

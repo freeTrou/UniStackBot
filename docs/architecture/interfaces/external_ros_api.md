@@ -175,7 +175,7 @@ ros2 topic echo /supervisor/alerts --once
 - **BUS** 在 RobotSystem 的硬件描述中加入 `<param name="export_bus_state">true</param>` 后，标准关节状态广播器会在动态接口中发布 `<bus>/bus_state`。默认关闭。数值跟随 [NeutralState](../../../unistackbot_hardware/statemachine/include/unistackbot_statemachine/neutral_state.hpp)，依次为 0 Unknown、1 Ready、2 Enabled、3 QuickStop、4 Fault。没有显式总线接口时，若某活跃宿主的非空观测全部无效，增加 `<host>:bus` 定位并报 10。单个资源失鲜不会将其他有效资源所在的总线判为超时。
 - **整机状态** 有效暂停心跳优先，暂停时发布 PAUSED、各码清零且计数冻结，恢复时重置静默计时起点。尚未收到任何宿主或关节状态时发布 UNKNOWN。其余情况取三域最高严重度，依次为 FAULT、DEGRADED、OK。节点参数 `publish_hz` 默认 50.0，静默按单调时钟计时，消息头使用节点时钟。
 
-[错误码定义](../../../unistackbot_interface/include/unistackbot_interface/error_codes.hpp) · [整机监控验收](../../../test/verify_supervisor.sh)
+[错误码定义](../../../unistackbot_interface/include/unistackbot_interface/error_codes.hpp) · [整机监控验收](../../../test/e2e/verify_supervisor.sh)
 
 ## 服务字段
 

@@ -23,7 +23,7 @@ Gazebo 使用同一入口和 `backend:=gz`。对已完成硬件标定的机器�
 
 运行 `ros2 launch unistackbot_bringup robot.launch.py robot:=arm7_test backend:=mujoco`。模型保留七轴安装位姿、转轴和关节限位，使用简化几何、理想重力补偿和位置伺服。适合验证接口与闭环跟踪，不能用于标定负载、接触或真实制动距离。
 
-退出已有控制实例后，运行 `bash test/verify_arm7_mujoco.sh`。脚本核对硬件插件和七轴位置接口归属，检查运动中急停、激活及解除后锁存期间的保持与拒控，再验证恢复跟踪。
+退出已有控制实例后，运行 `bash test/e2e/verify_arm7_mujoco.sh`。脚本核对硬件插件和七轴位置接口归属，检查运动中急停、激活及解除后锁存期间的保持与拒控，再验证恢复跟踪。
 
 ## 在 mock 中复现延迟与失鲜
 
@@ -47,7 +47,7 @@ ros2 service call /sim_control/set_feedback_valid unistackbot_sim_control/srv/Se
 ros2 run unistackbot_demo demo_host_client.py piper_host recover
 ```
 
-检查 `observation_valid`、`observation_stamps_ns` 和 `protection_latched`。失鲜期间时间戳冻结，普通目标会被拒绝。反馈恢复且制动完成后执行 recover，再发新目标。完整断言见 [Piper 双后端测试](../../test/verify_host_sim2real.sh)。
+检查 `observation_valid`、`observation_stamps_ns` 和 `protection_latched`。失鲜期间时间戳冻结，普通目标会被拒绝。反馈恢复且制动完成后执行 recover，再发新目标。完整断言见 [Piper 双后端测试](../../test/e2e/verify_host_sim2real.sh)。
 
 ## 双臂交接
 
@@ -63,7 +63,7 @@ ros2 control list_controllers --claimed-interfaces
 ros2 control switch_controllers --strict --deactivate dual_arm_host --activate left_arm_host right_arm_host
 ```
 
-合一时 dual_arm_host 独占 12 个位置接口，分开时每个宿主各占 6 个。自动验收还测量切换前后实际关节位置的变化。见[双向切换测试](../../test/verify_host_morphology_switch.sh)。
+合一时 dual_arm_host 独占 12 个位置接口，分开时每个宿主各占 6 个。自动验收还测量切换前后实际关节位置的变化。见[双向切换测试](../../test/e2e/verify_host_morphology_switch.sh)。
 
 ## R1 Pro 轮式双臂
 
@@ -85,7 +85,7 @@ ros2 control list_controllers --claimed-interfaces
 ros2 control switch_controllers --strict --deactivate whole_body_host --activate left_arm_host right_arm_host torso_host chassis_host
 ```
 
-[端到端测试](../../test/verify_r1_pro_multimorphology.sh)验证 mock 和 MuJoCo 的实测关节状态。
+[端到端测试](../../test/e2e/verify_r1_pro_multimorphology.sh)验证 mock 和 MuJoCo 的实测关节状态。
 MuJoCo 使用浮动基座、轮地接触和上身理想重力补偿。Gazebo 验收范围为模型展开和插件声明。
 当前清单只提供仿真描述。
 
@@ -157,7 +157,7 @@ observation_bindings:
 加载全量或纯框架构建的 install/setup.bash 后，在仓库根目录运行：
 
 ```bash
-bash test/verify_real_estop_loopback.sh
+bash test/e2e/verify_real_estop_loopback.sh
 ```
 
 脚本编译并启动[六轴 V2 模拟板](../../test/fixtures/real_udp_loopback/board.cpp)，将[参考配置](../../test/fixtures/real_udp_loopback/robot.yaml)和 URDF 复制到临时目录，替换为本机动态端口，再执行 `ros2 launch unistackbot_bringup robot.launch.py config:=<临时目录>/robot.yaml backend:=real`。请使用脚本启动完整链路，单独启动宿主不会产生板端反馈。

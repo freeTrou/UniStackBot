@@ -1,6 +1,6 @@
 # robot_control 架构基线 v2：单一管理
 
-更新：2026-11-06。用户已确定；文件名保留现有引用。替代旧“完整 ArmController 自主线程经 Runtime 再宿主化”的运行组织，保留原算法、外部兼容和配置归属。实施只读[总计划](../history/2026-11-06_rc00r_migration_plans/robot_control_execution_plan_v1.1.md)，实际状态只查[状态表](../history/2026-11-06_rc00r_migration_plans/robot_control_execution_status.yaml)。
+本文说明单一管理的设计背景，当前实现见[对外接口](../interfaces/external_ros_api.md)。
 
 ## 1. 不变目标
 
@@ -62,6 +62,6 @@ CM/RM 唯一管理控制器与硬件生命周期、接口认领与释放、控�
 
 里程碑依次 M1本地15轴→M2实机手臂/腰→M3底盘/全身及第二形态→M4全量兼容。完整压力/ABI矩阵不提前变成框架搭建门槛；直接越权、错误执行、崩溃、失效数据和公共契约破坏必须随使用处修复。
 
-依据：[原代码路线复核](../reports/control_management_route_review.md)、[Humble CM/RM职责](https://control.ros.org/humble/doc/getting_started/getting_started.html)。旧决策前文档已[归档](../history/2026-11-05_single_manager_decision/README.md)，不再作为执行指令。
+参考 [Humble CM/RM 职责](https://control.ros.org/humble/doc/getting_started/getting_started.html)。
 
 命名切换是已批准终态：unistackbot_*包、namespace/include/CMake/plugin/launch及跨仓消费者统一robot_control_*；Git分支unistackbot、工作区UniStackBot_ws及原MOS外部接口不变。执行细则和19包映射以总计划RC-00R为准，不创建旧前缀生产兼容层。

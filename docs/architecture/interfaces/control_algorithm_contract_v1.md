@@ -1,6 +1,6 @@
 # ControlAlgorithm 契约 v2：CM 所属的单步运动内核
 
-更新：2026-11-06。用户已确定 ros2_control 唯一管理；本文是待实施目标，不代表当前头已更新。替代旧“适配完整原库自主线程”的条款。实施顺序见[总计划](../history/2026-11-06_rc00r_migration_plans/robot_control_execution_plan_v1.1.md)，旧布局全文已[归档](../history/2026-11-05_single_manager_decision/docs/architecture/interfaces/control_algorithm_contract_v1.md)。
+本文保留早期设计背景。当前实现见 [ABI v5 插件指南](../../guides/writing_control_algorithm_plugin.md) 与[对外接口](external_ros_api.md)。
 
 ## 1. 边界与包
 
