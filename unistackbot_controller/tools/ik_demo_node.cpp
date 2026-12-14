@@ -1,26 +1,9 @@
-/*
- * ik_demo_node —— RViz 交互式笛卡尔拖动演示。
- *
- * RViz 中出现一个 6-DOF 可拖动标记 (末端目标)。拖动它:
- *   标记位姿 -> /cartesian_motion_controller/command (值通道)
- *   -> CM 在控制环上做流式 IK 伺服 (种子=上一解, 零空间目标; 停发=收敛最后目标保持)
- *   -> 臂平滑跟随你的手。
- *
- * 2026-09-21 重写: 本地 DlsIk + JTC 单点轨迹退役 —— CM 控制器就是 IK 宿主
- * (P1.5 架构), 本节点只做"人手 → 目标流"。冗余可见性不变: 手画圈时肘部自主摆动
- * (CM 零空间限位中心距目标)。
- *
- * 前置: 链已启动 (control/ign/mujoco.launch.py robot:=<机型>) 且 CM 已接管:
- *   ros2 control switch_controllers --deactivate joint_stream_controller \
- *       --activate cartesian_motion_controller
- *   RViz: Add -> InteractiveMarkers -> Update Topic: /ik_target/update
- * 启动: ros2 run unistackbot_controller ik_demo_node
- */
+// RViz interactive pose source. Remap ~/target to a PoseStamped consumer.
+// RViz InteractiveMarkers update topic: /ik_target/update.
 #include <chrono>
 #include <memory>
 #include <string>
 
-#include "rcl_interfaces/srv/get_parameters.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "geometry_msgs/msg/pose_stamped.hpp"
 #include "visualization_msgs/msg/interactive_marker.hpp"
@@ -36,35 +19,24 @@ using visualization_msgs::msg::InteractiveMarker;
 using visualization_msgs::msg::InteractiveMarkerControl;
 using visualization_msgs::msg::InteractiveMarkerFeedback;
 
-class IkDemo : public rclcpp::Node, public std::enable_shared_from_this<IkDemo>
+class IkDemo : public rclcpp::Node
 {
 public:
-	IkDemo()
-	: Node("ik_demo_node")
-	{
-		// 构造轻壳: 全部装配在 start() (参数服务调用需要 self_,
-		// 构造函数内对象尚未被 shared_ptr 接管 —— 2026-09-17 bad_weak_ptr 实测)
-	}
+	IkDemo() : Node("ik_demo_node") {}
 
-	// 构造完成后调用: 注入 self (彻底绕开 shared_from_this —— 双继承下
-	// Node::shared_from_this() 有歧义且构造内非法, 2026-09-17 实测), 再装配
-	void setup(std::shared_ptr<IkDemo> self) {self_ = self;}
-	void start()
+	// Called after construction so the marker server can share the ROS node.
+	bool start()
 	{
-		// base 系名读 CM 参数 (机型无关; 标记与目标帧一致, CM 只收 base 系)
-		const auto base = getParam("/cartesian_motion_controller", "base_link").string_value;
-		if (base.empty())
-		{
-			ULOG_ERROR("读 /cartesian_motion_controller 的 base_link 失败 (CM 未加载?)");
-			return;
+		const auto base = declare_parameter<std::string>("base_link", "");
+		if (base.empty()) {
+			ULOG_ERROR("provide --ros-args -p base_link:=<frame>");
+			return false;
 		}
-
-		// 目标值通道: 与 CM 契约同款 QoS (reliable + KeepLast1)
-		target_pub_ = create_publisher<geometry_msgs::msg::PoseStamped>("/cartesian_motion_controller/command", 10);
+		target_pub_ = create_publisher<geometry_msgs::msg::PoseStamped>("~/target", 1);
 
 		// 标准 InteractiveMarkerServer: 自带 RESET/KEEP_ALIVE 协议 (RViz 显示项
 		// 吃的是 InteractiveMarkerUpdate, 裸 publisher 类型不匹配连不上)
-		server_ = std::make_shared<interactive_markers::InteractiveMarkerServer>("ik_target", self_);
+		server_ = std::make_shared<interactive_markers::InteractiveMarkerServer>("ik_target", shared_from_this());
 		// feedback 走裸订阅 (server 的 setCallback 分发链实测未触发, 2026-09-17;
 		// 裸订阅早期验证可行。同一话题两个订阅者互不干扰)
 		feedback_sub_ = create_subscription<InteractiveMarkerFeedback>("/ik_target/feedback", 10, [this, base](const InteractiveMarkerFeedback::SharedPtr fb)
@@ -85,11 +57,11 @@ public:
 				++n_sent_;
 			});
 		// 发布标记 (RViz: Add -> InteractiveMarkers -> /ik_target/update);
-		// 初始位姿 = 标记原点 (拖到臂附近再拖动, CM 断流减速兜底无目标漂移)
+		// 初始位姿 = 标记原点
 		InteractiveMarker im;
 		im.header.frame_id = base;
 		im.name = "ik_target";
-		im.description = "拖动我 -> CM target";
+		im.description = "拖动设置目标位姿";
 		im.scale = 0.35;
 		im.pose.orientation.w = 1.0;
 		// 可视化本体: 空心 controls 在 RViz 里几乎不可见 (2026-09-17 实测),
@@ -130,35 +102,18 @@ public:
 		server_->insert(im);
 		server_->applyChanges();
 
-		// 每秒摘要 (发送计数; 求解统计看 CM 的 status/WCET 终报 —— IK 已不在本节点)
+		// 每秒摘要
 		stat_timer_ = create_wall_timer(std::chrono::seconds(1), [this]()
 			{
 				if (n_sent_ == 0) {return;}
-				ULOG_INFO("[统计] 目标流 %u 条/s (IK 伺服在 CM: ~/status 可看误差/奇异遥测)", n_sent_);
+				ULOG_INFO("[统计] 目标流 %u 条/s", n_sent_);
 				n_sent_ = 0;
 			});
-		ULOG_INFO("IK 演示就绪: RViz 里拖动 6D 标记 -> CM 伺服跟随 (手画圈看肘部自主摆动)");
+		ULOG_INFO("IK 演示就绪: RViz 里拖动 6D 标记发布目标位姿");
+		return true;
 	}
 
 private:
-	std::shared_ptr<IkDemo> self_;   // 自引用 (setup 注入, 供 spin/server 构造使用)
-	rcl_interfaces::msg::ParameterValue getParam(const std::string & node, const std::string & name)
-	{
-		auto cli = create_client<rcl_interfaces::srv::GetParameters>(node + "/get_parameters");
-		if (!cli->wait_for_service(std::chrono::seconds(5)))
-		{
-			return rcl_interfaces::msg::ParameterValue();
-		}
-		auto req = std::make_shared<rcl_interfaces::srv::GetParameters::Request>();
-		req->names = {name};
-		auto fut = cli->async_send_request(req);
-		if (rclcpp::spin_until_future_complete(self_, fut, std::chrono::seconds(5)) != rclcpp::FutureReturnCode::SUCCESS)
-		{
-			return rcl_interfaces::msg::ParameterValue();
-		}
-		return fut.get()->values[0];
-	}
-
 	std::shared_ptr<interactive_markers::InteractiveMarkerServer> server_;
 	rclcpp::Subscription<InteractiveMarkerFeedback>::SharedPtr feedback_sub_;
 	rclcpp::Publisher<geometry_msgs::msg::PoseStamped>::SharedPtr target_pub_;
@@ -175,10 +130,9 @@ int main(int argc, char ** argv)
 	unistackbot_common::ulog_init(cfg);
 	rclcpp::init(argc, argv);
 	auto node = std::make_shared<IkDemo>();
-	node->setup(node);
-	node->start();
-	rclcpp::spin(node);
+	const bool ready = node->start();
+	if (ready) {rclcpp::spin(node);}
 	rclcpp::shutdown();
 	unistackbot_common::ulog_shutdown();
-	return 0;
+	return ready ? 0 : 1;
 }

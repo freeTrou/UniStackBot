@@ -3,14 +3,13 @@
 <package format="3">
   <name>unistackbot_controller</name>
   <version>0.1.0</version>
-  <description>控制器集成包：笛卡尔流式运动控制器（CM 插件）+ IK 工具与演示节点。算法库见 unistackbot_algorithm。</description>
+  <description>通用算法宿主、独立运行时、末端反馈广播器与插件准入工具。</description>
   <maintainer email="todo@todo.todo">UniStackBot</maintainer>
   <license>TODO: Declaration of license</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
   <depend>unistackbot_common</depend>
 
-  <depend>control_msgs</depend>
   <depend>rclcpp</depend>
   <depend>std_msgs</depend>
   <depend>std_srvs</depend>
@@ -19,16 +18,11 @@
   <depend>pluginlib</depend>
   <depend>yaml-cpp</depend>
   <depend>ament_index_cpp</depend>
-  <depend>tinyxml2_vendor</depend>
   <depend>geometry_msgs</depend>
-  <depend>sensor_msgs</depend>
-  <depend>nav_msgs</depend>
-  <depend>tf2_msgs</depend>
-  <depend>eigen</depend>
   <depend>unistackbot_interface</depend>
   <depend>unistackbot_algorithm</depend>
-  <!-- D3-PAR: 宿主 IDL 并入 unistackbot_interface -->
 
+  <depend>rcl_interfaces</depend>
   <depend>interactive_markers</depend>
   <depend>visualization_msgs</depend>
 
@@ -37,12 +31,7 @@
 
   <export>
     <build_type>ament_cmake</build_type>
-    <!-- 惰性登记: Humble 实际发现走 ament index 资源 (CMake 宏 pluginlib_export_
-         plugin_description_file 注册, 2026-10-22 对照 pluginlib 源码核实); 路径相对包 share 根 -->    <pluginlib plugin="cartesian_motion_controller/cartesian_motion_controller.xml" />
-    <pluginlib plugin="joint_stream_controller/joint_stream_controller.xml" />
     <pluginlib plugin="ee_state_broadcaster/ee_state_broadcaster.xml" />
-    <pluginlib plugin="base_velocity_controller/base_velocity_controller.xml" />
-    <pluginlib plugin="uni_joint_state_broadcaster/uni_joint_state_broadcaster.xml" />
     <pluginlib plugin="algorithm_host/algorithm_host.xml" />
   </export>
 </package>

@@ -37,9 +37,9 @@
   - `unistackbot_algorithm`：轻契约 SDK（`ControlAlgorithm` **ABI v5**、`IkSolver`、`urdf_fk`、`WholeBodySolver`、`ChassisSolver`；`control/` 严格零 ROS、零 `std::vector`）；
   - `unistackbot_algorithm_solvers`：纯通用/开源实现（`joint_position_adapter`、`analytic_piper`、`analytic_stationlite`、`trac_ik_solver`、`dualarm_dls`、`n_steer`）。
 - **控制、描述与编排**：
-  - `unistackbot_controller`：`AlgorithmHost` + `AlgorithmRuntime`（独立零 ROS 目标 `unistackbot_algorithm_runtime`，支持异步三槽交接与同步步进）以及既有通用控制器/广播器（`joint_stream_controller`、`cartesian_motion_controller`、`whole_body_controller`、`base_velocity_controller`、`uni_joint_state_broadcaster`、`ee_state_broadcaster`）；
-  - `unistackbot_description`：仓内开源参考机型 `arms/{piper,stationlite,arm7_test}`（`mobile_manipulators/` 与 `humanoids/` 以 `.gitkeep` 占位；**本仓不内置 MOS URDF/mesh**）；
-  - `unistackbot_bringup`：通用入口 `robot.launch.py`、`sim.launch.py`、`control.launch.py`、`supervisor_node`、通用 `deploy/2` 装配器 `recipe_assembly.py` / `deploy_assemble.py`；
+  - `unistackbot_controller`：`AlgorithmHost` + `AlgorithmRuntime`（独立零 ROS 目标 `unistackbot_algorithm_runtime`，支持异步三槽交接与同步步进）、只读末端广播器 `ee_state_broadcaster` 与插件准入工具 `qualify_algorithm_plugin`。关节反馈使用标准 `joint_state_broadcaster`；
+  - `unistackbot_description`：仓内参考机型 `arms/{piper,stationlite,arm7_test}` 与 `mobile_manipulators/r1_pro`。**本仓不内置 MOS URDF/mesh**；
+  - `unistackbot_bringup`：整机唯一入口 `robot.launch.py`，按 `config/robots/<robot>/` 或仓外 `config:=` 装配。保留 `supervisor_node` 与通用 `deploy/2` 装配器 `recipe_assembly.py` / `deploy_assemble.py`；
   - `unistackbot_moveit_config`、`unistackbot_demo`（含后端无关客户端 `demo_host_client.py`）、`unistackbot_tool`（MCAP 录制 `record_verify.sh` v1.2，自动发现活跃 `AlgorithmHost` 话题）。
 - **真机总线与硬件抽象（零 ROS 底层 + 单一 ROS 组合根）**：
   - `unistackbot_protocol`、`unistackbot_statemachine`、`unistackbot_bus`（`MasterBase` + 工厂）；

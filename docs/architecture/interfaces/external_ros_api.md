@@ -35,7 +35,7 @@
 | `/tf_static` | `tf2_msgs/msg/TFMessage` | robot_state_publisher → TF 监听器 | 静态广播默认 reliable/TL 1；发布固定变换，无固定周期。 |
 | `/clock` | `rosgraph_msgs/msg/Clock` | 仿真器或 gz 桥 → 启用 use_sim_time 的节点 | 仿真推进驱动；本机 Piper/MuJoCo 发布端 R/V 1，实测每 2 ms 仿真时间一帧。gz 的 parameter_bridge 实测 R/V 10，发布节拍取决于仿真推进。mock/real 入口默认用系统时间。 |
 
-旧链选用 UniJointStateBroadcaster 时，其 /joint_states 使用 R/V 10。仿真适配器另可发布 `/sim_control/paused`（std_msgs/msg/Bool，队列 10），用于暂停心跳；mock 不发布该心跳。[EE 广播器](../../../unistackbot_controller/ee_state_broadcaster/ee_state_broadcaster.cpp) · [supervisor](../../../unistackbot_bringup/include/unistackbot_bringup/supervisor_node.hpp) · [仿真契约](../../../unistackbot_sim_control/core/include/unistackbot_sim_control/sim_control_contract.hpp)
+关节反馈使用标准广播器，客户端按 name 匹配位置和速度。仿真适配器另可发布 `/sim_control/paused`（std_msgs/msg/Bool，队列 10），用于暂停心跳；mock 不发布该心跳。[EE 广播器](../../../unistackbot_controller/ee_state_broadcaster/ee_state_broadcaster.cpp) · [supervisor](../../../unistackbot_bringup/include/unistackbot_bringup/supervisor_node.hpp) · [仿真契约](../../../unistackbot_sim_control/core/include/unistackbot_sim_control/sim_control_contract.hpp)
 
 ## 服务
 
@@ -356,6 +356,6 @@ ros2 launch unistackbot_bringup robot.launch.py robot:=r1_pro backend:=mock mode
 
 ## 附录：旧控制链与产品兼容接口
 
-旧关节控制链使用 JointCommand；笛卡尔链使用 CartesianControl、CartesianMotionStatus。RobotStatus、MotorStatus、CollisionStatus、WrenchStatus、WheelTwist、PlanStatus 和 MotorInhibitPolicy 属于旧链或产品兼容消息。规划 Action 为 JointPlan、CartesianPlan、CartesianPlanOffset。接入统一宿主请使用上文的 Command、ControlState 和计划回执。[消息目录](../../../unistackbot_interface/msg) · [Action 定义](../../../unistackbot_interface/action)
+旧控制器已从框架退役。JointCommand、CartesianControl 和 CartesianMotionStatus 仅保留兼容定义。RobotStatus、MotorStatus、CollisionStatus、WrenchStatus、WheelTwist、PlanStatus 和 MotorInhibitPolicy 属于旧链或产品兼容消息。规划 Action 为 JointPlan、CartesianPlan、CartesianPlanOffset。接入统一宿主请使用上文的 Command、ControlState 和计划回执。[消息目录](../../../unistackbot_interface/msg) · [Action 定义](../../../unistackbot_interface/action)
 
 mos_compat 的 SDK 服务有 `/sdk/set_control_mode`、`/sdk/emergency_stop`、`/sdk/set_tcp_offset`、`/sdk/lookup_transform`、`/sdk/lookup_current_transform`、`/sdk/transform_pose`、`/sdk/transform_current_pose`、`/sdk/set_motor_inhibit_policy`、`/sdk/get_motor_inhibit_policy`。同前缀下还有 status 和各部位命令话题；这些端点由兼容节点装配，宿主自己的 emergency_stop 按本文的两步恢复流程处理。[兼容节点注册](../../../unistackbot_products/mos_compat/include/mos_compat/mos_compat_node.hpp)
