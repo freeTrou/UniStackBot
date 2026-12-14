@@ -70,6 +70,20 @@ class RobotConfigTest(unittest.TestCase):
         self.assertEqual(cfg.model, model)
         self.assertEqual(cfg.backend, 'mock')
 
+    def test_flight_recorder(self):
+        self.spec['runtime']['flight_recorder'] = dict(enabled=True, capacity=2048, post_trigger_frames=150)
+        self.spec['modes']['single']['internal']['overrides'] = {
+            'piper_host': {'flight_recorder': {'capacity': 1024}}}
+        cfg = self.external()
+        for host, size in [('piper_host', 1024), ('piper_external_host', 2048)]:
+            flight = cfg.controllers[host]['ros__parameters']['flight_recorder']
+            self.assertEqual(flight, dict(enabled=True, capacity=size, post_trigger_frames=150))
+        for key, value in [('enabled', 1), ('capacity', 0), ('post_trigger_frames', -1),
+                           ('output_dir', ''), ('lock_memory', 'false'), ('typo', True)]:
+            self.spec['runtime']['flight_recorder'] = {key: value}
+            with self.assertRaisesRegex(ValueError, 'flight_recorder'):
+                self.external()
+
     def test_invalid(self):
         for mode in ('other', 'split'):
             with self.assertRaisesRegex(ValueError, 'undefined mode'):

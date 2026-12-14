@@ -25,6 +25,12 @@ using unistackbot_algorithm::Unit;
 
 namespace
 {
+std::uint64_t monotonicNs()
+{
+	return std::chrono::duration_cast<std::chrono::nanoseconds>(
+		std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
 void uuidFromMsg(const std::array<uint8_t, 16> & in, unistackbot_algorithm::Uuid & out)
 {
 	std::memcpy(out.bytes, in.data(), 16);
@@ -175,8 +181,52 @@ controller_interface::CallbackReturn AlgorithmHost::on_configure(
 	if (runtime_ && runtime_->activated()) return controller_interface::CallbackReturn::ERROR;
 
 	auto result = configureRuntime();
-	if (result == controller_interface::CallbackReturn::SUCCESS) setupIo();
+	if (result == controller_interface::CallbackReturn::SUCCESS) {
+		flight_.reset();
+		if (!configureFlight()) return controller_interface::CallbackReturn::ERROR;
+		setupIo();
+	}
 	return result;
+}
+
+bool AlgorithmHost::configureFlight()
+{
+	auto node = get_node();
+	try {
+		if (!node->has_parameter("flight_recorder.enabled") ||
+			!node->get_parameter("flight_recorder.enabled").as_bool()) return true;
+		unistackbot_common::flight::FlightRecorderConfig cfg;
+		cfg.host_name = node->get_name();
+		cfg.algorithm_name = algorithm_name_;
+		cfg.dt_s = dt_s_;
+		cfg.cmd_names = cmd_iface_names_;
+		for (std::size_t i = 0; i < obs_res_.size(); ++i)
+			cfg.obs_names.push_back(obs_res_[i] + "/" + obs_interfaces_[i]);
+		const auto integer = [&](const char * key, std::int64_t fallback) {
+			return node->has_parameter(key) ? node->get_parameter(key).as_int() : fallback;
+		};
+		const auto capacity = integer("flight_recorder.capacity", cfg.capacity);
+		const auto post = integer("flight_recorder.post_trigger_frames", cfg.default_post_trigger_frames);
+		if (capacity <= 0 || post < 0) throw std::invalid_argument("invalid flight recorder window");
+		cfg.capacity = capacity;
+		cfg.default_post_trigger_frames = post;
+		if (node->has_parameter("flight_recorder.output_dir"))
+			cfg.output_dir = node->get_parameter("flight_recorder.output_dir").as_string();
+		if (node->has_parameter("flight_recorder.lock_memory"))
+			cfg.lock_memory = node->get_parameter("flight_recorder.lock_memory").as_bool();
+		flight_obs_.resize(cfg.obs_names.size());
+		flight_valid_.resize(cfg.obs_names.size());
+		auto recorder = std::make_shared<unistackbot_common::flight::FlightRecorder>();
+		if (!recorder->configure(std::move(cfg))) throw std::runtime_error("flight recorder setup failed");
+		flight_ = std::move(recorder);
+		previous_start_ = 0;
+		recorded_estop_edge_ = estop_generation_.load() ? 0 : estop_edges_.load();
+		previous_protection_ = false;
+		return true;
+	} catch (const std::exception & e) {
+		RCLCPP_ERROR(node->get_logger(), "%s", e.what());
+		return false;
+	}
 }
 
 controller_interface::CallbackReturn AlgorithmHost::configureRuntime()
@@ -271,6 +321,29 @@ controller_interface::CallbackReturn AlgorithmHost::configureRuntime()
 void AlgorithmHost::setupIo()
 {
 	auto node = get_node();
+	// Dump waits must not hold the lifecycle lock or serialize emergency callbacks.
+	using Dump = std_srvs::srv::Trigger;
+	using namespace unistackbot_common::flight;
+	dump_group_ = node->create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive);
+	dump_service_ = node->create_service<Dump>("~/dump_flight_recorder",
+		[this](Dump::Request::SharedPtr, Dump::Response::SharedPtr res) {
+			std::shared_ptr<FlightRecorder> recorder;
+			std::uint64_t id;
+			{
+				std::lock_guard<std::mutex> lock(lifecycle_io_);
+				recorder = flight_;
+				if (!recorder) { res->message = "flight recorder disabled"; return; }
+				if (!anchored_) { res->message = "host inactive"; return; }
+				if (!recorder->requestDump(TriggerReason::kManual, 0, &id)) {
+					res->message = "flight recorder busy";
+					return;
+				}
+			}
+			DumpResult result;
+			res->success = recorder->waitDump(id, 5000, result);
+			res->message = res->success ? "path=" + result.path + " frames=" + std::to_string(result.frames)
+				: "flight recorder dump failed or timed out";
+		}, rmw_qos_profile_services_default, dump_group_);
 	estop_service_ = node->create_service<EmergencyStop>("~/emergency_stop",
 		[this](EmergencyStop::Request::SharedPtr req, EmergencyStop::Response::SharedPtr res) {
 			res->success = handleEmergencyStop(req->enable, res->message);
@@ -392,7 +465,8 @@ bool AlgorithmHost::handleEmergencyStop(bool enable, std::string & message)
 {
 	std::lock_guard<std::mutex> lock(lifecycle_io_);
 	if (enable) {
-		estop_active_ = true;
+		// Preserve even a short assertion cleared between two update cycles.
+		if (!estop_active_.exchange(true)) estop_edges_.fetch_add(1);
 		if (!estop_generation_.load()) {
 			stop_phase_state_.store(1);
 			estop_generation_.store(++next_generation_);
@@ -595,6 +669,10 @@ bool AlgorithmHost::buildObservationView(ObservationView & view)
 			f.valid = f.valid && stamp_ok && std::isfinite(health) && health > 0.5;
 			f.stamp_ns = stamp_ok ? static_cast<std::uint64_t>(stamp) : 0;
 		}
+		if (flight_) {
+			flight_obs_[i] = f.value;
+			flight_valid_[i] = f.valid;
+		}
 		f.sample_id = f.stamp_ns;
 		view.anchor_valid &= f.valid;
 		telemetry_[i].value.store(f.value, std::memory_order_relaxed);
@@ -614,6 +692,7 @@ controller_interface::CallbackReturn AlgorithmHost::on_activate(const rclcpp_lif
 	// deactivate releases the plugin. Rebuild its inactive configuration before anchoring.
 	if (!runtime_->configured() && configureRuntime() != controller_interface::CallbackReturn::SUCCESS)
 		return controller_interface::CallbackReturn::ERROR;
+	if (!flight_ && !configureFlight()) return controller_interface::CallbackReturn::ERROR;
 	// 状态接口定址 (Humble: configure 成功后 CM 已认领 → 此处引用可达)
 	state_refs_.clear();
 	state_ref_names_.clear();
@@ -739,6 +818,10 @@ controller_interface::CallbackReturn AlgorithmHost::on_deactivate(
 		}
 	}
 	anchored_ = false;
+	if (flight_) {
+		flight_->stop();
+		flight_.reset();
+	}
 	refs_valid_ = false;
 	return controller_interface::CallbackReturn::SUCCESS;
 }
@@ -768,6 +851,30 @@ void AlgorithmHost::captureStop(std::uint64_t generation)
 	if (!delegated_) stop_phase_state_.store(2);
 }
 
+void AlgorithmHost::recordFlight(std::uint64_t start, std::uint64_t generation)
+{
+	using namespace unistackbot_common::flight;
+	const bool active = generation && estop_active_.load();
+	const bool protection = generation || runtime_->protectionLatched();
+	// Align the trigger with the first RT output that actually sees the latch.
+	const auto edge = estop_edges_.load();
+	if (generation && edge != recorded_estop_edge_) {
+		recorded_estop_edge_ = edge;
+		flight_->requestDump(TriggerReason::kEmergencyStop, flight_->postFrames());
+	} else if (protection && !previous_protection_ && !generation && !estop_generation_.load())
+		flight_->requestDump(TriggerReason::kProtectionLatched, flight_->postFrames());
+	previous_protection_ = protection;
+	FrameHeader frame{};
+	frame.stamp_ns = start;
+	frame.period_ns = previous_start_ ? start - previous_start_ : 0;
+	previous_start_ = start;
+	frame.controller_state = static_cast<std::uint8_t>(runtime_->lastState());
+	frame.stop_phase_state = stop_phase_state_.load();
+	frame.flags = (anchored_ ? 1 : 0) | (active ? 2 : 0) | (generation ? 4 : 0) | (protection ? 8 : 0);
+	frame.exec_ns = monotonicNs() - start;
+	flight_->record(frame, flight_obs_.data(), flight_valid_.data(), last_refs_.data());
+}
+
 controller_interface::return_type AlgorithmHost::update(const rclcpp::Time &,
 	const rclcpp::Duration &)
 {
@@ -776,6 +883,7 @@ controller_interface::return_type AlgorithmHost::update(const rclcpp::Time &,
 		// 未激活: 持当前命令值 (不跳零)
 		return controller_interface::return_type::OK;
 	}
+	const auto start = flight_ ? monotonicNs() : 0;
 	// RT → worker: 观测快照
 	auto & view = runtime_->observationSlot().meta;
 	if (buildObservationView(view))
@@ -799,7 +907,10 @@ controller_interface::return_type AlgorithmHost::update(const rclcpp::Time &,
 		}
 		if (!valid) {
 			runtime_->latchProtection();
-			if (!generation) return controller_interface::return_type::ERROR;
+			if (!generation) {
+				if (flight_) recordFlight(start, generation);
+				return controller_interface::return_type::ERROR;
+			}
 		} else if (!runtime_->protectionLatched() || out.output_class != unistackbot_algorithm::OutputClass::kNormal) {
 			for (std::size_t i = 0; i < out.refs.count; ++i) {
 				const auto & ref = out.refs[i];
@@ -818,6 +929,7 @@ controller_interface::return_type AlgorithmHost::update(const rclcpp::Time &,
 			command_interfaces_[loan_indices_[i]].set_value(last_refs_[i]);
 		}
 	}
+	if (flight_) recordFlight(start, generation);
 	return controller_interface::return_type::OK;
 }
 

@@ -100,7 +100,22 @@ def load_robot(share, *, robot='', config='', backend='', mode='single', algorit
         params = mapping(controllers[host].get('ros__parameters'), host)
         params.setdefault('health_source_mode', 'strict' if backend in ('mock', 'real') else 'derived_from_host_clock')
         params.update({key: runtime[key] for key in ('state_publish_rate_hz', 'estop_topic') if key in runtime})
-        params.update(mapping(overrides.get(host, {}), f'overrides.{host}'))
+        override = mapping(overrides.get(host, {}), f'overrides.{host}')
+        flight = {}
+        for source in (params, runtime, override):
+            flight.update(mapping(source.get('flight_recorder', {}), 'flight_recorder'))
+        params.update(override)
+        if flight:
+            for key, value in flight.items():
+                if key in ('enabled', 'lock_memory'):
+                    valid = type(value) is bool
+                elif key in ('capacity', 'post_trigger_frames'):
+                    valid = type(value) is int and value >= (1 if key == 'capacity' else 0)
+                else:
+                    valid = key == 'output_dir' and isinstance(value, str) and value.strip()
+                if not valid:
+                    raise ValueError(f'{host}: invalid flight_recorder.{key}')
+            params['flight_recorder'] = flight
         if algorithm and host in active:
             params['algorithm'] = algorithm
         if state_publish_rate_hz != '':

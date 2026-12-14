@@ -24,6 +24,8 @@
  * recover = 唯一清保护 + kResume 入口 (普通恢复不越过宿主 Recover)。
  */
 #include <memory>
+#include "flight_recorder/flight_recorder.hpp"
+#include "std_srvs/srv/trigger.hpp"
 #include "std_msgs/msg/bool.hpp"
 #include "unistackbot_interface/srv/emergency_stop.hpp"
 #include <string>
@@ -107,6 +109,17 @@ private:
 	};
 	std::unique_ptr<TelemetryField[]> telemetry_;
 	std::mutex lifecycle_io_;
+	bool configureFlight();
+	void recordFlight(std::uint64_t start, std::uint64_t generation);
+	std::shared_ptr<unistackbot_common::flight::FlightRecorder> flight_;
+	std::vector<double> flight_obs_;
+	std::vector<std::uint8_t> flight_valid_;
+	std::uint64_t previous_start_ = 0;
+	std::atomic<std::uint64_t> estop_edges_{0};
+	std::uint64_t recorded_estop_edge_ = 0;
+	bool previous_protection_ = false;
+	rclcpp::CallbackGroup::SharedPtr dump_group_;
+	rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr dump_service_;
 	std::uint64_t observation_snapshot_counter_ = 0;
 
 	// ── 内部 ──
@@ -122,7 +135,7 @@ private:
 	std::vector<long> position_indices_, health_indices_, stamp_indices_;
 	std::vector<double> estop_hold_refs_;
 	bool delegated_ = false;
-	bool estop_active_ = false;  // serialized with lifecycle_io_
+	std::atomic<bool> estop_active_{false};
 	// Zero means released. The generation also fences in-flight worker output.
 	std::atomic<std::uint64_t> estop_generation_{0};
 	std::uint64_t next_generation_ = 0, captured_generation_ = 0;
