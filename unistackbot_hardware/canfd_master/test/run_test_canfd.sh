@@ -1,0 +1,1 @@
+run_canfd_test.sh

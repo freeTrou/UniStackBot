@@ -1,6 +1,10 @@
 # unistackbot_udp_board —— Lumos UDP 电控板接入（mos_hal 融入 bus 第四总线）
 
-**状态（2026-11-04, arm_lift 批收口）**：帧契约 V1（存量 golden）+ **V2 槽位换算族**（protocol 包）+ **UdpMaster V2 已上运行链**（模式握手/最终门控/锁存/新鲜度, 评审 §12 批）+ FakeBoard V2 板行为 + HAL 冻结 SHA 独立对拍，六段测试全绿（`test/run_udp_board_test.sh`）；E2E = `sdk_machine.launch.py robot:=mos_p20 backend:=udp_board fake_board:=true`。bus4 模式字与升降 RX 待现场锚点（word=0x00 → 该总线永不开放运动）。
+## UDP 库存与逻辑映射
+
+`UdpMaster::registerToMasterFactory()` 同时注册 `udp` 主站和 `configureUdpBoard` 装配器。后者使用 yaml-cpp 读取可选的 `board_layout_file`，校验物理槽位，解析 `board_ctrl_words` 与 `board_feedback_timeout_s`。库存的 `joints` 序列按物理顺序声明 `name`、`kind`、`bus`、`motor`，可附带方向、接收符号和 PCL 增益。逻辑关节可以只声明库存子集，显式填写的 `slot_*` 参数必须与库存一致。未指定库存时由关节参数直接装配。隐藏槽仍参与物理帧，按禁动策略处理。
+
+运行 `bash test/run_test_udp_v2.sh` 检查帧契约、换算、主站门控及并发。跨包闭环见[本机 UDP 环回](../../docs/guides/sim2real_backend_guide.md#用本机-udp-环回检查-real-后端)。
 
 ## 帧契约（golden 单一事实源）
 

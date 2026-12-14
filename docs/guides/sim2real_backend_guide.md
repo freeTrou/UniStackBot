@@ -67,6 +67,38 @@ ros2 run unistackbot_tool record_verify.sh reach --robot piper --chain mock --du
 
 在录制窗口内发出同一组目标；换 MuJoCo 后重复，标签改为 `--chain mujoco`。用 `ros2 bag info <记录目录>/verify` 核对 command/state 计数，按关节名对齐目标、实际位置、停止与恢复时刻，并核对父目录 sidecar 的 hosts、bus_hz 和 sim_time。仿真时间与墙钟分别计算持续时间。要记录热切全过程，可追加 `--host left_arm_host --host right_arm_host --host dual_arm_host`。见[录制说明](../../unistackbot_tool/README.md)。
 
+## 为 real 后端配置多通道关节
+
+在 `ros2_control` 中为每个关节声明所需命令通道。例如，下列关节同时接收位置、速度和力矩参考：
+
+```xml
+<joint name="axis">
+  <command_interface name="position"/>
+  <command_interface name="velocity"/>
+  <command_interface name="effort"/>
+  <state_interface name="position"/>
+  <state_interface name="velocity"/>
+  <state_interface name="effort"/>
+  <state_interface name="feedback_valid"/>
+  <state_interface name="feedback_stamp"/>
+  <param name="kp">12</param>
+  <param name="kd">0.5</param>
+  <param name="disabled_policy">hold_position</param>
+</joint>
+```
+
+将关节加入 `topology_file` 的相应组，并在 `motion_profile_file` 的 `motion_allow.groups` 中授权。只有显式设置段参数 `allow_legacy_motion_params=true` 且未指定 profile 时，才按各关节的 `motion=true` 授权。未知组、允许集内未声明的关节、重复或未知命令通道会在主站启动前被拒绝。只读轴不声明命令通道。
+
+| 命令通道 | 首次有效反馈 | 未声明该通道时的写入值 |
+| --- | --- | --- |
+| position | 实测位置 | 最近有效位置，无锚点时为 0 |
+| velocity | 0 | 关节参数 `max_velocity`，默认 0 |
+| effort | 0 | 0 |
+
+有权限的关节按 URDF 顺序导出通道。增益 `kp`、`kd` 默认均为 0。通道值进入通用 NodeCommand 后，由具体总线协议决定线上编码，部署前应核对目标设备支持的模式和单位。
+
+禁动节点不导出命令。策略 `stop` 发送零载荷停止命令，`hold_position` 在首帧有效反馈前停止，之后保持最近有效位置并将速度和力矩置零。默认装配器使用 `stop`。UDP 装配器对 arm_head 默认采用 `hold_position`，其余节点默认停止。关节可用 `disabled_policy` 显式覆盖。详见[总线装配](../../unistackbot_hardware/bus/README.md)和[UDP 库存](../../unistackbot_hardware/udp_board_master/README.md)。
+
 ## 用本机 UDP 环回检查 real 后端
 
 加载全量或纯框架构建的 install/setup.bash 后，在仓库根目录运行：

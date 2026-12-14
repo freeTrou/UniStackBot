@@ -1,7 +1,10 @@
 # unistackbot_bus — 总线主站轴
 
-> 2026-09-24 立轴（用户裁决：总线父类与协议/状态机同款组织——父类+子类+工厂，
-> 同居 `unistackbot_hardware/` 容器）。当前为接口定形 + 空注册表诚实占位。
+## 总线装配
+
+组合根在启动阶段注册主站。需要特殊物理映射的总线可使用相同名称调用 `registerBusConfigurator` 注册装配函数。装配函数接收 `RawBusSpec`，输出 `ResolvedBusTopology`。节点表、物理名称和禁动策略按物理顺序排列，`logical_to_physical` 按 URDF 顺序给出对应的物理索引。
+
+未注册专用装配器时，`defaultConfigureBus` 按声明顺序一一映射，段级支持 `baudrate`、`thread_priority`、`cpu_affinity` 和 `stale_cycles`。关节可指定 `node_id`（默认顺序索引）、`protocol`、`statemachine`、`ratio`、`can_send_id`、`can_recv_id` 和 `disabled_policy`。整数支持十进制及 0x 十六进制。段与节点原始参数分别保存在 `MasterConfig::bus_params`、`NodeSpec::params`。主站启停意图使用节点 ID，周期命令和反馈使用物理索引。
 
 ## 职责（单一：总线交换契约）
 
@@ -10,7 +13,7 @@
 | `MasterBase` 父类 | master.hpp 五要素代码化（9 方法），**交互类别完整**：①周期交换 PDO 形（publish_cmd/take_state，RT 路径）②**慢通道事务 SDO 形**（read_param/write_param——2026-09-24 用户纠偏补类别：协议层六组件"④慢通道 mailbox"的父类投影；非 RT 上下文专用，无能力协议返 kUnsupported）③即发命令（quick_stop / **fault_clear**——2026-10-10 清故障闩锁：全节点请求→泵发协议清帧→error=0 确认→FAULT 粘性解除；无 FAULT 时自熄，新故障须重新请求）+ 生命周期（start/stop）+ 段级粗态（state）——内部泵线程/时隙/transport 零可见 |
 | `MasterConfig` | 段装配配置（**statemachine**=安全机工厂名[必填无默认，主站 start 期经工厂自建 per-node 实例——**状态机是总线内部组件**]/endpoint/rate_hz/节点表+每节点 ratio；无默认纪律，非法即 start 拒绝） |
 | 交换类型**自持**（`CmdFrame`=vector<NodeCommand> / `StateFrame`=vector<NodeSnapshot>，DynamicSpLatest 装配期定容——2026-10-21 方案 R-a，kMaxNodes 容量常量退役）——不引用 interface 包的 RobotCommand/RobotFeedback（ROS 包），零 ROS 链保持 |
-| 工厂 | `createMaster(name)` + **运行期注册制**（注册表无内置条目——各实现包在组合根调 `registerToMasterFactory()` 经 `registerMaster()` 注入；"serial"=SerialMaster 已落地注册，ethercat/canfd 按加法纪律各一行） |
+| 工厂 | `createMaster(name)` + **运行期注册制**（注册表无内置条目——各实现包在组合根调 `registerToMasterFactory()` 经 `registerMaster()` 注入；当前组合根注册 serial、canfd 和 udp） |
 
 ## 依赖方向
 
