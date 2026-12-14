@@ -23,7 +23,6 @@ bash test/run_all.sh
 | verify_r1_pro_multimorphology.sh | 24 轴混合通道、热切、MuJoCo 跟踪和 Gazebo 展开 |
 | verify_supervisor.sh | HOST、DEVICE、BUS 告警及待命宿主 |
 | verify_inline_rt.sh | 同拍步进、超时保护和恢复 |
-| verify_arm7_mujoco.sh | 七轴接口归属及实测到位 |
 
 测试使用 UnifiedController 的实例名作为 ROS 前缀。Piper 内部和外部控制器分别为 piper_controller 和 piper_external_controller，环回夹具使用 arm_controller。脚本文件名保持不变。另见[连续弧度流实测方法](../unistackbot_demo/README.md)。
 

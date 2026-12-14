@@ -65,13 +65,11 @@ ros2 run unistackbot_demo demo_joint_stream.py --controller piper_controller --c
 ```bash
 ros2 launch unistackbot_bringup robot.launch.py robot:=piper backend:=mujoco
 ros2 launch unistackbot_bringup robot.launch.py robot:=piper backend:=gz
-ros2 launch unistackbot_bringup robot.launch.py robot:=arm7_test backend:=mock
-ros2 launch unistackbot_bringup robot.launch.py robot:=arm7_test backend:=mujoco
 ros2 launch unistackbot_bringup robot.launch.py robot:=stationlite backend:=mock mode:=split
 ros2 launch unistackbot_bringup robot.launch.py robot:=r1_pro backend:=mock mode:=split
 ```
 
-arm7_test 的七个位置接口归 arm7_test_controller。StationLite 分开时左右各 6 轴。R1 Pro 的双臂、躯干、底盘共 24 轴，转向使用位置，驱动轮使用速度。两款多宿主机型都可用 `mode:=single` 直接合一启动。运行中先停止发送目标，在终端 B 只执行对应机型的命令，以同一个严格切换请求交接资源。
+StationLite 分开时左右各 6 轴。R1 Pro 的双臂、躯干、底盘共 24 轴，转向使用位置，驱动轮使用速度。两款多宿主机型都可用 `mode:=single` 直接合一启动。运行中先停止发送目标，在终端 B 只执行对应机型的命令，以同一个严格切换请求交接资源。
 
 ```bash
 # StationLite
@@ -87,7 +85,7 @@ ros2 control list_controllers --claimed-interfaces
 ros2 control switch_controllers --strict --deactivate whole_body_controller --activate left_arm_controller right_arm_controller torso_controller chassis_controller
 ```
 
-退出启动实例后执行 `bash test/run_all.sh`。成功时汇总为 10 PASS / 0 FAIL。可用 `bash test/run_all.sh --only arm7` 单独验证七轴。详见[测试索引](../../test/README.md)。
+退出启动实例后执行 `bash test/run_all.sh`。成功时汇总为 9 PASS / 0 FAIL。可用 `bash test/run_all.sh --only host_sim2real` 单独验证 Piper 双后端。详见[测试索引](../../test/README.md)。
 
 ## 3. 在仓库外启动自己的配置
 

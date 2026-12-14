@@ -1,5 +1,7 @@
 # original/ — 原始 URDF 留档 (回溯基线)
 
+> 本表记录历史来源。公开的 xarm7 记录保留供追溯。当前内置机型为 piper、stationlite 和 r1_pro。
+
 `arms/<robot>/original/` 存放**导入时点**的 URDF 原始文件 (vendor/community 上游原样,
 未经本项目任何修改), 供后续改错时对照与回溯。
 

@@ -9,7 +9,6 @@
 | 配置 | 实例名 |
 |---|---|
 | Piper | piper_controller、piper_external_controller |
-| arm7_test | arm7_test_controller、arm7_test_external_controller |
 | StationLite | left_arm_controller、right_arm_controller、dual_arm_controller |
 | R1 Pro | left_arm_controller、right_arm_controller、torso_controller、chassis_controller、whole_body_controller |
 | UDP 本机夹具 | arm_controller |
@@ -346,9 +345,9 @@ ros2 launch unistackbot_bringup robot.launch.py config:=/tmp/lab_robot.yaml
 - modes 选择 active 和 inactive 列表。active 至少一个，两表内及表间名称均须唯一，且在控制器文件有注册和参数。overrides 仅可指向本组合列出的宿主。StationLite 定义 single、split 两种形态，每种均支持 internal、external。
 - `runtime.supervisor` 是可选布尔值，缺省为 false。字符串和数字会被拒绝。启动时可用 `use_supervisor:=true` 或 `use_supervisor:=false` 覆盖。
 - 同名宿主参数从低到高依次取 controllers.yaml、runtime 的公共宿主参数、所选组合的 overrides、显式 launch 参数。update_rate_hz 设置 CM 控制频率；state_publish_rate_hz 单独设置宿主遥测。algorithm 的命令行覆盖只用于 active 实例。
-- 整套仓外搬迁也可将 robot.yaml、controllers.yaml 和私有算法 YAML 放在同目录，以相对路径互引。arm7_test 的七轴位置界限来自 CAD 模型和 ros2_control 声明；仓内 mock 已配置，MuJoCo 需另备匹配模型。
+- 整套仓外搬迁也可将 robot.yaml、controllers.yaml 和私有算法 YAML 放在同目录，以相对路径互引。
 
-内置机型 `piper`、`stationlite`、`arm7_test` 和 `r1_pro` 均支持 `mock` 和 `mujoco` 双后端。
+内置机型 `piper`、`stationlite` 和 `r1_pro` 均支持 `mock` 和 `mujoco` 双后端。
 
 ```bash
 ros2 launch unistackbot_bringup robot.launch.py robot:=r1_pro backend:=mock mode:=split algorithm_mode:=external
@@ -366,7 +365,7 @@ ros2 launch unistackbot_bringup robot.launch.py robot:=r1_pro backend:=mock mode
 全身模式改发 `/whole_body_controller/command`，再加入左右臂各 7 个和躯干 4 个 channel 0 参考。
 外部看门狗为 0.25 s。广播急停时，21 个位置轴保持实测位，3 个驱动轴归零速度。
 
-[四款机型清单](../../../unistackbot_bringup/config/robots) · [解析器](../../../unistackbot_bringup/unistackbot_bringup/robot_config.py)
+[三款机型清单](../../../unistackbot_bringup/config/robots) · [解析器](../../../unistackbot_bringup/unistackbot_bringup/robot_config.py)
 
 ## 附录：旧控制链与产品兼容接口
 

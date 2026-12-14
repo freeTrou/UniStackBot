@@ -1,5 +1,7 @@
 # unistackbot_mujoco — MuJoCo 集成层 (第三条控制链)
 
+> 当前内置机型为 piper、stationlite 和 r1_pro。统一入口示例为 `ros2 launch unistackbot_bringup robot.launch.py robot:=piper backend:=mujoco`。下文的 xarm7 和旧启动命令为历史记录。
+
 MuJoCo 仿真链: 真实动力学回归验证, 对照 mock 链 (理想执行器) 与 gz 链 (Gazebo Fortress)。
 纯 launch 胶水零 C++ —— 控制器管理器宿主是 `mujoco_ros2_control` 的**定制 ros2_control_node**
 (controller_manager + MuJoCo 引擎 + 物理线程 + 渲染同进程), 上游 ros2_control 合入仿真 PR

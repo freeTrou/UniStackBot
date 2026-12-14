@@ -1,5 +1,7 @@
 # unistackbot_gazebo
 
+> 当前内置机型为 piper、stationlite 和 r1_pro。统一入口示例为 `ros2 launch unistackbot_bringup robot.launch.py robot:=piper backend:=gz`。下文的 xarm7 和旧启动命令为历史记录。
+
 Gazebo 集成层：world + launch + `/sim_control` gz 适配器。单链路（Fortress），controller_manager 活在仿真器的 ros2_control 插件里（无独立 ros2_control_node）。Classic 链已删（2026-09-17，EOL 死角，git 历史可回溯）。
 
 | 链路 | 入口 | 状态 |

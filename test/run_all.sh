@@ -4,7 +4,7 @@ set -eu
 e2e_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/e2e" && pwd)
 cases=(smoke_sim_control verify_host_sim2real verify_host_morphology_switch
        verify_unified_access verify_real_estop_loopback verify_flight_recorder
-       verify_r1_pro_multimorphology verify_supervisor verify_inline_rt verify_arm7_mujoco)
+       verify_r1_pro_multimorphology verify_supervisor verify_inline_rt)
 usage() { echo "Usage: $0 [--list] [--only pattern] [--skip pattern]"; }
 list=false
 only=''

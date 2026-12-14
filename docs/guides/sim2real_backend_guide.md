@@ -1,6 +1,6 @@
 # Sim-to-Real 后端切换与验证
 
-仓内提供 `piper`、`stationlite`、`arm7_test` 和 `r1_pro`，四款机型均支持 `mock` 与 `mujoco`。通过 `robot:=<机型>` 选择清单。仓外使用 `config:=/path/to/robot.yaml`，在 description 指定模型，在 modes 指定每组待激活和待命的宿主。见[配置规范与接口手册](../architecture/interfaces/external_ros_api.md)。
+仓内提供 `piper`、`stationlite` 和 `r1_pro`，三款机型均支持 `mock` 与 `mujoco`。通过 `robot:=<机型>` 选择清单。仓外使用 `config:=/path/to/robot.yaml`，在 description 指定模型，在 modes 指定每组待激活和待命的宿主。见[配置规范与接口手册](../architecture/interfaces/external_ros_api.md)。
 
 从仓库根目录构建并加载环境，见[Quickstart](../../README.md)。每次启动一套 controller manager。替换 `backend` 时，先退出上一实例。
 
@@ -18,12 +18,6 @@ ros2 launch unistackbot_bringup robot.launch.py robot:=piper backend:=mujoco
 ```
 
 Gazebo 使用同一入口和 `backend:=gz`。对已完成硬件标定的机器人使用 `backend:=real real_description:=/absolute/path/to/robot_real.urdf.xacro`。该描述须选择 RobotSystem 并提供实际的总线、端点、节点映射和运动权限；宿主绑定的关节名与命令通道须与硬件导出一致。总线工厂键为 `serial`、`canfd`、`udp`。上层话题、服务和目标单位由同一份宿主配置决定。
-
-## 七轴测试臂
-
-运行 `ros2 launch unistackbot_bringup robot.launch.py robot:=arm7_test backend:=mujoco`。模型保留七轴安装位姿、转轴和关节限位，使用简化几何、理想重力补偿和位置伺服。适合验证接口与闭环跟踪，不能用于标定负载、接触或真实制动距离。
-
-退出已有控制实例后，运行 `bash test/e2e/verify_arm7_mujoco.sh`。脚本核对硬件插件和七轴位置接口归属，检查运动中急停、激活及解除后锁存期间的保持与拒控，再验证恢复跟踪。
 
 ## 在 mock 中复现延迟与失鲜
 

@@ -7,7 +7,6 @@
 | 机型 | 参考点 |
 |---|---|
 | [Piper](../../unistackbot_bringup/config/robots/piper/) | 单臂、夹爪、mimic 与内外宿主 |
-| [arm7_test](../../unistackbot_bringup/config/robots/arm7_test/) | 七轴与 MuJoCo |
 | [StationLite](../../unistackbot_bringup/config/robots/stationlite/) | 双臂分域与合一切换 |
 | [R1 Pro](../../unistackbot_bringup/config/robots/r1_pro/) | 轮式底盘与多通道、逐资源停止 |
 

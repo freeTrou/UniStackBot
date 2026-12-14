@@ -1,6 +1,6 @@
 # 7 轴数值 IK 验证方法论 · 标准操作手册
 
-> 当前仓库使用 [算法求解器包](../../unistackbot_algorithm_solvers/README.md)。下文的 xarm7、Oracle 生成器及跑分脚本来自早期实验，仅作方法说明。现役七轴闭环请运行 [arm7 验收](../../test/e2e/verify_arm7_mujoco.sh)。
+> 当前仓库使用 [算法求解器包](../../unistackbot_algorithm_solvers/README.md)。下文的 xarm7、Oracle 生成器及跑分脚本来自早期实验，仅作方法说明。现役仿真验收见[测试索引](../../test/README.md)。
 > 状态: **定稿**（2026-09-17, P1.4-C 收官后沉淀; 含 P1.4 全过程实测数据）
 > 适用: 任意 7 轴（可推广到任意冗余度）数值 IK 的验证与换臂移植。
 > 实战出处: xarm7 上 DLS 求解器从 2/90 冷启动成功率到 99.5%（600 样本）的完整调优链。

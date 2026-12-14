@@ -16,19 +16,17 @@ humanoids/<robot>/             人形机器人（双足; 暂空）
 <任一类别>/<robot>/original/   原始 URDF 留档（死档案 diff 基线, 永不修改, 见 arms/original_README.md）
 ```
 
-机型发现 = 各类别目录下 glob（launch/verify 已按 `CATEGORIES = (arms, mobile_manipulators,
-humanoids)` 搜索, 无 robot→类别映射表）。mesh 路径一律用 `package://unistackbot_description/...`
-前缀。**新机器人照 Piper 的模式抄**。
+当前入口读取 [三款机型清单](../unistackbot_bringup/config/robots/)，由 robot.yaml 指定模型路径。网格使用 package:// URI。外部产品可通过 config:= 指定自己的清单。
 
 ## 机型登记表（当前仓库保留模型; 详录在各机型目录 README/original/）
 
-> **边界更新**：本仓不再内置任何 MOS 机型模型资产（`mobile_manipulators/mos_p20/` 及 `config/rviz_mos_p20.rviz` 移出本仓，改由外部资产仓/外部路径提供）；`mobile_manipulators/` 与 `humanoids/` 当前作为空形态目录保留（以 `.gitkeep` 维持 `CMakeLists.txt` 安装目录结构）。
+> 本仓不内置 MOS 模型。历史 xArm7 示例与当前三款内置机型分开维护。
 
 | 机型 | 类别 | 形态 | 开源来源 | 导入日期 | License |
 |---|---|---|---|---|---|
 | **piper** | arms/ | 6-DoF 球腕臂+夹爪, 参考模型 | [Piper 社区 ROS 包](https://github.com/Piper-Lang)（社区发起方 AgileX 系; 提取提交 `94fea82`） | 2026-09 早期 | 见 `original/` |
-| **arm7_test** | arms/ | 7-DoF 通用测试臂（替代原 xArm7 示例） | 仓内 7 轴验证模型 | — | 见目录内说明 |
 | **stationlite** | arms/ | 双臂：底座 + 左右 6-DoF + 夹爪 | Lumos StationLite | 2026-10 | 见目录内说明 |
+| **r1_pro** | mobile_manipulators/ | 24 轴轮式双臂 | XHT R1 Pro，仓内历史资产 | — | 待核实 |
 
 > 新机型接入时**本表必须同步登记**（来源 URL + 提取提交/日期 + License 三要素）——
 > 这是开源合规与回溯的单一入口；死档案与提取方法见 `arms/original_README.md`。

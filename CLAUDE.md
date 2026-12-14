@@ -38,7 +38,7 @@
   - `unistackbot_algorithm_solvers`：纯通用/开源实现（`joint_position_adapter`、`analytic_piper`、`analytic_stationlite`、`trac_ik_solver`、`dualarm_dls`、`n_steer`）。
 - **控制、描述与编排**：
   - `unistackbot_controller`：`UnifiedController` + `AlgorithmRuntime`（独立零 ROS 目标 `unistackbot_algorithm_runtime`，支持异步三槽交接与同步步进）、只读末端广播器 `ee_state_broadcaster` 与插件准入工具 `qualify_algorithm_plugin`。关节反馈使用标准 `joint_state_broadcaster`；
-  - `unistackbot_description`：仓内参考机型 `arms/{piper,stationlite,arm7_test}` 与 `mobile_manipulators/r1_pro`。**本仓不内置 MOS URDF/mesh**；
+  - `unistackbot_description`：仓内参考机型 `arms/{piper,stationlite}` 与 `mobile_manipulators/r1_pro`。**本仓不内置 MOS URDF/mesh**；
   - `unistackbot_bringup`：整机唯一入口 `robot.launch.py`，按 `config/robots/<robot>/` 或仓外 `config:=` 装配。保留 `supervisor_node` 与通用 `deploy/2` 装配器 `recipe_assembly.py` / `deploy_assemble.py`；
   - `unistackbot_moveit_config`（历史试点，尚未接入统一宿主）、`unistackbot_demo`（提供 `demo_host_client.py`、`demo_joint_stream.py` 与 `demo_external_algorithm.py`）、`unistackbot_tool`（MCAP 录制 `record_verify.sh` v1.3，自动发现活跃 `UnifiedController` 话题）。
 - **真机总线与硬件抽象（零 ROS 底层 + 单一 ROS 组合根）**：
@@ -98,7 +98,7 @@ bash unistackbot_controller/unified_controller/test/run_slot_runtime_test.sh
 
 # 4. 一参切后端运行与双官方闭环验收（需先 source install/setup.bash）
 ros2 launch unistackbot_bringup robot.launch.py robot:=piper backend:=mock   # 或 backend:=mujoco
-bash test/run_all.sh                          # 独立 ROS 域串行执行 10 条 E2E，以下命令供单项复测
+bash test/run_all.sh                          # 独立 ROS 域串行执行 9 条 E2E，以下命令供单项复测
 bash test/e2e/verify_host_sim2real.sh              # Piper mock + MuJoCo 同构 + 失鲜保护恢复
 bash test/e2e/verify_host_morphology_switch.sh     # StationLite 分开双宿主 ↔ 合一单宿主热切
 bash test/e2e/smoke_sim_control.sh                 # /sim_control 冒烟回归
