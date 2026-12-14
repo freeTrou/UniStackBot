@@ -1,0 +1,44 @@
+cmd_timeout_s: 0.25
+joints:
+  joint1:
+    min_pos: -2.6179938
+    max_pos: 2.6179938
+    max_vel: 5.0
+    max_effort: 0.0
+    max_step_delta: 0.002
+  joint2:
+    min_pos: 0.0
+    max_pos: 3.1415926
+    max_vel: 5.0
+    max_effort: 0.0
+    max_step_delta: 0.002
+  joint3:
+    min_pos: -2.9670597
+    max_pos: 0.0
+    max_vel: 5.0
+    max_effort: 0.0
+    max_step_delta: 0.002
+  joint4:
+    min_pos: -1.7453292
+    max_pos: 1.7453292
+    max_vel: 5.0
+    max_effort: 0.0
+    max_step_delta: 0.002
+  joint5:
+    min_pos: -1.2217304
+    max_pos: 1.2217304
+    max_vel: 5.0
+    max_effort: 0.0
+    max_step_delta: 0.002
+  joint6:
+    min_pos: -2.0943951
+    max_pos: 2.0943951
+    max_vel: 5.0
+    max_effort: 0.0
+    max_step_delta: 0.002
+  gripper:
+    min_pos: 0.0
+    max_pos: 0.1
+    max_vel: 3.0
+    max_effort: 0.0
+    max_step_delta: 0.002

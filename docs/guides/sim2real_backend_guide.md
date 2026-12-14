@@ -10,9 +10,9 @@
 | real | RobotSystem | strict，读取真实反馈的有效位和源时间 |
 
 ```bash
-ros2 launch unistackbot_bringup host.launch.py robot:=piper backend:=mock
+ros2 launch unistackbot_bringup robot.launch.py robot:=piper backend:=mock
 # 退出上一实例后切换
-ros2 launch unistackbot_bringup host.launch.py robot:=piper backend:=mujoco
+ros2 launch unistackbot_bringup robot.launch.py robot:=piper backend:=mujoco
 ```
 
 Gazebo 使用同一入口和 `backend:=gz`。对已完成硬件标定的机器人使用 `backend:=real real_description:=/absolute/path/to/robot_real.urdf.xacro`。该描述须选择 RobotSystem 并提供实际的总线、端点、节点映射和运动权限；宿主绑定的关节名与命令通道须与硬件导出一致。总线工厂键为 `serial`、`canfd`、`udp`。上层话题、服务和目标单位由同一份宿主配置决定。
@@ -44,7 +44,7 @@ ros2 run unistackbot_demo demo_host_client.py piper_host recover
 ## 双臂交接
 
 ```bash
-ros2 launch unistackbot_bringup host.launch.py robot:=stationlite backend:=mock mode:=split
+ros2 launch unistackbot_bringup robot.launch.py robot:=stationlite backend:=mock mode:=split
 ```
 
 在第二个终端依次执行。每次 switch 同时指定释放方和接管方：

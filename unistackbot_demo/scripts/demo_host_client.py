@@ -5,8 +5,8 @@ import time
 import uuid
 
 import rclpy
-from unistackbot_interface.msg import Command, ControlState
-from unistackbot_interface.srv import Recover, SubmitCommand
+from unistackbot_interface.msg import Command, ControlState, InterfaceReference
+from unistackbot_interface.srv import EmergencyStop, Recover, SubmitCommand
 
 
 class HostClient:
@@ -19,6 +19,7 @@ class HostClient:
         self.publisher = node.create_publisher(Command, prefix + '/command', 1)
         self.subscription = node.create_subscription(ControlState, prefix + '/state', self._state, 1)
         self.submitter = node.create_client(SubmitCommand, prefix + '/submit_command')
+        self.estop = node.create_client(EmergencyStop, prefix + '/emergency_stop')
         self.recovery = node.create_client(Recover, prefix + '/recover')
 
     def _state(self, msg):
@@ -37,6 +38,12 @@ class HostClient:
         command.values = list(values)
         command.speed_rate = 1.0
         return command
+
+    def direct(self, refs):
+        cmd = self.message(12)
+        cmd.identity.valid_for_ns = cmd.identity.generated_ns = 0
+        cmd.direct_refs = list(refs)
+        self.publisher.publish(cmd)
 
     def stream(self, names, values):
         self.publisher.publish(self.message(0, names, values))
@@ -61,7 +68,7 @@ class HostClient:
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('host')
-    parser.add_argument('action', choices=['stream', 'submit', 'stop', 'recover', 'state'])
+    parser.add_argument('action', choices=['stream', 'submit', 'stop', 'recover', 'state', 'direct', 'estop'])
     parser.add_argument('targets', nargs='*', metavar='joint=value')
     args = parser.parse_args()
     rclpy.init()
@@ -70,7 +77,7 @@ def main():
         client = HostClient(node, args.host)
         pairs = [s.split('=', 1) for s in args.targets]
         names, values = [p[0] for p in pairs], [float(p[1]) for p in pairs]
-        if args.action in ('stream', 'state'):
+        if args.action in ('stream', 'state', 'direct'):
             deadline = time.monotonic() + 8
             while client.state is None or not client.publisher.get_subscription_count():
                 if time.monotonic() >= deadline:
@@ -79,8 +86,16 @@ def main():
             if args.action == 'state':
                 print(client.state)
             else:
-                client.stream(names, values)
+                if args.action == 'direct':
+                    client.direct([InterfaceReference(resource=n, channel=0, value=v)
+                                   for n, v in zip(names, values)])
+                else:
+                    client.stream(names, values)
                 client.publisher.wait_for_all_acked(rclpy.duration.Duration(seconds=1))
+        elif args.action == 'estop':
+            response = client.call(client.estop, EmergencyStop.Request(enable=True))
+            print(response.message)
+            return int(not response.success)
         elif args.action == 'recover':
             response = client.recover()
             print(response)

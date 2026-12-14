@@ -1,0 +1,74 @@
+cmd_timeout_s: 0.25
+joints:
+  left_joint1:
+    min_pos: -2.824
+    max_pos: 2.824
+    max_vel: 3.0
+    max_effort: 0.0
+    max_step_delta: 0.002
+  left_joint2:
+    min_pos: -0.209
+    max_pos: 3.508
+    max_vel: 3.0
+    max_effort: 0.0
+    max_step_delta: 0.002
+  left_joint3:
+    min_pos: -3.193
+    max_pos: 0.0
+    max_vel: 3.0
+    max_effort: 0.0
+    max_step_delta: 0.002
+  left_joint4:
+    min_pos: -1.71
+    max_pos: 1.71
+    max_vel: 3.0
+    max_effort: 0.0
+    max_step_delta: 0.002
+  left_joint5:
+    min_pos: -1.71
+    max_pos: 1.71
+    max_vel: 3.0
+    max_effort: 0.0
+    max_step_delta: 0.002
+  left_joint6:
+    min_pos: -2.856
+    max_pos: 2.856
+    max_vel: 3.0
+    max_effort: 0.0
+    max_step_delta: 0.002
+  right_joint1:
+    min_pos: -2.824
+    max_pos: 2.824
+    max_vel: 3.0
+    max_effort: 0.0
+    max_step_delta: 0.002
+  right_joint2:
+    min_pos: -0.209
+    max_pos: 3.508
+    max_vel: 3.0
+    max_effort: 0.0
+    max_step_delta: 0.002
+  right_joint3:
+    min_pos: -3.193
+    max_pos: 0.0
+    max_vel: 3.0
+    max_effort: 0.0
+    max_step_delta: 0.002
+  right_joint4:
+    min_pos: -1.71
+    max_pos: 1.71
+    max_vel: 3.0
+    max_effort: 0.0
+    max_step_delta: 0.002
+  right_joint5:
+    min_pos: -1.71
+    max_pos: 1.71
+    max_vel: 3.0
+    max_effort: 0.0
+    max_step_delta: 0.002
+  right_joint6:
+    min_pos: -2.856
+    max_pos: 2.856
+    max_vel: 3.0
+    max_effort: 0.0
+    max_step_delta: 0.002

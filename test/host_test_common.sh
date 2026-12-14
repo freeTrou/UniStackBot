@@ -3,7 +3,7 @@ test_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 start_host() {
   host_log=$(mktemp /tmp/unistackbot_host_XXXXXX.log)
   echo "launch $* ($host_log)"
-  setsid ros2 launch unistackbot_bringup host.launch.py "$@" >"$host_log" 2>&1 &
+  setsid ros2 launch unistackbot_bringup robot.launch.py "$@" >"$host_log" 2>&1 &
   host_pid=$!
   trap stop_host EXIT
 }

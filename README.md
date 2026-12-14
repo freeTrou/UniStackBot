@@ -1,6 +1,6 @@
 # UniStackBot
 
-UniStackBot 是面向 ROS 2 Humble 的多形态实时控制框架。上层程序把关节目标发给 `AlgorithmHost`，宿主通过 ABI v3 加载 C++ 算法插件，再把参考值写入 ros2_control 接口。Piper 的运动学仿真和 MuJoCo 共用同一个客户端；StationLite 可以把左右臂分别交给两个宿主，也可以在运行时把 12 个位置接口原子交接给一个宿主。
+UniStackBot 是面向 ROS 2 Humble 的多形态实时控制框架。上层程序把关节目标发给 `AlgorithmHost`，宿主通过 ABI v4 加载 C++ 算法插件，再把参考值写入 ros2_control 接口。Piper 的运动学仿真和 MuJoCo 共用同一个客户端；StationLite 可以把左右臂分别交给两个宿主，也可以在运行时把 12 个位置接口原子交接给一个宿主。
 
 ```mermaid
 flowchart TD
@@ -125,7 +125,7 @@ sudo ip link set lo multicast on
 source /opt/ros/humble/setup.bash
 colcon build --packages-skip mos_compat
 source install/setup.bash
-ros2 launch unistackbot_bringup host.launch.py robot:=piper backend:=mock
+ros2 launch unistackbot_bringup robot.launch.py robot:=piper backend:=mock
 ```
 
 在第二个终端进入同一目录并加载安装环境。下面的目标依次控制六个转动关节（rad）和夹爪（m）。
@@ -147,6 +147,26 @@ bash test/verify_host_morphology_switch.sh
 ```
 
 第一条验证双后端跟踪、制动及模拟失鲜恢复。第二条验证左右臂独立运动、双向热切、接口所有权与交接处的位置连续性。真机入口需要已标定的 RobotSystem 配方。见[后端切换指南](docs/guides/sim2real_backend_guide.md)。
+
+### 外部算法接入
+
+在第一个终端启动外部宿主，在第二个终端运行闭环示例。示例读取实测位置，连续发送直通参考，跟踪到位后退出。
+
+```bash
+ros2 launch unistackbot_bringup robot.launch.py robot:=piper backend:=mock algorithm_mode:=external state_publish_rate_hz:=200
+# 第二个终端，先 source install/setup.bash
+ros2 run unistackbot_demo demo_external_algorithm.py --host piper_external_host --target 0.15
+```
+
+| 接口 | 行为 |
+|---|---|
+| `/<host>/state` | `observation_values` 与名称、有效位和时间戳按绑定行对齐，发布频率默认 50 Hz，最高 500 Hz |
+| `/<host>/command` | 外部适配器受理 `cmd_type=12` 及命名 `direct_refs`。断流默认 0.25 秒后保持最后位置参考，速度、力矩参考归零 |
+| `/<host>/submit_command` | 事务请求须携带身份、单调时间戳及有效期 |
+| `/<host>/emergency_stop` 服务 | 预留钩子仅记录请求，返回 `success=false` 及预留说明。调用不会制动，也不会切断驱动使能 |
+| `/robot/emergency_stop` 话题 | `true` 记录整机请求，`false` 不解闩。逐资源策略为后续实现预留 |
+
+`bash test/verify_unified_access.sh` 可复测外部断流、预留接口和 Piper 内外宿主的双向热切。
 
 ## 包导航
 

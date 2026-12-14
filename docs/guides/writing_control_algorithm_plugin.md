@@ -60,7 +60,7 @@ private:
 }
 ```
 
-ABI v3 的 `Span<T>` 由指针和元素数构成；`MutableSpan<T>` 另有容量。输入缓冲只在本次调用内有效。周期输出由宿主预分配，先检查 capacity，再填元素并写实际 count。需要长期保存的配置在 configure 阶段复制。能力声明返回的视图须由插件持有至停用。step 中避免分配、扩容、阻塞和保存槽指针。
+ABI v4 的 `Span<T>` 由指针和元素数构成；`MutableSpan<T>` 另有容量。输入缓冲只在本次调用内有效。周期输出由宿主预分配，先检查 capacity，再填元素并写实际 count。需要长期保存的配置在 configure 阶段复制。能力声明返回的视图须由插件持有至停用。step 中避免分配、扩容、阻塞和保存槽指针。
 
 ## 2. 独立检查锚点和容量
 
@@ -155,3 +155,11 @@ axis_host:
 ```
 
 `resource_index` 按去重后的命令资源顺序编号。示例只写 `{0,0}` 的位置锚点；扩展算法可分别通过 `{0,1}` 和 `{0,2}` 写速度和力矩。第二条观测绑定读取 `imu/angular_velocity.z`。仅需位置时可以只认领 position。真机部署使用 strict 并导出每个观测资源的两个健康接口。见[后端切换指南](sim2real_backend_guide.md)。
+
+## 通过外部进程提供参考
+
+`external_algorithm_adapter` 在宿主内将 ROS 名称解析后的参考交给 ABI v4。外部节点订阅 `/<host>/state`，按观测绑定行读取 `observation_values`、有效位和时间戳。一个资源可以有多行，须按配置辨别位置、速度及传感器分量。
+
+向 `/<host>/command` 发布类型 12。每个 `direct_refs` 元素包含资源名、通道（0 位置、1 速度、2 力矩）、标量元素号 0、有限值及 `feedforward` 标志。同一帧每个接口只能出现一次。反馈和前馈参考都受相同的幅值与步长约束。配置在 `joints.<resource>` 下声明 `min_pos`、`max_pos`、`max_vel`、`max_effort` 和 `max_step_delta`。随仓 Piper 示例认领位置接口，力矩限值为零。
+
+流式时间戳缺省使用宿主单调时钟，TTL 缺省使用 `stream_default_ttl_ms`（500 ms）。`cmd_timeout_s` 独立控制断流后的保持，超时后须收到新目标才继续运动。失鲜保护另需有效观测并调用 recover。源代码示例见 [demo_external_algorithm.py](../../unistackbot_demo/scripts/demo_external_algorithm.py)。

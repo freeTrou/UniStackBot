@@ -30,8 +30,18 @@ def setup(context):
         raise ValueError(f'{robot} has no split host configuration')
     active = ([h for h in hosts if h != 'dual_arm_host'] if mode == 'split' else
               ['dual_arm_host'] if 'dual_arm_host' in hosts else hosts)
+    external = arg('algorithm_mode') == 'external'
+    if 'piper_external_host' in hosts:
+        active = ['piper_external_host' if external else 'piper_host']
     for name in hosts:
         params = config[name]['ros__parameters']
+        if external and robot == 'stationlite':
+            params['algorithm'] = 'external_algorithm_adapter'
+            params['private_config_path'] = 'stationlite_external_algorithm.yaml'
+        if name in active and arg('algorithm'):
+            params['algorithm'] = arg('algorithm')
+        if arg('state_publish_rate_hz'):
+            params['state_publish_rate_hz'] = float(arg('state_publish_rate_hz'))
         params['private_config_path'] = str(config_dir / params['private_config_path'])
         params['health_source_mode'] = 'strict' if backend in ('mock', 'real') else 'derived_from_host_clock'
 
@@ -89,6 +99,9 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('robot'),
         DeclareLaunchArgument('backend', default_value='mock', choices=['mock','mujoco','gz','real']),
+        DeclareLaunchArgument('algorithm_mode', default_value='internal', choices=['internal','external']),
+        DeclareLaunchArgument('algorithm', default_value=''),
+        DeclareLaunchArgument('state_publish_rate_hz', default_value=''),
         DeclareLaunchArgument('mode', default_value='single', choices=['single','split']),
         DeclareLaunchArgument('real_description', default_value=''),
         DeclareLaunchArgument('use_rviz', default_value='false', choices=['true','false']),

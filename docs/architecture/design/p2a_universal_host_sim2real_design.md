@@ -109,11 +109,11 @@ command_bindings:
 | **多通道命令** | 支持 `pos`/`vel`/`eff` 及组合 | `SimControlHardware` 放开 URDF 声明的 `pos`/`vel`/`eff` 及组合（`vel` 积分位置、`eff` 透传回状态） | 舵轮底盘、力控臂、RL 策略在 Sim 与 Real 共用同一份 `AlgorithmHost` 配置 |
 | **延迟与断流注入** | 物理总线自带延迟与偶发断流 | `SimControlHardware` 提供默认关闭（0）的 `cmd_delay_cycles`、`state_delay_cycles` 与按关节失鲜注入服务 `/sim_control/set_feedback_valid` | 在纯仿真阶段即可提前压测 VLA/RL 延迟鲁棒性与断流保护锁存/恢复 |
 | **运动权限门控** | `motion: false` 禁用轴锚定实测位保持 | `SimControlHardware` 对齐 `<param name="motion">` 语义（未显式声明时默认 `true` 兼容现有 URDF） | 半机使能调试在仿真与真机语义一致 |
-| **一参切后端** | `backend:=real` | `backend:=mock \| mujoco \| gz` | 通用 `host.launch.py`：同一配置、同一插件、同一上层脚本零改动切换 |
+| **一参切后端** | `backend:=real` | `backend:=mock \| mujoco \| gz` | 通用 `robot.launch.py`：同一配置、同一插件、同一上层脚本零改动切换 |
 
 ---
 
 ## 5. 分批执行计划
 
 - **P2-A1**（[codex_p2a1_abi_v3_and_universal_host_task.md](../plans/codex_p2a1_abi_v3_and_universal_host_task.md)）：ABI v3 可配置容量契约 + `AlgorithmRuntime` Arena + `AlgorithmHost` 多通道/非关节观测/`health_source_mode` + `joint_position_adapter` 同步升级 + 60 轴/多通道/IMU 离线 TSan 单测。
-- **P2-A2**（[codex_p2a2_sim2real_parity_and_demos_task.md](../plans/codex_p2a2_sim2real_parity_and_demos_task.md)）：`SimControlHardware` Sim2Real 同构升级 + 通用 `host.launch.py` + `piper`（mock/MuJoCo 同构 + 失鲜保护恢复）与 `stationlite`（分开双宿主 ↔ 合一单宿主热切）两条零外部依赖官方闭环验证。
+- **P2-A2**（[codex_p2a2_sim2real_parity_and_demos_task.md](../plans/codex_p2a2_sim2real_parity_and_demos_task.md)）：`SimControlHardware` Sim2Real 同构升级 + 通用 `robot.launch.py` + `piper`（mock/MuJoCo 同构 + 失鲜保护恢复）与 `stationlite`（分开双宿主 ↔ 合一单宿主热切）两条零外部依赖官方闭环验证。

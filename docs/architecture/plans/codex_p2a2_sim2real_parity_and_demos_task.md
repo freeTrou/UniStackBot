@@ -5,7 +5,7 @@
 > **设计依据**：[p2a_universal_host_sim2real_design.md](../design/p2a_universal_host_sim2real_design.md)  
 > **核心目标**：
 > 1. 升级 `SimControlHardware`，使其在健康度接口、多通道命令、延迟/失鲜故障注入和 `motion` 门控上与真机 `RobotSystem` 严格同构；
-> 2. 落地一参切后端通用入口 `unistackbot_bringup/launch/host.launch.py`；
+> 2. 落地一参切后端通用入口 `unistackbot_bringup/launch/robot.launch.py`；
 > 3. 跑通仓内零外部依赖的双官方闭环：**`piper` Sim2Real 同构（mock + MuJoCo + 失鲜保护恢复）** 与 **`stationlite` 分开双宿主 ↔ 合一单宿主运行期热切换**。
 
 ---
@@ -36,7 +36,7 @@
 
 ## 2. 阶段二：一参切后端通用入口与机型 `AlgorithmHost` 配置
 
-1. **新增通用入口 `unistackbot_bringup/launch/host.launch.py`**：
+1. **新增通用入口 `unistackbot_bringup/launch/robot.launch.py`**：
    - 参数：`robot:=<机型>`（必填）、`backend:=mock|mujoco|gz|real`（默认 `mock`）、`mode:=single|split`（默认 `single`，供双臂 `stationlite` 演示分开/合一）、`use_rviz:=false`。
    - 关键约束：**同一份 `AlgorithmHost` 参数文件、同一份算法插件、同一套外部话题/服务名**，仅随 `backend` 自动切换硬件层与 `health_source_mode`（`mock`/`real` 走 `strict`，`mujoco`/`gz` 走 `derived_from_host_clock`）。
 2. **新增仓内参考配置（住 `unistackbot_bringup/config/`）**：
@@ -52,11 +52,11 @@
    - 封装对 `AlgorithmHost` 的极薄客户端（面向 VLA/RL 高频 `~/command` 点流 + 事务 `~/submit_command` + 状态 `~/state` + `~/recover`），**不含任何 `if is_sim` 分支**。
 2. **新增端到端自动验收脚本**：
    - **`test/verify_host_sim2real.sh`**（闭环 1 · `piper`）：
-     1. 起 `host.launch.py robot:=piper backend:=mock`，运行 `demo_host_client.py` 验证流式目标跟踪 + `kStop` 制动 + `~/recover`；
+     1. 起 `robot.launch.py robot:=piper backend:=mock`，运行 `demo_host_client.py` 验证流式目标跟踪 + `kStop` 制动 + `~/recover`；
      2. 调用 `/sim_control/set_feedback_valid` 注入失鲜，断言 `AlgorithmHost` 进入保护锁存、普通命令被拒、恢复有效并调用 `~/recover` 后恢复正常；
-     3. 切 `host.launch.py robot:=piper backend:=mujoco`（**同一份客户端脚本零改动**），验证 `piper` 在 MuJoCo 物理动力学下同样跟踪到位与急停恢复通过！
+     3. 切 `robot.launch.py robot:=piper backend:=mujoco`（**同一份客户端脚本零改动**），验证 `piper` 在 MuJoCo 物理动力学下同样跟踪到位与急停恢复通过！
    - **`test/verify_host_morphology_switch.sh`**（闭环 2 · `stationlite`）：
-     1. 起 `host.launch.py robot:=stationlite backend:=mock`，先激活分开模式（`left_arm_host` + `right_arm_host`），分别独立下发左右臂目标并断言互不干扰、各自到位；
+     1. 起 `robot.launch.py robot:=stationlite backend:=mock`，先激活分开模式（`left_arm_host` + `right_arm_host`），分别独立下发左右臂目标并断言互不干扰、各自到位；
      2. 通过官方 `ros2 control switch_controllers --deactivate left_arm_host right_arm_host --activate dual_arm_host` 原子热切到合一模式，验证单宿主 12 轴协同运动到位；
      3. 再热切回分开模式，验证资源交接无冲突、无跳变、零崩溃！
 
@@ -66,7 +66,7 @@
 
 建议拆为 3 笔本地提交（在 `unistackbot_22.04`）：
 1. `feat(sim_control): 对齐 SimControlHardware 健康接口、多通道命令与延迟/失鲜注入`
-2. `feat(bringup): 新增一参切后端 host.launch.py 及 piper/stationlite 宿主配置`
+2. `feat(bringup): 新增一参切后端 robot.launch.py 及 piper/stationlite 宿主配置`
 3. `feat(demo,test): 新增极薄宿主客户端与 Sim2Real 同构及分开/合一热切端到端验收`
 
 ### 必跑验收命令

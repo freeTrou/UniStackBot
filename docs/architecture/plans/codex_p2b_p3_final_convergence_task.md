@@ -68,7 +68,7 @@
    - 一张清晰架构图与 21 包精简总表（`unistackbot_common` + 19 纯框架包 + 1 产品示范包 `mos_compat`）；
    - **5 分钟 Quickstart**：
      - 纯框架构建：`colcon build --packages-skip mos_compat`
-     - 一参切后端运行：`ros2 launch unistackbot_bringup host.launch.py robot:=piper backend:=mock`（及 `backend:=mujoco`）
+     - 一参切后端运行：`ros2 launch unistackbot_bringup robot.launch.py robot:=piper backend:=mock`（及 `backend:=mujoco`）
      - 上层控制与双闭环验证：`demo_host_client.py`、`test/verify_host_sim2real.sh`、`test/verify_host_morphology_switch.sh`；
    - 清晰文档导航链接。
 2. **新增 2 篇开发者实战指南（零内部暗语，可直接照抄落地）**：

@@ -8,7 +8,7 @@
 
 - **UniStackBot** 是面向 **ROS 2 Humble / C++17 / `ros2_control`** 的通用多形态实时控制框架。
 - **核心理念**：
-  1. **形态盲、流派盲**：框架不包办所有算法，而是定义标准契约（`ControlAlgorithm` ABI v3）与通用运行宿主（`AlgorithmHost`）。
+  1. **形态盲、流派盲**：框架不包办所有算法，而是定义标准契约（`ControlAlgorithm` ABI v4）与通用运行宿主（`AlgorithmHost`）。
   2. **分开与合一统一机制**：分开的部位算法（臂 / 腰 / 底盘 / 末端）= 多个 `AlgorithmHost` 实例认领互斥资源；全身协同 / VLA / RL 策略 = 单个 `AlgorithmHost` 实例认领整机资源；运行期通过 `ros2_control` 原生 `switch_controllers` 原子热切换。
   3. **Sim-to-Real 双后端同构**：同一套上层算法/客户端通过同一套 `AlgorithmHost` 与同构硬件接口流向 **仿真后端（Mock / MuJoCo / Gazebo）** 或 **真机后端（`RobotSystem`）**，通过一参切换 `backend:=mock|mujoco|gz|real`，上层代码零 `if (is_sim)`。
 
@@ -32,12 +32,12 @@
 ### B. 纯通用框架域（19 包，`colcon build --packages-skip mos_compat` 独立构建）
 - **契约与算法**：
   - `unistackbot_interface`：ROS 2 消息 / 服务 / Action 单一事实源；
-  - `unistackbot_algorithm`：轻契约 SDK（`ControlAlgorithm` **ABI v3**、`IkSolver`、`urdf_fk`、`WholeBodySolver`、`ChassisSolver`；`control/` 严格零 ROS、零 `std::vector`）；
+  - `unistackbot_algorithm`：轻契约 SDK（`ControlAlgorithm` **ABI v4**、`IkSolver`、`urdf_fk`、`WholeBodySolver`、`ChassisSolver`；`control/` 严格零 ROS、零 `std::vector`）；
   - `unistackbot_algorithm_solvers`：纯通用/开源实现（`joint_position_adapter`、`analytic_piper`、`analytic_stationlite`、`trac_ik_solver`、`dualarm_dls`、`n_steer`）。
 - **控制、描述与编排**：
   - `unistackbot_controller`：`AlgorithmHost` + `AlgorithmRuntime`（`SlotArena` 三槽预分配零拷贝交接）以及既有通用控制器/广播器（`joint_stream_controller`、`cartesian_motion_controller`、`whole_body_controller`、`base_velocity_controller`、`uni_joint_state_broadcaster`、`ee_state_broadcaster`）；
   - `unistackbot_description`：仓内开源参考机型 `arms/{piper,stationlite,arm7_test}`（`mobile_manipulators/` 与 `humanoids/` 以 `.gitkeep` 占位；**本仓不内置 MOS URDF/mesh**）；
-  - `unistackbot_bringup`：通用入口 `host.launch.py`、`sim.launch.py`、`control.launch.py`、`supervisor_node`、通用 `deploy/2` 装配器 `recipe_assembly.py` / `deploy_assemble.py`；
+  - `unistackbot_bringup`：通用入口 `robot.launch.py`、`sim.launch.py`、`control.launch.py`、`supervisor_node`、通用 `deploy/2` 装配器 `recipe_assembly.py` / `deploy_assemble.py`；
   - `unistackbot_moveit_config`、`unistackbot_demo`（含后端无关客户端 `demo_host_client.py`）、`unistackbot_tool`（MCAP 录制 `record_verify.sh` v1.2，自动发现活跃 `AlgorithmHost` 话题）。
 - **真机总线与硬件抽象（零 ROS 底层 + 单一 ROS 组合根）**：
   - `unistackbot_protocol`、`unistackbot_statemachine`、`unistackbot_bus`（`MasterBase` + 工厂）；
@@ -54,7 +54,7 @@
 ## 3. 核心契约与实时安全红线
 
 1. **单一管理**：一台机器人一套官方 `controller_manager` / `resource_manager`；`RobotSystem` 是总线整机快照唯一读者。
-2. **ABI v3 运行期可配置容量**：`ObservationView`、`CycleOutput`、`AlgorithmCommand`、`AlgorithmCapabilities` 使用标准布局、平凡可复制的 `Span<T>` / `MutableSpan<T>`（无 `32/128/96` 硬编码天花板）；所有槽池由 `AlgorithmRuntime` 在非 RT `configure()` 按实际配置（或 YAML `capacity.*`）一次性预分配，进入 `ACTIVE` 后零 `malloc`、零数组拷贝、零竞争。
+2. **ABI v4 运行期可配置容量**：`ObservationView`、`CycleOutput`、`AlgorithmCommand`、`AlgorithmCapabilities` 使用标准布局、平凡可复制的 `Span<T>` / `MutableSpan<T>`（无 `32/128/96` 硬编码天花板）；所有槽池由 `AlgorithmRuntime` 在非 RT `configure()` 按实际配置（或 YAML `capacity.*`）一次性预分配，进入 `ACTIVE` 后零 `malloc`、零数组拷贝、零竞争。
 3. **RT / 非 RT 严格隔离**：
    - `ControlAlgorithm` 五方法由 `AlgorithmRuntime` 单一非 RT 线程串行调用；
    - RT `update()` 仅做无锁三槽快照交接，严禁等待、`join`、析构或动态分配；
@@ -88,7 +88,7 @@ bash unistackbot_algorithm_solvers/control_plugins/test/run_joint_position_test.
 bash unistackbot_controller/algorithm_host/test/run_slot_runtime_test.sh
 
 # 4. 一参切后端运行与双官方闭环验收（需先 source install/setup.bash）
-ros2 launch unistackbot_bringup host.launch.py robot:=piper backend:=mock   # 或 backend:=mujoco
+ros2 launch unistackbot_bringup robot.launch.py robot:=piper backend:=mock   # 或 backend:=mujoco
 bash test/verify_host_sim2real.sh              # Piper mock + MuJoCo 同构 + 失鲜保护恢复
 bash test/verify_host_morphology_switch.sh     # StationLite 分开双宿主 ↔ 合一单宿主热切
 bash test/smoke_sim_control.sh                 # /sim_control 冒烟回归
@@ -116,3 +116,7 @@ bash test/smoke_sim_control.sh                 # /sim_control 冒烟回归
 - Sim-to-Real 双后端与 MCAP 指南：[docs/guides/sim2real_backend_guide.md](docs/guides/sim2real_backend_guide.md)
 - 执行任务单索引：[docs/architecture/plans/README.md](docs/architecture/plans/README.md)
 - 全部专题资料：[docs/README.md](docs/README.md)
+
+### 宿主入口和急停扩展
+
+`robot.launch.py` 用 `algorithm_mode:=internal|external` 选择首个激活的宿主。ABI v4 的 `direct_refs` 由队列槽持有。流式 TTL 缺省仅用于 command 话题。单宿主 emergency_stop 服务与整机广播均为预留接口，服务须明确报告尚未执行停机。广播 false 不解闩。扩展钩子必须保持驱动使能，按命令资源装配 `hold_position`、`zero_velocity`、`zero_effort` 或 `delegate_to_algorithm`。
