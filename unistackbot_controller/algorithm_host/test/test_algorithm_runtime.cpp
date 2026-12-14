@@ -279,7 +279,7 @@ int main(int argc, char ** argv)
 		resume.request_id.bytes[i] = static_cast<uint8_t>(0xF0 + i);   // 非零身份 (适配器拒全零)
 	}
 	resume.valid_for_ns = 100000000ULL;
-	const auto rticket = rt.submitAsync(resume);
+	const auto rticket = rt.submitAsync(resume, 777);
 	CHECK(rt.waitAdmission(rticket, 2000, m));
 	CHECK(m.admission.kind == unistackbot_algorithm::AdmissionKind::kAccepted);
 

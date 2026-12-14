@@ -94,9 +94,73 @@ void checkPolicyAndRate(double hz, Names policies, bool valid)
 	options.automatically_declare_parameters_from_overrides(true);
 	options.parameter_overrides({
 		rclcpp::Parameter("algorithm", "host_probe"), rclcpp::Parameter("private_config_path", "probe"),
-		rclcpp::Parameter("command_resources", Names{"arm", "wheel", "wrist", "hand"}),
+		rclcpp::Parameter("command_bindings.resource", Names{"arm", "wheel", "wrist", "hand"}),
+		rclcpp::Parameter("command_bindings.channel", Names{"position", "velocity", "effort", "position"}),
+		rclcpp::Parameter("health_source_mode", "derived_from_host_clock"),
+		rclcpp::Parameter("observation_bindings.resource", Names{"arm","hand"}),
+		rclcpp::Parameter("observation_bindings.kind", Names{"position","position"}),
+		rclcpp::Parameter("observation_bindings.unit", Names{"rad","rad"}),
 		rclcpp::Parameter("estop_policies", policies), rclcpp::Parameter("state_publish_rate_hz", hz)});
 	assert((host.init("policy_probe", "", options) == return_type::OK) == valid);
+	if (!valid) return;
+	rclcpp_lifecycle::State state;
+	assert(host.on_configure(state) == CallbackReturn::SUCCESS);
+	double arm = .25, hand = .3;
+	StateInterface a("arm","position",&arm), h("hand","position",&hand);
+	std::array<double,4> refs{};
+	CommandInterface c0("arm","position",&refs[0]), c1("wheel","velocity",&refs[1]),
+		c2("wrist","effort",&refs[2]), c3("hand","position",&refs[3]);
+	std::vector<LoanedCommandInterface> cmd;
+	for (auto * item : {&c0,&c1,&c2,&c3}) cmd.emplace_back(*item);
+	std::vector<LoanedStateInterface> input;
+	input.emplace_back(a);
+	input.emplace_back(h);
+	host.assign_interfaces(std::move(cmd),std::move(input));
+	assert(host.on_activate(state) == CallbackReturn::SUCCESS);
+	auto node = std::make_shared<rclcpp::Node>("policy_client");
+	rclcpp::executors::SingleThreadedExecutor executor;
+	executor.add_node(node);
+	executor.add_node(host.get_node()->get_node_base_interface());
+	using namespace std::chrono_literals;
+	using namespace unistackbot_interface::srv;
+	auto stop = node->create_client<EmergencyStop>("/policy_probe/emergency_stop");
+	auto recover = node->create_client<Recover>("/policy_probe/recover");
+	auto submit = node->create_client<SubmitCommand>("/policy_probe/submit_command");
+	auto call = [&](auto client, auto request) {
+		assert(client->wait_for_service(2s));
+		auto future = client->async_send_request(request);
+		assert(executor.spin_until_future_complete(future,2s) == rclcpp::FutureReturnCode::SUCCESS);
+		return future.get();
+	};
+	auto update = [&] {
+		assert(host.update(rclcpp::Time(0),rclcpp::Duration::from_seconds(.002)) == return_type::OK);
+	};
+	auto until = std::chrono::steady_clock::now() + 2s;
+	while (refs[0] != 7) { assert(std::chrono::steady_clock::now() < until); update(); }
+	auto req = std::make_shared<EmergencyStop::Request>();
+	req->enable = true;
+	assert(call(stop,req)->success);
+	update();
+	assert(refs[0] == arm && refs[1] == 0 && refs[2] == 0);
+	arm = .27;
+	assert(call(stop,req)->success);
+	until = std::chrono::steady_clock::now() + 2s;
+	while (refs[3] != .6) { assert(std::chrono::steady_clock::now() < until); update(); }
+	update();
+	assert(refs[0] == .25 && refs[1] == 0 && refs[2] == 0);
+	assert(call(submit,std::make_shared<SubmitCommand::Request>())->reason_code == 13);
+	auto broadcast = node->create_publisher<std_msgs::msg::Bool>("/robot/emergency_stop",10);
+	broadcast->publish(std_msgs::msg::Bool{});
+	executor.spin_some();
+	assert(!call(recover,std::make_shared<Recover::Request>())->accepted);
+	req->enable = false;
+	assert(call(stop,req)->success);
+	assert(call(submit,std::make_shared<SubmitCommand::Request>())->reason_code == 13);
+	assert(call(recover,std::make_shared<Recover::Request>())->accepted);
+	until = std::chrono::steady_clock::now() + 2s;
+	while (refs[0] != 7) { assert(std::chrono::steady_clock::now() < until); update(); }
+	assert(host.on_deactivate(state) == CallbackReturn::SUCCESS);
+	host.release_interfaces();
 }
 void checkLegacyClaims()
 {
@@ -120,6 +184,7 @@ int main(int argc, char ** argv)
 	rclcpp::init(argc, argv);
 	checkLegacyClaims();
 	checkPolicyAndRate(500, {"hold_position","zero_velocity","zero_effort","delegate_to_algorithm"}, true);
+	checkPolicyAndRate(500, {"zero_velocity","zero_velocity","zero_effort","delegate_to_algorithm"}, false);
 	checkPolicyAndRate(0, {}, false);
 	checkPolicyAndRate(501, {}, false);
 	checkPolicyAndRate(50, {"hold_position"}, false);

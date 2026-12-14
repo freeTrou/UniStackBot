@@ -191,10 +191,11 @@ bool AlgorithmRuntime::deactivate(const DeactivateRequest & request, std::string
 	return true;
 }
 
-bool AlgorithmRuntime::rtTakeOutput(CycleOutput & dst)
+bool AlgorithmRuntime::rtTakeOutput(CycleOutput & dst, std::uint64_t * stop_generation)
 {
 	const auto * slot = out_ch_.take();
 	if (!slot) return false;
+	if (stop_generation) *stop_generation = slot->stop_generation;
 	dst = slot->meta;
 	return true;
 }
@@ -204,7 +205,8 @@ void AlgorithmRuntime::setHostStopTransaction(std::uint64_t tx_id)
 	host_stop_tx_.store(tx_id, std::memory_order_release);
 }
 
-std::uint64_t AlgorithmRuntime::submitAsync(const AlgorithmCommand & cmd)
+std::uint64_t AlgorithmRuntime::submitAsync(const AlgorithmCommand & cmd,
+	std::uint64_t recovery_generation)
 {
 	std::lock_guard<std::mutex> lk(mailbox_mu_);
 	const auto tail = tail_.load(std::memory_order_relaxed);
@@ -223,6 +225,7 @@ std::uint64_t AlgorithmRuntime::submitAsync(const AlgorithmCommand & cmd)
 	auto & entry = commands_[tail % commands_.size()];
 	entry.assign(cmd);
 	entry.ticket = ticket;
+	entry.recovery_generation = recovery_generation;
 	tail_.store(tail + 1, std::memory_order_release);
 	return ticket;
 }
@@ -260,6 +263,7 @@ bool AlgorithmRuntime::queryReceipt(const unistackbot_algorithm::Uuid & request_
 
 void AlgorithmRuntime::workerMain()
 {
+	std::uint64_t stop_generation = 0;
 	CycleInput input{};
 	input.actual_dt_s = dt_s_;
 
@@ -284,7 +288,7 @@ void AlgorithmRuntime::workerMain()
 				std::chrono::duration_cast<std::chrono::nanoseconds>(cycle_start.time_since_epoch())
 					.count());
 			const Admission a = plugin_raw_->submit(stop, input.observation);
-			(void)a;   // epoch 权威值随下一拍 output_epoch 交付 (适配器受理自增)
+			if (a.kind == AdmissionKind::kAccepted) stop_generation = tx;
 		}
 		// ② 命令队列排空 (有界: 每循环至多 8 条, 余量下循环续)
 		for (int n = 0; n < 8; ++n)
@@ -296,7 +300,20 @@ void AlgorithmRuntime::workerMain()
 			}
 			const auto & entry = commands_[head % commands_.size()];
 			const auto ticket = entry.ticket;
-			const Admission a = submitCommand(entry.cmd, input.observation);
+			const bool resume = entry.cmd.type == unistackbot_algorithm::CommandType::kResume;
+			Admission a{AdmissionKind::kRejected, unistackbot_algorithm::AdmissionReason::kSoftStop, 0, false};
+			// Only /recover for this exact stop may resume. A queued client Resume
+			// or a rejected plugin Stop must never reopen the command path.
+			if (entry.recovery_generation == stop_generation &&
+				(!stop_generation || (resume && !tx && input.observation.anchor_valid)))
+				a = submitCommand(entry.cmd, input.observation);
+			if (stop_generation && resume && a.kind == AdmissionKind::kAccepted) {
+				// Discard the braking trajectory and re-anchor on the worker's latest snapshot.
+				if (plugin_raw_->activate(input.observation).code == unistackbot_algorithm::Status::kOk)
+					stop_generation = 0;
+				else
+					a = {AdmissionKind::kRejected, unistackbot_algorithm::AdmissionReason::kNotReady, 0, false};
+			}
 			head_.store(head + 1, std::memory_order_release);
 			std::lock_guard<std::mutex> lk(mailbox_mu_);
 			auto & r = receipts_[ticket % receipts_.size()];
@@ -311,6 +328,7 @@ void AlgorithmRuntime::workerMain()
 		// ④ 单一串行 step (同版快照进出)
 		auto & slot = out_ch_.write();
 		slot.prepare();
+		slot.stop_generation = stop_generation;
 		auto & out = slot.meta;
 		const auto sr = plugin_raw_->step(input, out);
 		if (!slot.valid() || sr == unistackbot_algorithm::StepResult::kFault)

@@ -91,6 +91,7 @@ controller_interface::CallbackReturn AlgorithmHost::on_init()
 		channels.assign(resources.size(), command_iface_);
 	}
 	get_str("health_source_mode", health_mode_, "strict");
+	strict_health_ = health_mode_ == "strict";
 	obs_interfaces_ = get_vec("observation_bindings.interface");
 	if (obs_interfaces_.empty()) obs_interfaces_.resize(obs_res_.size());
 	if (resources.empty() || channels.size() != resources.size() ||
@@ -115,9 +116,19 @@ controller_interface::CallbackReturn AlgorithmHost::on_init()
 	}
 	if (!estop_policies_.empty() && estop_policies_.size() != joints_.size())
 		return controller_interface::CallbackReturn::ERROR;
-	for (const auto & policy : estop_policies_)
-		if (policy != "hold_position" && policy != "zero_velocity" && policy != "zero_effort" &&
-			policy != "delegate_to_algorithm") return controller_interface::CallbackReturn::ERROR;
+	const std::array<std::string, 4> names{"hold_position", "zero_velocity", "zero_effort", "delegate_to_algorithm"};
+	for (std::size_t j = 0; j < routes_.size(); ++j) {
+		std::size_t index = 0;
+		if (estop_policies_.empty()) {
+			while (index < 3 && routes_[j][index] < 0) ++index;
+		} else {
+			index = std::find(names.begin(), names.end(), estop_policies_[j]) - names.begin();
+			if (index == names.size() || (index < 3 && routes_[j][index] < 0))
+				return controller_interface::CallbackReturn::ERROR;
+		}
+		policies_.push_back(static_cast<EstopPolicy>(index));
+		delegated_ |= policies_.back() == EstopPolicy::Delegate;
+	}
 	obs_names_ = obs_res_;
 	return controller_interface::CallbackReturn::SUCCESS;
 }
@@ -140,13 +151,19 @@ controller_interface::InterfaceConfiguration AlgorithmHost::state_interface_conf
 	};
 	for (std::size_t i = 0; i < obs_res_.size(); ++i) {
 		add(obs_res_[i] + "/" + obs_interfaces_[i]);
-		if (health_mode_ == "strict") {
+		if (strict_health_) {
 			add(obs_res_[i] + "/feedback_valid");
 			add(obs_res_[i] + "/feedback_stamp");
 		}
 	}
-	for (std::size_t i = 0; i < joints_.size(); ++i)
-		if (routes_[i][0] >= 0) add(joints_[i] + "/position");
+	for (std::size_t i = 0; i < joints_.size(); ++i) {
+		if (routes_[i][0] < 0) continue;
+		add(joints_[i] + "/position");
+		if (strict_health_) {
+			add(joints_[i] + "/feedback_valid");
+			add(joints_[i] + "/feedback_stamp");
+		}
+	}
 	return conf;
 }
 
@@ -176,7 +193,7 @@ controller_interface::CallbackReturn AlgorithmHost::configureRuntime()
 		value = static_cast<std::size_t>(count);
 		return true;
 	};
-	if ((health_mode_ != "strict" && health_mode_ != "derived_from_host_clock") ||
+	if ((!strict_health_ && health_mode_ != "derived_from_host_clock") ||
 		!read_capacity("capacity.safety_resource_guard", capacity_.safety_resource_guard) ||
 		!read_capacity("capacity.command_queue_depth", capacity_.command_queue_depth) ||
 		!read_capacity("capacity.max_plan_results_per_cycle", capacity_.max_plan_results_per_cycle) ||
@@ -256,8 +273,7 @@ void AlgorithmHost::setupIo()
 	auto node = get_node();
 	estop_service_ = node->create_service<EmergencyStop>("~/emergency_stop",
 		[this](EmergencyStop::Request::SharedPtr req, EmergencyStop::Response::SharedPtr res) {
-			handleEmergencyStop(req->enable, res->message);
-			res->success = false;  // No physical stop has been executed.
+			res->success = handleEmergencyStop(req->enable, res->message);
 		});
 	estop_subscription_ = node->create_subscription<std_msgs::msg::Bool>(estop_topic_, 10,
 		[this](std_msgs::msg::Bool::SharedPtr msg) { onEmergencyStopTopic(msg->data); });
@@ -273,7 +289,7 @@ void AlgorithmHost::setupIo()
 				return std::all_of(id.begin(), id.end(), [](auto b) { return b == 0; });
 			};
 			const auto & id = req->command.identity;
-			if (empty_id(id.request_id) || empty_id(id.session_id) || !id.source_sequence) {
+			if (!estop_generation_.load() && (empty_id(id.request_id) || empty_id(id.session_id) || !id.source_sequence)) {
 				res->admission = 2;
 				res->reason_code = static_cast<uint8_t>(unistackbot_algorithm::AdmissionReason::kInputInvalid);
 				res->detail = "explicit request_id, session_id and source_sequence required";
@@ -310,6 +326,14 @@ void AlgorithmHost::setupIo()
 		[this](const Recover::Request::SharedPtr req, Recover::Response::SharedPtr res) {
 			std::lock_guard<std::mutex> lock(lifecycle_io_);
 			(void)req;
+			if (estop_active_) {
+				res->reason = "emergency stop active; clear emergency_stop first";
+				return;
+			}
+			if (estop_generation_.load() && stop_phase_state_.load() != 2) {
+				res->reason = "emergency stop still in progress";
+				return;
+			}
 			if (runtime_ == nullptr || !runtime_->activated())
 			{
 				res->accepted = false;
@@ -332,7 +356,7 @@ void AlgorithmHost::setupIo()
 				{
 					resume.request_id.bytes[i] = static_cast<std::uint8_t>(0x40 + attempt);
 				}
-				const std::uint64_t ticket = runtime_->submitAsync(resume);
+				const std::uint64_t ticket = runtime_->submitAsync(resume, estop_generation_.load());
 				unistackbot_controller::AdmissionMailbox m;
 				if (runtime_->waitAdmission(ticket, 2000, m) &&
 					m.admission.kind == unistackbot_algorithm::AdmissionKind::kAccepted)
@@ -351,6 +375,8 @@ void AlgorithmHost::setupIo()
 			}
 
 			runtime_->clearProtection();
+			estop_generation_.store(0);
+			stop_phase_state_.store(0);
 			res->accepted = true;
 			res->mode_epoch = runtime_->lastEpoch();
 			res->checklist_mask = 1;   // bit0 = 有效反馈 (本批简化位)
@@ -362,15 +388,26 @@ void AlgorithmHost::setupIo()
 		[this]() { publishState(); });
 }
 
-// Reserved hook. Future per-resource policies must preserve drive enable.
-void AlgorithmHost::handleEmergencyStop(bool enable, std::string & message)
+bool AlgorithmHost::handleEmergencyStop(bool enable, std::string & message)
 {
-	const bool previously_requested = estop_requested_;
-	estop_requested_ = enable;
-	message = enable ? "reserved: stop request recorded; no motion action implemented"
-	                 : previously_requested ? "reserved: request flag cleared; no recovery performed"
-	                                        : "reserved: no pending request";
-	RCLCPP_WARN(get_node()->get_logger(), "%s", message.c_str());
+	std::lock_guard<std::mutex> lock(lifecycle_io_);
+	if (enable) {
+		estop_active_ = true;
+		if (!estop_generation_.load()) {
+			stop_phase_state_.store(1);
+			estop_generation_.store(++next_generation_);
+			if (runtime_ && runtime_->activated()) {
+				runtime_->latchProtection();
+				runtime_->setHostStopTransaction(next_generation_);
+			}
+		}
+		message = "emergency stop active; drive enable preserved";
+	} else {
+		message = estop_active_ ? "emergency stop cleared" : "emergency stop already cleared";
+		estop_active_ = false;
+		if (estop_generation_.load()) message += "; holding current state until /recover";
+	}
+	return true;
 }
 
 void AlgorithmHost::onEmergencyStopTopic(bool active)
@@ -399,6 +436,12 @@ void AlgorithmHost::handleCommand(const Command::SharedPtr msg)
 bool AlgorithmHost::handleSubmit(const Command & cmd, SubmitCommand::Response & res)
 {
 	std::lock_guard<std::mutex> lock(lifecycle_io_);
+	if (estop_generation_.load()) {
+		res.admission = 2;
+		res.reason_code = static_cast<uint8_t>(unistackbot_algorithm::AdmissionReason::kSoftStop);
+		res.detail = "emergency stop latched";
+		return false;
+	}
 	if (runtime_ == nullptr || !runtime_->activated())
 	{
 		res.admission = 2;
@@ -545,7 +588,7 @@ bool AlgorithmHost::buildObservationView(ObservationView & view)
 		f.supported = true;
 		f.valid = std::isfinite(f.value);
 		f.stamp_ns = now;
-		if (health_mode_ == "strict") {
+		if (strict_health_) {
 			const double stamp = state_refs_[obs_row_stamp_idx_[i]].get().get_value() * 1e9;
 			const bool stamp_ok = stamp >= 0 && stamp < 0x1p64;
 			const double health = state_refs_[obs_row_valid_idx_[i]].get().get_value();
@@ -615,7 +658,7 @@ controller_interface::CallbackReturn AlgorithmHost::on_activate(const rclcpp_lif
 				break;
 			}
 		}
-		if (obs_row_state_idx_[i] < 0 || (health_mode_ == "strict" &&
+		if (obs_row_state_idx_[i] < 0 || (strict_health_ &&
 			(obs_row_valid_idx_[i] < 0 || obs_row_stamp_idx_[i] < 0))) return controller_interface::CallbackReturn::ERROR;
 	}
 	loan_indices_.clear();
@@ -633,6 +676,24 @@ controller_interface::CallbackReturn AlgorithmHost::on_activate(const rclcpp_lif
 			if (!std::isfinite(last_refs_[i])) return controller_interface::CallbackReturn::ERROR;
 		}
 	}
+	estop_hold_refs_.resize(last_refs_.size());
+	position_indices_.assign(joints_.size(), -1);
+	health_indices_.assign(joints_.size(), -1);
+	stamp_indices_.assign(joints_.size(), -1);
+	for (std::size_t j = 0; j < joints_.size(); ++j) {
+		if (routes_[j][0] < 0) continue;
+		auto pos = std::find(state_ref_names_.begin(), state_ref_names_.end(), joints_[j] + "/position");
+		if (pos == state_ref_names_.end()) return controller_interface::CallbackReturn::ERROR;
+		position_indices_[j] = pos - state_ref_names_.begin();
+		if (!strict_health_) continue;
+		auto health = std::find(state_ref_names_.begin(), state_ref_names_.end(), joints_[j] + "/feedback_valid");
+		auto stamp = std::find(state_ref_names_.begin(), state_ref_names_.end(), joints_[j] + "/feedback_stamp");
+		if (health == state_ref_names_.end() || stamp == state_ref_names_.end())
+			return controller_interface::CallbackReturn::ERROR;
+		health_indices_[j] = health - state_ref_names_.begin();
+		stamp_indices_[j] = stamp - state_ref_names_.begin();
+	}
+	captured_generation_ = 0;
 	refs_valid_ = true;
 	// 锚定观测 → runtime activate
 	ObservationView anchor;
@@ -646,6 +707,12 @@ controller_interface::CallbackReturn AlgorithmHost::on_activate(const rclcpp_lif
 	{
 		RCLCPP_ERROR(get_node()->get_logger(), "algorithm_host: activate 失败: %s", why.c_str());
 		return controller_interface::CallbackReturn::ERROR;
+	}
+	// A broadcast received in standby must also protect a later handover.
+	if (const auto generation = estop_generation_.load()) {
+		stop_phase_state_.store(1);
+		runtime_->latchProtection();
+		runtime_->setHostStopTransaction(generation);
 	}
 	anchored_ = true;
 	RCLCPP_INFO(get_node()->get_logger(), "algorithm_host: 激活 (非零锚定, 首参考=保持实测位)");
@@ -676,6 +743,31 @@ controller_interface::CallbackReturn AlgorithmHost::on_deactivate(
 	return controller_interface::CallbackReturn::SUCCESS;
 }
 
+void AlgorithmHost::captureStop(std::uint64_t generation)
+{
+	// All static policies preserve position where present and zero dynamic channels.
+	std::fill(estop_hold_refs_.begin(), estop_hold_refs_.end(), 0.);
+	for (std::size_t j = 0; j < routes_.size(); ++j) {
+		if (policies_[j] == EstopPolicy::Delegate) continue;
+		const int slot = routes_[j][0];
+		if (slot >= 0) {
+			const double pos = state_refs_[position_indices_[j]].get().get_value();
+			const long health = health_indices_[j];
+			bool valid = true;
+			if (health >= 0) {
+				const double flag = state_refs_[health].get().get_value();
+				const double stamp = state_refs_[stamp_indices_[j]].get().get_value() * 1e9;
+				valid = std::isfinite(flag) && flag > .5 && stamp >= 0 && stamp < 0x1p64;
+			}
+			estop_hold_refs_[slot] = valid && std::isfinite(pos) ? pos : last_refs_[slot];
+		}
+		for (int index : routes_[j])
+			if (index >= 0) last_refs_[index] = estop_hold_refs_[index];
+	}
+	captured_generation_ = generation;
+	if (!delegated_) stop_phase_state_.store(2);
+}
+
 controller_interface::return_type AlgorithmHost::update(const rclcpp::Time &,
 	const rclcpp::Duration &)
 {
@@ -690,24 +782,33 @@ controller_interface::return_type AlgorithmHost::update(const rclcpp::Time &,
 	{
 		runtime_->rtPublishObservation();
 	}
-	// worker → RT: 参考帧
+	const auto generation = estop_generation_.load();
+	if (generation && generation != captured_generation_) captureStop(generation);
 	unistackbot_algorithm::CycleOutput out;
-	if (runtime_->rtTakeOutput(out))
-	{
+	std::uint64_t frame_generation = 0;
+	if (runtime_->rtTakeOutput(out, &frame_generation) && frame_generation == generation &&
+		(!generation || (delegated_ && out.output_class != unistackbot_algorithm::OutputClass::kNormal))) {
+		bool valid = true;
 		for (std::size_t i = 0; i < out.refs.count; ++i) {
 			const auto & ref = out.refs[i];
-			if (ref.resource_index >= routes_.size() || ref.channel >= 3 ||
+			if (ref.resource_index >= routes_.size() || ref.channel >= 3 || ref.element ||
 				routes_[ref.resource_index][ref.channel] < 0 || !std::isfinite(ref.value)) {
-				runtime_->latchProtection();
-				return controller_interface::return_type::ERROR;
+				valid = false;
+				break;
 			}
 		}
-		if (!runtime_->protectionLatched() || out.output_class != unistackbot_algorithm::OutputClass::kNormal)
+		if (!valid) {
+			runtime_->latchProtection();
+			if (!generation) return controller_interface::return_type::ERROR;
+		} else if (!runtime_->protectionLatched() || out.output_class != unistackbot_algorithm::OutputClass::kNormal) {
 			for (std::size_t i = 0; i < out.refs.count; ++i) {
 				const auto & ref = out.refs[i];
-				last_refs_[routes_[ref.resource_index][ref.channel]] = ref.value;
+				if (!generation || policies_[ref.resource_index] == EstopPolicy::Delegate)
+					last_refs_[routes_[ref.resource_index][ref.channel]] = ref.value;
 			}
-		refs_valid_ = true;
+			if (generation && out.state == unistackbot_algorithm::AlgorithmState::kHolding && stop_phase_state_.load() == 1)
+				stop_phase_state_.store(2);
+		}
 	}
 	// 参考下发 (激活期每拍写"保持/参考", 驱动器看门狗永远有帧)
 	if (refs_valid_)
@@ -752,8 +853,10 @@ void AlgorithmHost::publishState()
 		if (obs_interfaces_[i] == "velocity") s.joint_velocities.push_back(value);
 		if (obs_interfaces_[i] == "effort") s.joint_efforts.push_back(value);
 	}
-	s.protection_latched = runtime_ && runtime_->protectionLatched();
+	s.stop_phase_state = stop_phase_state_.load();
+	s.protection_latched = estop_generation_.load() || (runtime_ && runtime_->protectionLatched());
 	s.protection_reason = s.protection_latched ? "algorithm host protection" : "";
+	if (estop_generation_.load()) s.protection_reason = estop_active_ ? "emergency_stop_active" : "emergency_stop_latched";
 	state_pub_->unlockAndPublish();
 }
 

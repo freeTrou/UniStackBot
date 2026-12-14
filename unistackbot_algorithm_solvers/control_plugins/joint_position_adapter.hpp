@@ -234,7 +234,9 @@ public:
 			return r;
 		}
 		const std::size_t n = impl_->resources_.size();
-		std::vector<double> q(n, 0.0), v(n, 0.0);
+		auto & q = impl_->scratch_target;
+		auto & v = impl_->scratch_output;
+		std::fill(v.begin(), v.end(), 0.0);
 		for (std::size_t i = 0; i < n; ++i)
 		{
 			const ObservationField * p = findField(initial, impl_->bindings_,
@@ -265,8 +267,7 @@ public:
 		impl_->stop_echo_pending_ = 0;
 		impl_->obs_gap_reported_ = false;
 		impl_->obs_gap_stop_done_ = false;
-		impl_->reference_sequence_ = 0;
-		impl_->command_epoch_ = 0;
+		// Counters belong to the configured instance and survive recovery re-anchoring.
 		r.module_initialized = true;
 		r.code = Status::kOk;
 		return r;

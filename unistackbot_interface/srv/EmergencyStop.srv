@@ -1,5 +1,5 @@
 # 急停控制服务
-# enable: true 启用急停（保持当前位置），false 解除急停（恢复控制）
+# AlgorithmHost: true 触发急停，false 仅撤除激活态，仍须调用 recover 才能恢复控制。
 bool enable
 ---
 bool success

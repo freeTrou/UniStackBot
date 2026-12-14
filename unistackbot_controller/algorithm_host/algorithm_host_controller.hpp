@@ -71,6 +71,7 @@ private:
 	RuntimeCapacityConfig capacity_;
 	std::vector<std::string> obs_interfaces_;
 	std::string health_mode_;
+	bool strict_health_ = true;
 	std::vector<std::array<int, 3>> routes_;
 	std::vector<std::size_t> loan_indices_;
 	CommandSlot io_storage_;
@@ -116,10 +117,20 @@ private:
 	rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr estop_subscription_;
 	std::string estop_topic_;
 	std::vector<std::string> estop_policies_;
-	bool estop_requested_ = false;
+	enum class EstopPolicy : std::uint8_t { HoldPosition, ZeroVelocity, ZeroEffort, Delegate };
+	std::vector<EstopPolicy> policies_;
+	std::vector<long> position_indices_, health_indices_, stamp_indices_;
+	std::vector<double> estop_hold_refs_;
+	bool delegated_ = false;
+	bool estop_active_ = false;  // serialized with lifecycle_io_
+	// Zero means released. The generation also fences in-flight worker output.
+	std::atomic<std::uint64_t> estop_generation_{0};
+	std::uint64_t next_generation_ = 0, captured_generation_ = 0;
+	std::atomic<std::uint8_t> stop_phase_state_{0};
+	void captureStop(std::uint64_t generation);
 	double state_publish_rate_hz_ = 50;
 	std::uint64_t stream_ttl_ns_ = 500000000;
-	void handleEmergencyStop(bool enable, std::string & message);
+	bool handleEmergencyStop(bool enable, std::string & message);
 	void onEmergencyStopTopic(bool active);
 	void handleCommand(const unistackbot_interface::msg::Command::SharedPtr msg);
 	bool handleSubmit(const unistackbot_interface::msg::Command & cmd,

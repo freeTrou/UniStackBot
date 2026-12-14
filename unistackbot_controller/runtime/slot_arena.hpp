@@ -53,6 +53,7 @@ struct ObservationSlot
 
 struct OutputSlot
 {
+	std::uint64_t stop_generation{};
 	unistackbot_algorithm::CycleOutput meta{};
 	std::vector<unistackbot_algorithm::InterfaceReference> refs;
 	std::vector<unistackbot_algorithm::PlanResultDelivery> plans;
@@ -78,6 +79,7 @@ struct CommandSlot
 {
 	unistackbot_algorithm::AlgorithmCommand cmd{};
 	std::uint64_t ticket = 0;
+	std::uint64_t recovery_generation = 0;
 	std::unique_ptr<unistackbot_algorithm::ResourceName[]> names;
 	std::vector<double> values;
 	std::vector<unistackbot_algorithm::InterfaceReference> direct_refs;

@@ -85,11 +85,12 @@ public:
 	void latchProtection() { protection_latched_.store(true); }
 	void clearProtection() { protection_latched_.store(false); }
 	// 取最新参考帧; 无新帧返回 false 且不触碰 dst
-	[[nodiscard]] bool rtTakeOutput(unistackbot_algorithm::CycleOutput & dst);
+	[[nodiscard]] bool rtTakeOutput(unistackbot_algorithm::CycleOutput & dst, std::uint64_t * stop_generation = nullptr);
 
 	// ── I/O 侧 (宿主 ROS 回调线程; 非 RT) ──
 	void setHostStopTransaction(std::uint64_t tx_id);   // 停止快路径: worker 循环顶优先消费
-	std::uint64_t submitAsync(const unistackbot_algorithm::AlgorithmCommand & cmd);   // 返回 ticket
+	std::uint64_t submitAsync(const unistackbot_algorithm::AlgorithmCommand & cmd,
+		std::uint64_t recovery_generation = 0);   // 返回 ticket
 	// 受理阻塞等待 (有界; 超时返 false, ticket 作废不重试)
 	[[nodiscard]] bool waitAdmission(std::uint64_t ticket, int timeout_ms, AdmissionMailbox & out);
 
