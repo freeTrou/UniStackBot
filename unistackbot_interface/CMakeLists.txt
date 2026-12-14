@@ -49,6 +49,7 @@ set(INTERFACE_FILES
 	msg/ControlIdentity.msg
 	msg/EndEffectorTarget.msg
 	msg/EndEffectorOffset.msg
+	msg/InterfaceReference.msg
 	msg/Command.msg
 	msg/PlanFinalState.msg
 	msg/ControlState.msg

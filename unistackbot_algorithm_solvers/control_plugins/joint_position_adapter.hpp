@@ -375,6 +375,7 @@ public:
 				impl_->stop_requested_ = false;
 			}
 			break;   // 其余状态 kResume = 幂等接受
+		case CommandType::kDirectReference:  // Only the external adapter accepts interface references.
 		default:
 			a.reason = AdmissionReason::kUnsupportedCmd;
 			return a;

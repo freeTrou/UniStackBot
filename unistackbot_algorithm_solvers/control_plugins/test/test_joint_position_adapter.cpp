@@ -290,6 +290,8 @@ void testConfigureAndCapabilities()
 	// 未接能力显式拒绝 (不留空成功)
 	const ActivateResult ar = alg.activate(makeObservation(kAnchor, 0.0, true));
 	CHECK_EQ_MSG(ar.code, Status::kOk, "activate 非零锚定");
+	auto direct = alg.submit(makeSimpleCmd(CommandType::kDirectReference), makeObservation(kAnchor, 0.0, true));
+	CHECK(direct.kind == AdmissionKind::kRejected && direct.reason == AdmissionReason::kUnsupportedCmd);
 	AlgorithmCommand plan = makeSimpleCmd(CommandType::kJointPlan);
 	const Admission pa = alg.submit(plan, makeObservation(kAnchor, 0.0, true));
 	CHECK_EQ_MSG(pa.kind, AdmissionKind::kRejected, "kJointPlan 未接 = 拒");

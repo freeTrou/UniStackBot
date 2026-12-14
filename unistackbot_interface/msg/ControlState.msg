@@ -20,3 +20,4 @@ float64[] joint_efforts
 uint8 module_telemetry_mask
 bool protection_latched        # 本批宿主位: 内部失效停/保护锁存 (恢复唯一入口=recover)
 string protection_reason
+float64[] observation_values

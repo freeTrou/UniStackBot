@@ -55,7 +55,7 @@ function(unistackbot_algorithm_write_abi_manifest)
 	string(REPLACE ";" " " _key_flags_sp "${_key_flags}")
 
 	set(_sidecar "${CMAKE_CURRENT_BINARY_DIR}/${AM_TARGET}.abi.json")
-	set(_sc_body "{ \"abi_version\": \"3\",
+	set(_sc_body "{ \"abi_version\": \"4\",
   \"contract_headers_sha256\": \"${_hdr_sha}\",
   \"arch\": \"${CMAKE_SYSTEM_PROCESSOR}\",
   \"compiler\": \"${_cc_id}\",

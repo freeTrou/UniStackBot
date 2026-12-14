@@ -111,6 +111,7 @@ struct AlgorithmCommand
 	std::uint64_t valid_for_ns;    // 0 = 拒绝 (kInputInvalid); TTL 显式
 	Span<ResourceName> joint_targets;
 	Span<double> values;
+	Span<InterfaceReference> direct_refs;
 	Span<EndEffectorTarget> ee_targets;
 	Span<EndEffectorOffset> ee_offsets;
 	bool         tcp_frame;        // 偏移参考系语义; 转换唯一时点=适配器
@@ -203,7 +204,7 @@ struct AtomicGroup { Span<ResourceName> resources; bool splittable; };
 struct AlgorithmCapabilities
 {
 	std::uint16_t semantic_version;
-	bool         supports[12];
+	bool         supports[kCommandTypeCount];
 	Span<AtomicGroup> atomic_groups;
 	bool         frozen_non_commanded_joints;
 	Span<ResourceName> observation_dependencies;
@@ -215,6 +216,7 @@ struct AlgorithmCapabilities
 
 struct ConfigureResult { Status code; char reason[128]; AlgorithmCapabilities capabilities; };
 
+static_assert(std::is_standard_layout_v<InterfaceReference> && std::is_trivially_copyable_v<InterfaceReference>);
 static_assert(std::is_standard_layout_v<Span<double>> && std::is_trivially_copyable_v<Span<double>>);
 static_assert(std::is_standard_layout_v<MutableSpan<double>> && std::is_trivially_copyable_v<MutableSpan<double>>);
 static_assert(std::is_standard_layout_v<ObservationView> && std::is_trivially_copyable_v<ObservationView>);

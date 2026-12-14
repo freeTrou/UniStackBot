@@ -11,7 +11,7 @@
 namespace unistackbot_algorithm
 {
 
-inline constexpr std::uint32_t kAlgorithmAbiVersion = 3;
+inline constexpr std::uint32_t kAlgorithmAbiVersion = 4;
 
 inline constexpr std::size_t kMaxResourceName  = 48;
 inline constexpr std::size_t kMaxNameLen       = 256;
@@ -51,7 +51,8 @@ struct EventOut
 
 enum class CommandType : std::uint8_t
 { kJointServo = 0, kCartesianServo, kLinearServo, kBodyTwist, kEndEffector, kSetMode,
-  kStop, kResume, kJointPlan, kCartesianPlan, kCartesianPlanOffset, kCancelPlan };
+  kStop, kResume, kJointPlan, kCartesianPlan, kCartesianPlanOffset, kCancelPlan, kDirectReference = 12 };
+inline constexpr std::size_t kCommandTypeCount = 13;
 
 enum class FieldKind : std::uint8_t { kPosition = 0, kVelocity, kEffort, kDiscrete, kRaw };
 
