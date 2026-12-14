@@ -192,6 +192,7 @@ bool configureUdpBoard(const unistackbot_bus::RawBusSpec & raw,
 	cfg.protocol = raw.protocol;
 	cfg.statemachine = raw.statemachine;
 	cfg.bus_params = raw.bus_params;
+	cfg.sensors = raw.sensors;
 	const auto board = parseBoardParams(raw.bus_params);
 	std::copy_n(board.ctrl_words, 4, cfg.board_ctrl_word);
 	cfg.board_feedback_timeout_s = board.feedback_timeout_s;

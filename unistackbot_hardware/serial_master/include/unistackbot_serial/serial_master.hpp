@@ -18,17 +18,17 @@
 // 周期 = cfg.rate_hz, 结构分层:
 //   busLoopMain     节拍骨架: 时隙推进 + 追帧跳过纪律
 //   runSlot(k)      单时隙: 安全决策 → encode → 单帧单 write → 排干解码 → 状态更新
-//   publishSnapshot 落拍: 陈旧判定 + 状态翻译 + SpLatest 发布
+//   publishSnapshot 落拍: 陈旧判定 + 状态翻译 + SpscExchangeBuffer 发布
 //
 // 单线程合并架构 (2026-09-28 用户全局决策): 总线 IO + 状态机 (NodeSafety) + 安全守卫
 // 全部在总线线程内——反馈帧一到手就更新 NodeSafety, 零跨线程交接, 零锁。
 //
 // **落后追帧纪律**: 逾期超一个时隙即跳到未来期限, 绝不补发 (FIFO 同优先级不轮转教训)。
-// **命令年龄 1-2 拍**: 不等本拍响应 (盲发), SpLatest 取最新。
+// **命令年龄 1-2 拍**: 不等本拍响应 (盲发), SpscExchangeBuffer 取最新。
 // 安全默认: start 后未 publish 过命令 = 持续发停机帧+看门狗位 (安全怠速)。
 // 生命周期: stop() 释放 transport、start() 复位循环态与 quick_stop 闩锁 —— 可重启。
 //
-// 交换: NodeCommand/NodeSnapshot 载荷经 DynamicSpLatest (装配期定容动态双缓冲, 零锁零等待零分配)。
+// 交换: NodeCommand/NodeSnapshot 载荷经 SpscExchangeBuffer (装配期定容槽所有权交接, 零锁零等待零分配)。
 // 慢通道: read_param/write_param 返回 kUnsupported (unitree 纯周期帧协议无此能力)。
 
 namespace unistackbot_serial

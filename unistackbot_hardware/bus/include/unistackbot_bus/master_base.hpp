@@ -22,7 +22,7 @@
 //
 // **容量动态化 (2026-10-21 二次裁决, 方案 R-a)**: 节点表/交换载荷全运行期
 // (std::vector, 生命周期边界分配, RT 循环零分配) —— kMaxNodes 容量常量退役。
-// 交换 = DynamicSpLatest (unistackbot_common, 装配期定容双缓冲 seqlock)。
+// 交换 = SpscExchangeBuffer (unistackbot_common, 装配期定容槽所有权交接)。
 // 保留定长的只有真格式规格层: 线上协议帧 (各内芯) 与 ROS msg (kMaxJoints,
 // interface 包裁决在案)。EC 形态 (超长段) 经 ecrt domain 自有交换, 不经本层。
 // 详见 docs/architecture/real_hardware_architecture.md §1A。
@@ -62,6 +62,20 @@ struct NodeSpec
 	std::unordered_map<std::string, std::string> params;
 };
 
+struct RawSensorSpec
+{
+	std::string name;
+	std::vector<std::string> state_interfaces;
+	std::unordered_map<std::string, std::string> params;
+};
+
+struct SensorSnapshot
+{
+	std::vector<double> values;
+	bool valid = false;
+	std::uint64_t stamp_ns = 0;
+};
+
 // 总线段装配配置 (组合根从机器配置读入; 机型形态见 stationlite_buses.yaml 先例)
 // 名字解析四规则 (fail-fast): 节点级非空→覆写 / 空→回退段级 / 两者皆空→start 拒 /
 // 工厂未知名→拒并列可用名。kind 交叉校验: 执行器协议节点 statemachine 必填,
@@ -97,6 +111,7 @@ struct MasterConfig
 	// 冻结运动 (保持最后命令不发新目标)。默认 0.5s = mos 底盘超时证据 (S0B §8)
 	double board_feedback_timeout_s = 0.5;
 	std::unordered_map<std::string, std::string> bus_params;
+	std::vector<RawSensorSpec> sensors;
 };
 
 // 禁动轴 (motion=false) 的通用安全保持策略
@@ -122,6 +137,7 @@ struct RawBusSpec
   std::string statemachine;
   std::unordered_map<std::string, std::string> bus_params;
   std::vector<RawJointSpec> joints;
+  std::vector<RawSensorSpec> sensors;
 };
 
 // 装配器产出：物理节点表 + 逻辑关节到物理槽映射 + 每物理槽默认禁动策略
@@ -134,7 +150,7 @@ struct ResolvedBusTopology
 };
 
 
-// 节点快照 (反馈 + 粗态 + 有效性/时间; trivially copyable, DynamicSpLatest 元素)
+// 节点快照 (反馈 + 粗态 + 有效性/时间; trivially copyable, SpscExchangeBuffer 元素)
 // R2 契约 (2026-11-04 A批): valid=false 时 fb 数值是**历史值供诊断**, 不冒充当前观测
 // (失鲜撤销); stamp_ns = 该快照数据的合格接收时刻 (单调, 失鲜发布不刷新)。
 struct NodeSnapshot
@@ -145,9 +161,9 @@ struct NodeSnapshot
 	std::uint64_t stamp_ns = 0;  // 最近合格反馈接收时刻 (0=从未)
 };
 
-// 一拍命令载荷 (DynamicSpLatest 元素; 覆盖写, 取最新语义)
+// 一拍命令载荷 (SpscExchangeBuffer 元素; 覆盖写, 取最新语义)
 using CmdFrame = std::vector<unistackbot_protocol::NodeCommand>;
-// 一拍状态载荷 (DynamicSpLatest 元素; 顺序 = cfg.nodes 序)
+// 一拍状态载荷 (SpscExchangeBuffer 元素; 顺序 = cfg.nodes 序)
 using StateFrame = std::vector<NodeSnapshot>;
 
 // 慢通道事务结果 (显式错误流, 零异常)
@@ -183,6 +199,14 @@ public:
 	// false = 快照未变, out 内容仍为上次值 (R2 契约 2026-11-04: "true=比上次新" 由
 	// 主站按发布序号判定, 不由交换层 read 的成功与否冒充——重复读同一快照返回 false)。
 	[[nodiscard]] virtual bool take_state(std::vector<NodeSnapshot> &out) = 0;
+
+	// Independent of joint frames. Fill preallocated values in declaration order.
+	// Do not resize. Return false for no update, or publish valid=false on stale data.
+	[[nodiscard]] virtual bool take_sensors(std::vector<SensorSnapshot> & out)
+	{
+		(void)out;
+		return false;
+	}
 
 	// 安全面: 急停原子旗 (下一拍生效, 各段按协议广播停)
 	virtual void quick_stop() = 0;

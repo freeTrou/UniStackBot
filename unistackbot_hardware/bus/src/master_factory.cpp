@@ -99,6 +99,7 @@ bool defaultConfigureBus(const RawBusSpec & raw, ResolvedBusTopology & out, std:
 	cfg.protocol = raw.protocol;
 	cfg.statemachine = raw.statemachine;
 	cfg.bus_params = raw.bus_params;
+	cfg.sensors = raw.sensors;
 	if (!number(raw.bus_params, "baudrate", cfg.baudrate, error) ||
 		!number(raw.bus_params, "thread_priority", cfg.thread_priority, error) ||
 		!number(raw.bus_params, "cpu_affinity", cfg.cpu_affinity, error) ||

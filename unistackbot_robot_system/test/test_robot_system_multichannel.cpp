@@ -17,9 +17,9 @@ using hardware_interface::return_type;
 using unistackbot_robot_system::RobotSystem;
 using unistackbot_udp_board::configureUdpBoard;
 
-hardware_interface::HardwareInfo mixedRobot()
+hardware_interface::HardwareInfo mixedRobot(const std::string & sensors = "")
 {
-	const auto robots = hardware_interface::parse_control_resources_from_urdf(R"(
+	const auto robots = hardware_interface::parse_control_resources_from_urdf(std::string(R"(
 <robot name="mixed"><ros2_control name="system" type="system">
   <hardware>
     <plugin>unistackbot_robot_system/RobotSystem</plugin>
@@ -44,7 +44,7 @@ hardware_interface::HardwareInfo mixedRobot()
   <joint name="stop"><command_interface name="velocity"/><param name="motion">false</param>
     <param name="disabled_policy">stop</param></joint>
   <joint name="passive"><state_interface name="position"/></joint>
-</ros2_control></robot>)");
+)") + sensors + "</ros2_control></robot>");
 	assert(robots.size() == 1);
 	return robots.front();
 }
@@ -154,6 +154,76 @@ void checkBusState()
 	}
 }
 
+void checkSensors()
+{
+	auto info = mixedRobot(R"(
+  <sensor name="imu_chassis">
+    <param name="source">frame_1</param>
+    <state_interface name="angular_velocity.x"/>
+    <state_interface name="feedback_valid"/>
+    <state_interface name="angular_velocity.y"/>
+    <state_interface name="angular_velocity.z"/>
+    <state_interface name="linear_acceleration.z"/>
+    <state_interface name="feedback_stamp"/>
+  </sensor>
+  <sensor name="ft_wrist"><state_interface name="force.z"/></sensor>)");
+	for (const auto & bad_name : {"arm", "imu_chassis", ""}) {
+		auto bad = info;
+		bad.sensors[1].name = bad_name;
+		reject(bad);
+	}
+	auto bad = info;
+	bad.sensors[0].state_interfaces[2].name = "angular_velocity.x";
+	reject(bad);
+	bad = info;
+	bad.sensors[1].state_interfaces[0].name = "feedback_valid";
+	reject(bad);
+
+	info.hardware_parameters["export_bus_state"] = "true";
+	RobotSystem robot;
+	assert(robot.on_init(info) == CallbackReturn::SUCCESS);
+	const auto & specs = g_cap->config.sensors;
+	assert(specs.size() == 2 && specs[0].name == "imu_chassis" && specs[1].name == "ft_wrist");
+	assert(specs[0].params.at("source") == "frame_1" && specs[0].state_interfaces.size() == 4);
+	rclcpp_lifecycle::State state;
+	assert(robot.on_configure(state) == CallbackReturn::SUCCESS);
+	const auto obs = robot.export_state_interfaces();
+	const std::vector<std::string> tail{"capture/bus_state", "imu_chassis/angular_velocity.x",
+		"imu_chassis/angular_velocity.y", "imu_chassis/angular_velocity.z",
+		"imu_chassis/linear_acceleration.z", "imu_chassis/feedback_valid", "imu_chassis/feedback_stamp",
+		"ft_wrist/force.z", "ft_wrist/feedback_valid", "ft_wrist/feedback_stamp"};
+	assert(obs.size() == 35 + tail.size());
+	std::size_t index = 0;
+	for (const auto & joint : info.joints)
+		for (const auto * name : {"position", "velocity", "effort", "feedback_valid", "feedback_stamp"})
+			assert(obs[index++].get_name() == joint.name + "/" + name);
+	for (const auto & name : tail) assert(obs[index++].get_name() == name);
+	auto read = [&] {
+		assert(robot.read(rclcpp::Time(0), rclcpp::Duration::from_seconds(.002)) == return_type::OK);
+	};
+	read();  // Consume the only joint update before any sensor frames arrive.
+	for (std::size_t i = 36; i < obs.size(); ++i) assert(obs[i].get_value() == 0);
+	g_cap->sensor_feed = {{{1,2,3,4}, true, 1000000000}, {{5}, true, 2000000000}};
+	g_cap->sensor_pending = true;
+	read();
+	const double expected[] = {1,2,3,4,1,1,5,1,2};
+	for (std::size_t i = 0; i < 9; ++i) assert(obs[36+i].get_value() == expected[i]);
+	g_cap->sensor_feed = {{{9,9,9,9}, false, 4000000000}, {{6}, true, 4000000000}};
+	g_cap->sensor_pending = true;
+	read();
+	read();  // no new frame
+	assert(obs[40].get_value() == 0 && obs[41].get_value() == 1);
+	for (std::size_t i = 0; i < 4; ++i) assert(obs[36+i].get_value() == expected[i]);
+	assert(obs[42].get_value() == 6 && obs[43].get_value() == 1 && obs[44].get_value() == 4);
+	g_cap->sensor_feed[0].valid = true;
+	g_cap->sensor_pending = true;
+	read();
+	assert(obs[36].get_value() == 9 && obs[40].get_value() == 1 && obs[41].get_value() == 4);
+	assert(robot.on_configure(state) == CallbackReturn::SUCCESS);
+	for (std::size_t i = 36; i < obs.size(); ++i) assert(obs[i].get_value() == 0);
+	std::cout << "PASS sensor order, independent IMU/FT frames, stale retention, recovery and reset\n";
+}
+
 void checkInventory()
 {
 	char dir[] = "/tmp/robot-system-XXXXXX";
@@ -226,5 +296,6 @@ int main()
 	assert(registerBusConfigurator("capture_udp", &configureUdpBoard));
 	checkChannels();
 	checkBusState();
+	checkSensors();
 	checkInventory();
 }

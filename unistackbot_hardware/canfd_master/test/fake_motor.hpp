@@ -135,7 +135,7 @@ private:
 				out.can_id = recv_id_;
 				out.can_dlc = 8;
 				std::memcpy(out.data, buf, 8);
-				::write(sock_, &out, sizeof(out));
+				if (::write(sock_, &out, sizeof(out)) != sizeof(out)) continue;
 			}
 		}
 	}

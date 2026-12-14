@@ -485,7 +485,8 @@ void UdpMaster::pumpMain()
 		// 旧命令流不复活——live = 有新 publish 且序号未被作废。
 		if (cmd_ch_.seq() != last_cmd_seq_)
 		{
-			cmd_ch_.read(cmd_rx_.data(), cmd_rx_.size(), last_cmd_seq_);
+			// A bounded read miss leaves the previous frame and sequence intact.
+			(void)cmd_ch_.read(cmd_rx_.data(), cmd_rx_.size(), last_cmd_seq_);
 		}
 		const bool cmd_live = last_cmd_seq_ != invalidated_cmd_seq_ &&
 			cmd_ch_.frameKind(last_cmd_seq_) == decltype(cmd_ch_)::FrameKind::kLive;

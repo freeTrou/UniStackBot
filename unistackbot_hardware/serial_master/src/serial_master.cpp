@@ -57,8 +57,8 @@ struct SerialMaster::Impl
 	// vector = 数量运行期, 装配期 resize, 循环期只读——RT 零分配)
 	std::vector<std::unique_ptr<unistackbot_protocol::ProtocolCore>> proto;
 
-	// ── 交换通道 (DynamicSpLatest: 装配期定容动态双缓冲 seqlock; publish/取最新零锁零分配) ──
-	// D1 FIX-4b: 槽所有权 CAS 交接 (无数据竞争; DynamicSpLatest 白名单不适用)
+	// ── 交换通道 (SpscExchangeBuffer: 装配期定容槽所有权交接; publish/取最新零锁零分配) ──
+	// D1 FIX-4b: 槽所有权 CAS 交接 (无数据竞争)
 	unistackbot_common::SpscExchangeBuffer<unistackbot_protocol::NodeCommand> cmd_ch;
 	unistackbot_common::SpscExchangeBuffer<NodeSnapshot> state_ch;
 	std::atomic<std::uint8_t> worst_state_cache{0};   // FIX-4b SPSC 归属修正: state() 独立聚合面
@@ -85,7 +85,7 @@ struct SerialMaster::Impl
 		std::vector<std::uint64_t> last_seen_cycle;
 		std::uint64_t cycle = 0;
 		uint64_t last_cmd_seq = 0;      // 读门控: cmd_ch.seq() 变化才全量 read (RT 纪律,
-		                                // 全量 seqlock 读从每时隙降为每命令)
+		                                // 全量读从每时隙降为每命令)
 	} cycle_;
 
 	// ── 工作缓冲 (随 Impl 一次分配, 循环内只读写; RT 零构造零分配) ──
@@ -104,8 +104,7 @@ struct SerialMaster::Impl
 SerialMaster::SerialMaster() : impl_(new Impl)
 {
 	// 交换通道 init 移至 start() (装配期定容 = 节点数; 组合模型 R-a)。
-	// DynamicSpLatest init 占位帧 (NSDMI: kStop) 帧内容不载货——idle 形态走
-	// idle_command (resolveSlotCmd ③), init 帧仅提供 seq 基线判 "命令流是否开始"。
+	// SpscExchangeBuffer 首次发布前序号为 0，空闲指令由 resolveSlotCmd 选择。
 }
 
 SerialMaster::~SerialMaster()
@@ -286,7 +285,7 @@ bool SerialMaster::start(const MasterConfig &cfg)
 			return false;
 		}
 	}
-	// 交换通道装配期定容 (方案 R-a: 节点数=容量; init 占位帧供 frameKind 判流起点)
+	// 交换通道装配期定容 (方案 R-a: 节点数=容量; 序号 0 表示尚未发布)
 	impl_->cmd_ch.init(n, unistackbot_protocol::NodeCommand{});
 	impl_->state_ch.init(n, NodeSnapshot{});
 	// 串口可帧化校验 (2026-10-21 审查 P1): 帧头 0x00/0x00 = 协议无帧头 (CAN 形态,
@@ -500,8 +499,8 @@ void SerialMaster::resolveSlotCmd(std::size_t k)
 		return;
 	}
 
-	// ② 正常命令流: 读门控 (seq 轮询零拷贝, 变化才全量 read——全量 seqlock 读从
-	// 每时隙降为每命令, RT 纪律)。**命令流未开始** (frameKind==kInit, SpLatest
+	// ② 正常命令流: 读门控 (seq 轮询零拷贝, 变化才全量 read——全量读从
+	// 每时隙降为每命令, RT 纪律)。**命令流未开始** (frameKind==kNone, SpscExchangeBuffer
 	// 原生判据——seq 基线竞态与重启丢保持两坑根治: 首命令无论早于/晚于线程启动
 	// 一律判 live; stop/start 重启后通道保留 seq 仍 live = 最后命令保持语义回归)
 	// = 安全怠速, 帧形态取 idle_command (协议驻留形态; 达妙=锚定阻尼 MIT 维持
@@ -509,8 +508,8 @@ void SerialMaster::resolveSlotCmd(std::size_t k)
 	if (impl_->cmd_ch.seq() != impl_->cycle_.last_cmd_seq)
 	{
 		uint64_t rseq = 0;
-		impl_->cmd_ch.read(impl_->work_.cmd.data(), impl_->work_.cmd.size(), rseq);
-		impl_->cycle_.last_cmd_seq = rseq;
+		if (impl_->cmd_ch.read(impl_->work_.cmd.data(), impl_->work_.cmd.size(), rseq))
+			impl_->cycle_.last_cmd_seq = rseq;
 	}
 	if (impl_->cmd_ch.frameKind(impl_->cycle_.last_cmd_seq) != impl_->cmd_ch.FrameKind::kLive)
 	{

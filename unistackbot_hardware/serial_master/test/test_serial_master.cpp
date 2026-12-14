@@ -162,7 +162,7 @@ MasterConfig makeCfg()
 	cfg.thread_priority = 0;   // 测试环境不抢 FIFO (0=rt_tune 降级 SCHED_OTHER)
 	cfg.cpu_affinity = -1;    // 测试不绑核
 	cfg.stale_cycles = 30;    // 250Hz 下 120ms
-	cfg.nodes = {{kNodeA, {}, {}, kRatio}, {kNodeB, {}, {}, kRatio}};
+	cfg.nodes = {{kNodeA, {}, {}, kRatio, 0, 0, {}, {}}, {kNodeB, {}, {}, kRatio, 0, 0, {}, {}}};
 	return cfg;
 }
 
@@ -484,7 +484,7 @@ int main()
 
 	// ---- ⑫ 容量动态化 (方案 R-a): 节点数运行期无容量上限 ----
 	// 串口形态单段节点上限由协议 id 域决定 (unitree ≤14): 顶格 14 节点装配+交换;
-	// >16 交换已在 DynamicSpLatest 组件级证明 (24 节点压测); dm 24 节点属 CAN 形态
+	// >16 交换已在 SpscExchangeBuffer 组件级证明 (24 节点压测); dm 24 节点属 CAN 形态
 	// (CanMaster)。id 域自声明拒绝 (unitree id 15=广播) 同验。
 	{
 		auto mk6 = unistackbot_bus::createMaster("serial");
@@ -498,7 +498,7 @@ int main()
 		big.nodes.clear();
 		for (std::size_t k = 0; k < kTop; ++k)
 		{
-			big.nodes.push_back({static_cast<std::uint8_t>(k + 1), {}, {}, kRatio});
+			big.nodes.push_back({static_cast<std::uint8_t>(k + 1), {}, {}, kRatio, 0, 0, {}, {}});
 		}
 		check(md->start(big), "14 节点顶格装配 (unitree id 域满, 无容量常量)");
 		CmdFrame bigcmd(kTop);

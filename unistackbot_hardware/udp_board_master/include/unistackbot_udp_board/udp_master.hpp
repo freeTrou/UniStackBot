@@ -45,7 +45,7 @@
 #include "unistackbot_bus/master_base.hpp"
 #include "unistackbot_statemachine/board_safety.hpp"
 #include "unistackbot_statemachine/node_safety_factory.hpp"
-#include "sp_latest/spsc_exchange_buffer.hpp"   // D1 FIX-4b: 槽所有权 CAS 交接 (无数据竞争; DynamicSpLatest 白名单不适用)
+#include "sp_latest/spsc_exchange_buffer.hpp"   // D1 FIX-4b: 槽所有权 CAS 交接 (无数据竞争)
 
 namespace unistackbot_udp_board
 {

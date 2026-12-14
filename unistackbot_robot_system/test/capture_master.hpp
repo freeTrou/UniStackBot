@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include "unistackbot_bus/master_factory.hpp"
 
 namespace
@@ -41,6 +42,21 @@ public:
 			out[i].stamp_ns = 12345ULL;
 		}
 		feed_once_ = false;
+		return true;
+	}
+	std::vector<unistackbot_bus::SensorSnapshot> sensor_feed;
+	bool sensor_pending = false;
+	[[nodiscard]] bool take_sensors(std::vector<unistackbot_bus::SensorSnapshot> & out) override
+	{
+		if (!sensor_pending || out.size() != sensor_feed.size()) return false;
+		for (std::size_t k = 0; k < out.size(); ++k) {
+			const auto & src = sensor_feed[k];
+			if (src.values.size() != out[k].values.size()) return false;
+			std::copy(src.values.begin(), src.values.end(), out[k].values.begin());
+			out[k].stamp_ns = src.stamp_ns;
+			out[k].valid = src.valid;
+		}
+		sensor_pending = false;
 		return true;
 	}
 	void quick_stop() override {}

@@ -21,7 +21,7 @@
    rxDrain        非阻塞排空上一拍命令的回显 (recvmsg+内核时间戳, 帧 cap 硬上限)
    状态机推进     反馈喂 NodeSafety + 清故障握手确认 (同线程零交接)
    txCommands     逐节点意图阶梯生成命令 → encode → write (can_send_id 帧头)
-   publishSnapshot 陈旧判定 → 粗态覆盖 → DynamicSpLatest 发布
+   publishSnapshot 陈旧判定 → 粗态覆盖 → SpscExchangeBuffer 发布
  ── 与 serial 的结构差异 (CAN 本质, 勿回退) ──
    · 无锁步时隙: CAN 命令-回显模型 (发 N 帧收 N 帧, 总线仲裁排序), 泵循环内
      零等待——**拍级**追帧守卫 (逾期超一拍重锚, 绝不补发; serial 是时隙级)

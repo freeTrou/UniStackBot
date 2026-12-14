@@ -29,7 +29,6 @@
 using unistackbot_bus::MasterConfig;
 using unistackbot_bus::NodeSnapshot;
 using unistackbot_bus::NodeSpec;
-using unistackbot_common::DynamicSpLatest;
 using unistackbot_common::SpscExchangeBuffer;
 using unistackbot_protocol::NodeCommand;
 using unistackbot_protocol::NodeFeedback;
@@ -181,7 +180,7 @@ struct CanFdMaster::Impl
 		return cfg.nodes.size();
 	}
 
-	// ── 交换通道 (DynamicSpLatest: 装配期定容, 零锁零等待) ──
+	// ── 交换通道 (SpscExchangeBuffer: 装配期定容, 零锁零等待) ──
 	SpscExchangeBuffer<NodeCommand> cmd_ch;
 	// D1 FIX-4b: 槽所有权 CAS 交接 + state() 独立聚合面 (SPSC 归属修正)
 	SpscExchangeBuffer<NodeSnapshot> state_ch;
@@ -661,8 +660,8 @@ void CanFdMaster::txOne(std::size_t k)
 		if (impl_->cmd_ch.seq() != impl_->last_cmd_seq)
 		{
 			uint64_t rseq = 0;
-			impl_->cmd_ch.read(impl_->cmd.data(), impl_->cmd.size(), rseq);
-			impl_->last_cmd_seq = rseq;
+			if (impl_->cmd_ch.read(impl_->cmd.data(), impl_->cmd.size(), rseq))
+				impl_->last_cmd_seq = rseq;
 		}
 		if (impl_->cmd_ch.frameKind(impl_->last_cmd_seq) != SpscExchangeBuffer<NodeCommand>::FrameKind::kLive)
 		{

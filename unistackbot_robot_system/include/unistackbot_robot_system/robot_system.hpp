@@ -59,6 +59,10 @@ public:
 private:
 	std::unique_ptr<unistackbot_bus::MasterBase> master_;
 	std::vector<unistackbot_bus::NodeSnapshot> snap_;
+	std::vector<unistackbot_bus::RawSensorSpec> sensors_;
+	std::vector<unistackbot_bus::SensorSnapshot> sensor_snap_;
+	std::vector<std::vector<double>> sensor_values_;
+	std::vector<double> sensor_valid_, sensor_stamp_;
 	std::string bus_name_;
 	bool export_bus_state_{false};
 	double bus_state_value_{0.0};

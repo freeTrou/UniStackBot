@@ -5,7 +5,7 @@
  *   ①抽象性 + 交互类别编译期证明 (周期 PDO / 慢通道 SDO / 即发命令 / 意图三件套)
  *   ②工厂契约 (空注册表 / 未知名拒 / null maker 拒)
  *   ③交换/配置类型: NodeSpec/NodeSnapshot 可默认构造 (运行期 vector 元素);
- *     容量无编译期上限 (DynamicSpLatest 装配期定容——24 节点 vector 实测, r1_pro 形态)
+ *     容量无编译期上限 (SpscExchangeBuffer 装配期定容——24 节点 vector 实测, r1_pro 形态)
  *
  * 编译运行 (零 ROS, g++ 直编):
  *   cd unistackbot_hardware/bus/test

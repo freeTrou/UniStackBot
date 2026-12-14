@@ -3,7 +3,7 @@
 <package format="3">
   <name>unistackbot_serial</name>
   <version>0.0.1</version>
-  <description>串口总线骨架: SerialMaster (MasterBase 实现: 泵线程+时隙调度+追帧纪律+SpLatest 交换+quick_stop) + IoTransport/FakeTransport/TermiosTransport + Framer。R1-7A 485@6M 第一消费者。</description>
+  <description>串口总线骨架: SerialMaster (MasterBase 实现: 泵线程+时隙调度+追帧纪律+SpscExchangeBuffer 交换+quick_stop) + IoTransport/FakeTransport/TermiosTransport + Framer。R1-7A 485@6M 第一消费者。</description>
   <maintainer email="todo@todo.todo">UniStackBot</maintainer>
   <license>Apache-2.0</license>
 

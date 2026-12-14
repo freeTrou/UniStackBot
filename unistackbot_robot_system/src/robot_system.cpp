@@ -6,6 +6,7 @@
 #include <cmath>
 #include <thread>
 #include <map>
+#include <unordered_set>
 
 #include <yaml-cpp/yaml.h>
 
@@ -90,6 +91,32 @@ hardware_interface::CallbackReturn RobotSystem::on_init(const hardware_interface
 	if (params.count("protocol")) raw.protocol = params.at("protocol");
 	if (params.count("statemachine")) raw.statemachine = params.at("statemachine");
 	for (const auto & joint : info_.joints) raw.joints.push_back({joint.name, joint.parameters});
+
+	std::unordered_set<std::string> names;
+	for (const auto & joint : raw.joints) names.insert(joint.name);
+	for (const auto & sensor : info_.sensors) {
+		if (sensor.name.empty() || !names.insert(sensor.name).second) {
+			RCLCPP_ERROR(logger(), "robot_system: empty or duplicate sensor name '%s'", sensor.name.c_str());
+			return CallbackReturn::ERROR;
+		}
+		RawSensorSpec spec{sensor.name, {}, sensor.parameters};
+		for (const auto & iface : sensor.state_interfaces) {
+			const auto & name = iface.name;
+			if (name == "feedback_valid" || name == "feedback_stamp") continue;
+			auto & channels = spec.state_interfaces;
+			if (name.empty() || std::find(channels.begin(), channels.end(), name) != channels.end() ||
+				(export_bus_state_ && sensor.name == bus && name == "bus_state")) {
+				RCLCPP_ERROR(logger(), "robot_system: invalid sensor interface %s/%s", sensor.name.c_str(), name.c_str());
+				return CallbackReturn::ERROR;
+			}
+			channels.push_back(name);
+		}
+		if (spec.state_interfaces.empty()) {
+			RCLCPP_ERROR(logger(), "robot_system: sensor '%s' has no data interfaces", sensor.name.c_str());
+			return CallbackReturn::ERROR;
+		}
+		raw.sensors.push_back(std::move(spec));
+	}
 
 	registerKnownBuses();
 	auto configure = findBusConfigurator(bus);
@@ -251,6 +278,16 @@ hardware_interface::CallbackReturn RobotSystem::on_init(const hardware_interface
 	state_eff_.assign(n, 0.0);
 	cmd_tx_.assign(n, unistackbot_protocol::NodeCommand{});
 	snap_.assign(n, NodeSnapshot{});
+	sensors_ = std::move(raw.sensors);
+	sensor_snap_.assign(sensors_.size(), SensorSnapshot{});
+	sensor_values_.resize(sensors_.size());
+	sensor_valid_.assign(sensors_.size(), 0.0);
+	sensor_stamp_.assign(sensors_.size(), 0.0);
+	for (std::size_t k = 0; k < sensors_.size(); ++k) {
+		const auto width = sensors_[k].state_interfaces.size();
+		sensor_snap_[k].values.assign(width, 0.0);
+		sensor_values_[k].assign(width, 0.0);
+	}
 	valid_.assign(n, 0.0);
 	stamp_.assign(n, 0.0);
 	master_ = unistackbot_bus::createMaster(bus);
@@ -288,6 +325,9 @@ hardware_interface::CallbackReturn RobotSystem::on_init(const hardware_interface
 hardware_interface::CallbackReturn RobotSystem::on_configure(const rclcpp_lifecycle::State &)
 {
 	bus_state_value_ = 0.0;
+	for (auto & row : sensor_values_) std::fill(row.begin(), row.end(), 0.0);
+	std::fill(sensor_valid_.begin(), sensor_valid_.end(), 0.0);
+	std::fill(sensor_stamp_.begin(), sensor_stamp_.end(), 0.0);
 	// A批 R1: 重新 configure 清旧锚点/播种授权——首份有效快照重新播种前不发任何目标
 	for (auto * values : {&cmd_pos_, &cmd_vel_, &cmd_eff_, &state_pos_, &state_vel_, &state_eff_, &valid_, &stamp_})
 		std::fill(values->begin(), values->end(), 0.0);
@@ -366,6 +406,13 @@ std::vector<hardware_interface::StateInterface> RobotSystem::export_state_interf
 		interfaces.emplace_back(logical_names_[i], "feedback_stamp", &stamp_[p]);
 	}
 	if (export_bus_state_) interfaces.emplace_back(bus_name_, "bus_state", &bus_state_value_);
+	for (std::size_t k = 0; k < sensors_.size(); ++k) {
+		const auto & sensor = sensors_[k];
+		for (std::size_t m = 0; m < sensor.state_interfaces.size(); ++m)
+			interfaces.emplace_back(sensor.name, sensor.state_interfaces[m], &sensor_values_[k][m]);
+		interfaces.emplace_back(sensor.name, "feedback_valid", &sensor_valid_[k]);
+		interfaces.emplace_back(sensor.name, "feedback_stamp", &sensor_stamp_[k]);
+	}
 	return interfaces;
 }
 
@@ -392,6 +439,20 @@ hardware_interface::return_type RobotSystem::read(const rclcpp::Time &, const rc
 {
 	// The master may change state even when no new joint snapshot arrives.
 	if (export_bus_state_ && master_) bus_state_value_ = static_cast<double>(master_->state());
+	// Sensor updates can arrive between joint snapshots.
+	if (master_ && !sensors_.empty() && master_->take_sensors(sensor_snap_)) {
+		for (std::size_t k = 0; k < sensors_.size(); ++k) {
+			if (k >= sensor_snap_.size() || !sensor_snap_[k].valid ||
+				sensor_snap_[k].values.size() != sensor_values_[k].size()) {
+				sensor_valid_[k] = 0.0;
+				continue;
+			}
+			const auto & sample = sensor_snap_[k];
+			std::copy(sample.values.begin(), sample.values.end(), sensor_values_[k].begin());
+			sensor_stamp_[k] = static_cast<double>(sample.stamp_ns) * 1e-9;
+			sensor_valid_[k] = 1.0;
+		}
+	}
 	if (!master_ || !master_->take_state(snap_))
 	{
 		return hardware_interface::return_type::OK;   // 无新快照, 状态保持

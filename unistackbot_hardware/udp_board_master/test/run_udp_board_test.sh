@@ -47,10 +47,10 @@ g++ "${FLAGS[@]}" -I"$PKG/include" -I"$SM/include" -I"$BUS/include" -I"$COMMON" 
 	"${SM_SRC[@]}" "$BUS/src/master_factory.cpp" "$PKG/src/board_assembly.cpp" -lyaml-cpp -o /tmp/test_udp_master_v2
 /tmp/test_udp_master_v2
 
-echo "== [3b] TSan 复跑 (R6 单写者验收; seqlock 白名单 = 组件建档抑制) =="
+echo "== [3b] TSan 复跑 (SpscExchangeBuffer 单写者验收，无竞态抑制) =="
 g++ -std=c++17 -O1 -g -fsanitize=thread -Wall -Wextra -pthread -I"$PROTO/include" -I"$PKG/include" \
 	-I"$SM/include" -I"$BUS/include" -I"$COMMON" \
 	"$PKG/test/test_udp_master_v2.cpp" "$PKG/src/udp_master.cpp" "$PROTO/src/board_protocol.cpp" "${SM_SRC[@]}" \
 	"$BUS/src/master_factory.cpp" "$PKG/src/board_assembly.cpp" -lyaml-cpp -o /tmp/test_udp_master_v2_tsan
-setarch "$(uname -m)" -R env TSAN_OPTIONS="suppressions=$COMMON/sp_latest/tsan_suppressions.txt" \
+setarch "$(uname -m)" -R env TSAN_OPTIONS="halt_on_error=1" \
 	/tmp/test_udp_master_v2_tsan | grep -vE "^rt_tune" | tail -3
