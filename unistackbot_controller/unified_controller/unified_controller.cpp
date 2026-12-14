@@ -1,7 +1,7 @@
-#include "algorithm_host/algorithm_host_controller.hpp"
+#include "unified_controller/unified_controller.hpp"
 
 #include "runtime/plugin_loader.hpp"
-#include "algorithm_host/binding_types.hpp"
+#include "unified_controller/binding_types.hpp"
 #include <algorithm>
 #include <chrono>
 #include <cstring>
@@ -47,7 +47,7 @@ void uuidFromMsg(const std::array<uint8_t, 16> & in, unistackbot_algorithm::Uuid
 
 }   // namespace
 
-controller_interface::CallbackReturn AlgorithmHost::on_init()
+controller_interface::CallbackReturn UnifiedController::on_init()
 {
 	// 参数读取**探测式容错**: CM 创建 controller node 时已按 yaml overrides 自动声明
 	// (automatically_declare_parameters_from_overrides) —— declare_parameter 同名会抛
@@ -95,7 +95,7 @@ controller_interface::CallbackReturn AlgorithmHost::on_init()
 	get_str("algorithm", algorithm_name_, "");
 	if (algorithm_name_.empty())
 	{
-		RCLCPP_ERROR(node->get_logger(), "algorithm_host: 缺 algorithm 参数 (pluginlib 名)");
+		RCLCPP_ERROR(node->get_logger(), "unified_controller: 缺 algorithm 参数 (pluginlib 名)");
 		return controller_interface::CallbackReturn::ERROR;
 	}
 	// model_path 可选 (joint_position_adapter 类插件仅用 private_config_path;
@@ -103,7 +103,7 @@ controller_interface::CallbackReturn AlgorithmHost::on_init()
 	(void)get_str("model_path", model_path_, "");
 	if (!get_str("private_config_path", private_config_path_, ""))
 	{
-		RCLCPP_ERROR(node->get_logger(), "algorithm_host: 缺 private_config_path");
+		RCLCPP_ERROR(node->get_logger(), "unified_controller: 缺 private_config_path");
 		return controller_interface::CallbackReturn::ERROR;
 	}
 	state_publish_rate_hz_ = get_double("state_publish_rate_hz", 50.);
@@ -175,7 +175,7 @@ controller_interface::CallbackReturn AlgorithmHost::on_init()
 	return controller_interface::CallbackReturn::SUCCESS;
 }
 
-controller_interface::InterfaceConfiguration AlgorithmHost::command_interface_configuration() const
+controller_interface::InterfaceConfiguration UnifiedController::command_interface_configuration() const
 {
 	controller_interface::InterfaceConfiguration conf;
 	conf.type = controller_interface::interface_configuration_type::INDIVIDUAL;
@@ -183,7 +183,7 @@ controller_interface::InterfaceConfiguration AlgorithmHost::command_interface_co
 	return conf;
 }
 
-controller_interface::InterfaceConfiguration AlgorithmHost::state_interface_configuration() const
+controller_interface::InterfaceConfiguration UnifiedController::state_interface_configuration() const
 {
 	controller_interface::InterfaceConfiguration conf;
 	conf.type = controller_interface::interface_configuration_type::INDIVIDUAL;
@@ -209,7 +209,7 @@ controller_interface::InterfaceConfiguration AlgorithmHost::state_interface_conf
 	return conf;
 }
 
-controller_interface::CallbackReturn AlgorithmHost::on_configure(
+controller_interface::CallbackReturn UnifiedController::on_configure(
 	const rclcpp_lifecycle::State &)
 {
 	std::lock_guard<std::mutex> lock(lifecycle_io_);
@@ -237,7 +237,7 @@ controller_interface::CallbackReturn AlgorithmHost::on_configure(
 	return result;
 }
 
-bool AlgorithmHost::configureFlight()
+bool UnifiedController::configureFlight()
 {
 	auto node = get_node();
 	try {
@@ -277,7 +277,7 @@ bool AlgorithmHost::configureFlight()
 	}
 }
 
-controller_interface::CallbackReturn AlgorithmHost::configureRuntime()
+controller_interface::CallbackReturn UnifiedController::configureRuntime()
 {
 	// ── AlgorithmConfig 装配 (宿主参数映射: 见 D3-PAR-A 报告 §2) ──
 	AlgorithmConfig cfg{};
@@ -350,17 +350,17 @@ controller_interface::CallbackReturn AlgorithmHost::configureRuntime()
 	std::string why;
 	if (!configurePlugin(*runtime_, algorithm_name_, cfg, why, capacity_))
 	{
-		RCLCPP_ERROR(get_node()->get_logger(), "algorithm_host: runtime configure 失败: %s",
+		RCLCPP_ERROR(get_node()->get_logger(), "unified_controller: runtime configure 失败: %s",
 			why.c_str());
 		runtime_.reset();
 		return controller_interface::CallbackReturn::ERROR;
 	}
-	RCLCPP_INFO(get_node()->get_logger(), "algorithm_host: '%s' 已配置 (%zu 命令资源, %zu 观测绑定)",
+	RCLCPP_INFO(get_node()->get_logger(), "unified_controller: '%s' 已配置 (%zu 命令资源, %zu 观测绑定)",
 		algorithm_name_.c_str(), cfg.command_resources.count, bindings.size());
 	return controller_interface::CallbackReturn::SUCCESS;
 }
 
-void AlgorithmHost::setupIo()
+void UnifiedController::setupIo()
 {
 	auto node = get_node();
 	// Dump waits must not hold the lifecycle lock or serialize emergency callbacks.
@@ -505,7 +505,7 @@ void AlgorithmHost::setupIo()
 		[this]() { publishState(); });
 }
 
-bool AlgorithmHost::handleEmergencyStop(bool enable, std::string & message)
+bool UnifiedController::handleEmergencyStop(bool enable, std::string & message)
 {
 	std::lock_guard<std::mutex> lock(lifecycle_io_);
 	if (enable) {
@@ -528,14 +528,14 @@ bool AlgorithmHost::handleEmergencyStop(bool enable, std::string & message)
 	return true;
 }
 
-void AlgorithmHost::onEmergencyStopTopic(bool active)
+void UnifiedController::onEmergencyStopTopic(bool active)
 {
 	if (!active) return;  // A broadcast false never releases a stop.
 	std::string message;
 	handleEmergencyStop(true, message);
 }
 
-void AlgorithmHost::handleCommand(const Command::SharedPtr msg)
+void UnifiedController::handleCommand(const Command::SharedPtr msg)
 {
 	if (!msg->identity.valid_for_ns) msg->identity.valid_for_ns = stream_ttl_ns_;
 	if (!msg->identity.generated_ns)
@@ -545,13 +545,13 @@ void AlgorithmHost::handleCommand(const Command::SharedPtr msg)
 	if (!handleSubmit(*msg, res))
 	{
 		RCLCPP_WARN_THROTTLE(get_node()->get_logger(), *get_node()->get_clock(), 2000,
-			"algorithm_host: 点流命令被拒 (admission=%u reason=%u type=%u detail=%s)",
+			"unified_controller: 点流命令被拒 (admission=%u reason=%u type=%u detail=%s)",
 			static_cast<unsigned>(res.admission), static_cast<unsigned>(res.reason_code),
 			static_cast<unsigned>(msg->cmd_type), res.detail.c_str());
 	}
 }
 
-bool AlgorithmHost::handleSubmit(const Command & cmd, SubmitCommand::Response & res)
+bool UnifiedController::handleSubmit(const Command & cmd, SubmitCommand::Response & res)
 {
 	std::lock_guard<std::mutex> lock(lifecycle_io_);
 	if (stopGeneration()) {
@@ -609,7 +609,7 @@ bool AlgorithmHost::handleSubmit(const Command & cmd, SubmitCommand::Response & 
 	return m.admission.kind == unistackbot_algorithm::AdmissionKind::kAccepted;
 }
 
-bool AlgorithmHost::buildAlgorithmCommand(const Command & msg, AlgorithmCommand & out)
+bool UnifiedController::buildAlgorithmCommand(const Command & msg, AlgorithmCommand & out)
 {
 	if (msg.cmd_type >= unistackbot_algorithm::kCommandTypeCount ||
 		msg.direct_refs.size() > io_storage_.direct_refs.size()) return false;
@@ -691,7 +691,7 @@ bool AlgorithmHost::buildAlgorithmCommand(const Command & msg, AlgorithmCommand 
 	return true;
 }
 
-bool AlgorithmHost::buildObservationView(ObservationView & view)
+bool UnifiedController::buildObservationView(ObservationView & view)
 {
 	auto & fields = runtime_->observationSlot().fields;
 	view = {};
@@ -726,7 +726,7 @@ bool AlgorithmHost::buildObservationView(ObservationView & view)
 	return true;
 }
 
-controller_interface::CallbackReturn AlgorithmHost::on_activate(const rclcpp_lifecycle::State &)
+controller_interface::CallbackReturn UnifiedController::on_activate(const rclcpp_lifecycle::State &)
 {
 	std::lock_guard<std::mutex> lock(lifecycle_io_);
 	if (runtime_ == nullptr)
@@ -742,7 +742,7 @@ controller_interface::CallbackReturn AlgorithmHost::on_activate(const rclcpp_lif
 	state_ref_names_.clear();
 	if (state_interfaces_.size() != state_interface_configuration().names.size())
 	{
-		RCLCPP_ERROR(get_node()->get_logger(), "algorithm_host: 状态接口到手数 %zu != 预期 %zu",
+		RCLCPP_ERROR(get_node()->get_logger(), "unified_controller: 状态接口到手数 %zu != 预期 %zu",
 			state_interfaces_.size(), state_interface_configuration().names.size());
 		return controller_interface::CallbackReturn::ERROR;
 	}
@@ -822,13 +822,13 @@ controller_interface::CallbackReturn AlgorithmHost::on_activate(const rclcpp_lif
 	ObservationView anchor;
 	if (!buildObservationView(anchor))
 	{
-		RCLCPP_ERROR(get_node()->get_logger(), "algorithm_host: 锚定观测装配失败");
+		RCLCPP_ERROR(get_node()->get_logger(), "unified_controller: 锚定观测装配失败");
 		return controller_interface::CallbackReturn::ERROR;
 	}
 	std::string why;
 	if (!runtime_->activate(anchor, why))
 	{
-		RCLCPP_ERROR(get_node()->get_logger(), "algorithm_host: activate 失败: %s", why.c_str());
+		RCLCPP_ERROR(get_node()->get_logger(), "unified_controller: activate 失败: %s", why.c_str());
 		return controller_interface::CallbackReturn::ERROR;
 	}
 	// A broadcast received in standby must also protect a later handover.
@@ -839,11 +839,11 @@ controller_interface::CallbackReturn AlgorithmHost::on_activate(const rclcpp_lif
 		runtime_->setHostStopTransaction(generation);
 	}
 	anchored_ = true;
-	RCLCPP_INFO(get_node()->get_logger(), "algorithm_host: 激活 (非零锚定, 首参考=保持实测位)");
+	RCLCPP_INFO(get_node()->get_logger(), "unified_controller: 激活 (非零锚定, 首参考=保持实测位)");
 	return controller_interface::CallbackReturn::SUCCESS;
 }
 
-controller_interface::CallbackReturn AlgorithmHost::on_deactivate(
+controller_interface::CallbackReturn UnifiedController::on_deactivate(
 	const rclcpp_lifecycle::State &)
 {
 	std::lock_guard<std::mutex> lock(lifecycle_io_);
@@ -856,7 +856,7 @@ controller_interface::CallbackReturn AlgorithmHost::on_deactivate(
 		if (!runtime_->deactivate(req, why))
 		{
 			// 超时保留所有权: 控制器 deactivated 但 runtime 对象在位 (可再次 activate 重试)
-			RCLCPP_ERROR(get_node()->get_logger(), "algorithm_host: 停用未完成 (%s)——对象保留",
+			RCLCPP_ERROR(get_node()->get_logger(), "unified_controller: 停用未完成 (%s)——对象保留",
 				why.c_str());
 			anchored_ = false;
 			return controller_interface::CallbackReturn::ERROR;
@@ -871,7 +871,7 @@ controller_interface::CallbackReturn AlgorithmHost::on_deactivate(
 	return controller_interface::CallbackReturn::SUCCESS;
 }
 
-void AlgorithmHost::captureStop(std::uint64_t generation)
+void UnifiedController::captureStop(std::uint64_t generation)
 {
 	// All static policies preserve position where present and zero dynamic channels.
 	std::fill(estop_hold_refs_.begin(), estop_hold_refs_.end(), 0.);
@@ -897,7 +897,7 @@ void AlgorithmHost::captureStop(std::uint64_t generation)
 	if (!delegated_) stop_phase_state_.store(2);
 }
 
-void AlgorithmHost::recordFlight(std::uint64_t start, std::uint64_t generation)
+void UnifiedController::recordFlight(std::uint64_t start, std::uint64_t generation)
 {
 	using namespace unistackbot_common::flight;
 	const bool active = generation && estop_active_.load();
@@ -921,7 +921,7 @@ void AlgorithmHost::recordFlight(std::uint64_t start, std::uint64_t generation)
 	flight_->record(frame, flight_obs_.data(), flight_valid_.data(), last_refs_.data());
 }
 
-controller_interface::return_type AlgorithmHost::update(const rclcpp::Time &,
+controller_interface::return_type UnifiedController::update(const rclcpp::Time &,
 	const rclcpp::Duration &)
 {
 	if (runtime_ == nullptr || !runtime_->activated())
@@ -1002,7 +1002,7 @@ controller_interface::return_type AlgorithmHost::update(const rclcpp::Time &,
 	return controller_interface::return_type::OK;
 }
 
-void AlgorithmHost::publishState()
+void UnifiedController::publishState()
 {
 	std::lock_guard<std::mutex> lock(lifecycle_io_);
 	if (state_pub_ == nullptr || !state_pub_->trylock())
@@ -1052,5 +1052,5 @@ void AlgorithmHost::publishState()
 
 }  // namespace unistackbot_controller
 
-PLUGINLIB_EXPORT_CLASS(unistackbot_controller::AlgorithmHost,
+PLUGINLIB_EXPORT_CLASS(unistackbot_controller::UnifiedController,
 	controller_interface::ControllerInterface)

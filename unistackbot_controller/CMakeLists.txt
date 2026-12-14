@@ -69,24 +69,24 @@ target_link_libraries(qualify_algorithm_plugin unistackbot_algorithm_runtime yam
 ament_target_dependencies(qualify_algorithm_plugin pluginlib ament_index_cpp)
 install(TARGETS qualify_algorithm_plugin DESTINATION lib/${PROJECT_NAME})
 
-add_library(algorithm_host SHARED
-  algorithm_host/algorithm_host_controller.cpp
+add_library(unified_controller SHARED
+  unified_controller/unified_controller.cpp
   runtime/plugin_loader.cpp
 )
-target_compile_features(algorithm_host PUBLIC cxx_std_17)
-target_link_libraries(algorithm_host unistackbot_algorithm_runtime unistackbot_common::unistackbot_common)
-target_include_directories(algorithm_host PRIVATE
+target_compile_features(unified_controller PUBLIC cxx_std_17)
+target_link_libraries(unified_controller unistackbot_algorithm_runtime unistackbot_common::unistackbot_common)
+target_include_directories(unified_controller PRIVATE
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
 )
-ament_target_dependencies(algorithm_host
+ament_target_dependencies(unified_controller
   std_msgs std_srvs
   rclcpp controller_interface realtime_tools pluginlib
   unistackbot_algorithm unistackbot_interface
 )
 pluginlib_export_plugin_description_file(controller_interface
-  algorithm_host/algorithm_host.xml
+  unified_controller/unified_controller.xml
 )
-install(TARGETS algorithm_host
+install(TARGETS unified_controller
   DESTINATION lib
 )
 # FK 命令行工具 (调试 + TF 对拍)
@@ -111,7 +111,7 @@ if(BUILD_DEBUG_TOOLS)
 endif()  # BUILD_DEBUG_TOOLS
 
 if(BUILD_TESTING)
-  add_subdirectory(algorithm_host/test)
+  add_subdirectory(unified_controller/test)
   find_package(ament_lint_auto REQUIRED)
   ament_lint_auto_find_test_dependencies()
 endif()

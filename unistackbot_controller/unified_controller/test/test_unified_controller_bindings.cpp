@@ -1,4 +1,4 @@
-#include "algorithm_host/algorithm_host_controller.hpp"
+#include "unified_controller/unified_controller.hpp"
 
 #include <cassert>
 #include <cstdio>
@@ -24,7 +24,7 @@ void exercise(const std::string & mode, bool provide_health = false)
 	double valid = 1, stamp = 1.5;
 	StateInterface axis_valid("axis", "feedback_valid", &valid), imu_valid("imu", "feedback_valid", &valid);
 	StateInterface axis_stamp("axis", "feedback_stamp", &stamp), imu_stamp("imu", "feedback_stamp", &stamp);
-	unistackbot_controller::AlgorithmHost host;
+	unistackbot_controller::UnifiedController host;
 	rclcpp::NodeOptions options;
 	options.automatically_declare_parameters_from_overrides(true);
 	options.parameter_overrides({
@@ -97,7 +97,7 @@ void checkPolicyAndRate(double hz, Names policies, bool valid,
 	const bool record = profile == "watchdog" && policy == "latch_hold";
 	char folder[] = "/tmp/inline-hold-XXXXXX";
 	if (record) assert(mkdtemp(folder));
-	unistackbot_controller::AlgorithmHost host;
+	unistackbot_controller::UnifiedController host;
 	rclcpp::NodeOptions options;
 	options.automatically_declare_parameters_from_overrides(true);
 	options.parameter_overrides({
@@ -248,7 +248,7 @@ void checkPolicyAndRate(double hz, Names policies, bool valid,
 }
 void checkLegacyClaims()
 {
-	unistackbot_controller::AlgorithmHost host;
+	unistackbot_controller::UnifiedController host;
 	rclcpp::NodeOptions options;
 	options.automatically_declare_parameters_from_overrides(true);
 	options.parameter_overrides({
@@ -283,5 +283,5 @@ int main(int argc, char ** argv)
 	for (auto mode : {"unknown", "strict", "derived_from_host_clock"}) exercise(mode);
 	exercise("strict", true);
 	rclcpp::shutdown();
-	std::puts("PASS AlgorithmHost pluginlib, shuffled pos/vel/eff loans, IMU, strict/derived health and invalid-channel rejection");
+	std::puts("PASS UnifiedController pluginlib, shuffled pos/vel/eff loans, IMU, strict/derived health and invalid-channel rejection");
 }

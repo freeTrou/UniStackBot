@@ -5,17 +5,17 @@ controller_manager:
   ros__parameters:
     joint_state_broadcaster:
       type: joint_state_broadcaster/JointStateBroadcaster
-    left_arm_host:
-      type: unistackbot_controller/AlgorithmHost
-    right_arm_host:
-      type: unistackbot_controller/AlgorithmHost
-    torso_host:
-      type: unistackbot_controller/AlgorithmHost
-    chassis_host:
-      type: unistackbot_controller/AlgorithmHost
-    whole_body_host:
-      type: unistackbot_controller/AlgorithmHost
-left_arm_host:
+    left_arm_controller:
+      type: unistackbot_controller/UnifiedController
+    right_arm_controller:
+      type: unistackbot_controller/UnifiedController
+    torso_controller:
+      type: unistackbot_controller/UnifiedController
+    chassis_controller:
+      type: unistackbot_controller/UnifiedController
+    whole_body_controller:
+      type: unistackbot_controller/UnifiedController
+left_arm_controller:
   ros__parameters:
     algorithm: joint_position_adapter
     private_config_path: left_arm_algorithm.yaml
@@ -91,7 +91,7 @@ left_arm_host:
       - rad_per_s
       - rad_per_s
       - rad_per_s
-right_arm_host:
+right_arm_controller:
   ros__parameters:
     algorithm: joint_position_adapter
     private_config_path: right_arm_algorithm.yaml
@@ -167,7 +167,7 @@ right_arm_host:
       - rad_per_s
       - rad_per_s
       - rad_per_s
-torso_host:
+torso_controller:
   ros__parameters:
     algorithm: joint_position_adapter
     private_config_path: torso_algorithm.yaml
@@ -216,7 +216,7 @@ torso_host:
       - rad_per_s
       - rad_per_s
       - rad_per_s
-chassis_host:
+chassis_controller:
   ros__parameters:
     algorithm: external_algorithm_adapter
     private_config_path: chassis_external_algorithm.yaml
@@ -283,7 +283,7 @@ chassis_host:
       - rad_per_s
       - rad_per_s
       - rad_per_s
-whole_body_host:
+whole_body_controller:
   ros__parameters:
     algorithm: external_algorithm_adapter
     private_config_path: whole_body_external_algorithm.yaml

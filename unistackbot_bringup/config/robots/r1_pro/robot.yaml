@@ -8,55 +8,55 @@ modes:
   split:
     internal:
       active:
-      - left_arm_host
-      - right_arm_host
-      - torso_host
-      - chassis_host
+      - left_arm_controller
+      - right_arm_controller
+      - torso_controller
+      - chassis_controller
       inactive:
-      - whole_body_host
+      - whole_body_controller
     external:
       active:
-      - left_arm_host
-      - right_arm_host
-      - torso_host
-      - chassis_host
+      - left_arm_controller
+      - right_arm_controller
+      - torso_controller
+      - chassis_controller
       inactive:
-      - whole_body_host
+      - whole_body_controller
       overrides:
-        left_arm_host:
+        left_arm_controller:
           algorithm: external_algorithm_adapter
           private_config_path: whole_body_external_algorithm.yaml
-        right_arm_host:
+        right_arm_controller:
           algorithm: external_algorithm_adapter
           private_config_path: whole_body_external_algorithm.yaml
-        torso_host:
+        torso_controller:
           algorithm: external_algorithm_adapter
           private_config_path: whole_body_external_algorithm.yaml
   single:
     internal:
       active:
-      - whole_body_host
+      - whole_body_controller
       inactive:
-      - left_arm_host
-      - right_arm_host
-      - torso_host
-      - chassis_host
+      - left_arm_controller
+      - right_arm_controller
+      - torso_controller
+      - chassis_controller
     external:
       active:
-      - whole_body_host
+      - whole_body_controller
       inactive:
-      - left_arm_host
-      - right_arm_host
-      - torso_host
-      - chassis_host
+      - left_arm_controller
+      - right_arm_controller
+      - torso_controller
+      - chassis_controller
       overrides:
-        left_arm_host:
+        left_arm_controller:
           algorithm: external_algorithm_adapter
           private_config_path: whole_body_external_algorithm.yaml
-        right_arm_host:
+        right_arm_controller:
           algorithm: external_algorithm_adapter
           private_config_path: whole_body_external_algorithm.yaml
-        torso_host:
+        torso_controller:
           algorithm: external_algorithm_adapter
           private_config_path: whole_body_external_algorithm.yaml
 runtime:

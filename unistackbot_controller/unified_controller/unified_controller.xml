@@ -1,0 +1,5 @@
+<library path="unified_controller">
+  <class name="unistackbot_controller/UnifiedController" type="unistackbot_controller::UnifiedController" base_class_type="controller_interface::ControllerInterface">
+    <description>Unified ros2_control controller for async_worker and inline_rt ControlAlgorithm plugins.</description>
+  </class>
+</library>

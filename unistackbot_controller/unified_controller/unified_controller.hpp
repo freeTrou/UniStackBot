@@ -1,13 +1,13 @@
-#ifndef UNISTACKBOT_CONTROLLER__ALGORITHM_HOST__ALGORITHM_HOST_CONTROLLER_HPP_
-#define UNISTACKBOT_CONTROLLER__ALGORITHM_HOST__ALGORITHM_HOST_CONTROLLER_HPP_
+#ifndef UNISTACKBOT_CONTROLLER__UNIFIED_CONTROLLER__UNIFIED_CONTROLLER_HPP_
+#define UNISTACKBOT_CONTROLLER__UNIFIED_CONTROLLER__UNIFIED_CONTROLLER_HPP_
 
 /*
- * AlgorithmHost —— 通用算法运行宿主 (D3-PAR-A, H1; ros2_control 控制器形态)。
- * 命名分层 (用户裁决): 本类 = 通用运行宿主, 不含任何机型/算法知识——
+ * UnifiedController —— 通用 ros2_control 控制器。
+ * 控制器与机型和算法解耦。
  * 加载哪个 ControlAlgorithm 插件、认领哪些资源, 全部由参数与 URDF 声明;
  * MOS 装配 arms_host/torso_host 两实例 (14 臂轴 / 1 腰轴), 同一宿主类型同一基类。
  *
- * 参数 → 契约映射 (宿主参数映射说明 = docs/architecture/reports/D3-PAR-A_report.md §2):
+ * 参数映射见 docs/architecture/interfaces/external_ros_api.md。
  *   参数键 = B launch 交付格式 (d3_b_debug.launch.py build_host_params 同源):
  *   algorithm            → pluginlib 名 (arm_controller_adapter | joint_position_adapter | …)
  *   model_path / private_config_path / dt_s → AlgorithmConfig 同名字段
@@ -44,7 +44,7 @@
 namespace unistackbot_controller
 {
 
-class AlgorithmHost final : public controller_interface::ControllerInterface
+class UnifiedController final : public controller_interface::ControllerInterface
 {
 public:
 	[[nodiscard]] controller_interface::CallbackReturn on_init() override;
@@ -167,4 +167,4 @@ private:
 
 }  // namespace unistackbot_controller
 
-#endif  // UNISTACKBOT_CONTROLLER__ALGORITHM_HOST__ALGORITHM_HOST_CONTROLLER_HPP_
+#endif  // UNISTACKBOT_CONTROLLER__UNIFIED_CONTROLLER__UNIFIED_CONTROLLER_HPP_

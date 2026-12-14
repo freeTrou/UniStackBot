@@ -1,5 +1,5 @@
 # 急停控制服务
-# AlgorithmHost: true 触发急停，false 仅撤除激活态，仍须调用 recover 才能恢复控制。
+# UnifiedController: true 触发急停，false 仅撤除激活态，仍须调用 recover 才能恢复控制。
 bool enable
 ---
 bool success

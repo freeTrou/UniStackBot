@@ -8,47 +8,47 @@ modes:
   single:
     internal:
       active:
-      - dual_arm_host
+      - dual_arm_controller
       inactive:
-      - left_arm_host
-      - right_arm_host
+      - left_arm_controller
+      - right_arm_controller
     external:
       active:
-      - dual_arm_host
+      - dual_arm_controller
       inactive:
-      - left_arm_host
-      - right_arm_host
+      - left_arm_controller
+      - right_arm_controller
       overrides:
-        dual_arm_host:
+        dual_arm_controller:
           algorithm: external_algorithm_adapter
           private_config_path: external_algorithm.yaml
-        left_arm_host:
+        left_arm_controller:
           algorithm: external_algorithm_adapter
           private_config_path: external_algorithm.yaml
-        right_arm_host:
+        right_arm_controller:
           algorithm: external_algorithm_adapter
           private_config_path: external_algorithm.yaml
   split:
     internal:
       active:
-      - left_arm_host
-      - right_arm_host
+      - left_arm_controller
+      - right_arm_controller
       inactive:
-      - dual_arm_host
+      - dual_arm_controller
     external:
       active:
-      - left_arm_host
-      - right_arm_host
+      - left_arm_controller
+      - right_arm_controller
       inactive:
-      - dual_arm_host
+      - dual_arm_controller
       overrides:
-        left_arm_host:
+        left_arm_controller:
           algorithm: external_algorithm_adapter
           private_config_path: external_algorithm.yaml
-        right_arm_host:
+        right_arm_controller:
           algorithm: external_algorithm_adapter
           private_config_path: external_algorithm.yaml
-        dual_arm_host:
+        dual_arm_controller:
           algorithm: external_algorithm_adapter
           private_config_path: external_algorithm.yaml
 runtime:

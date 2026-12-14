@@ -4,7 +4,7 @@
 #
 # /** 通配节 = update_rate 权威定源 (r1_pro 教训同款; 缺它 CM 落中位数兜底)。
 #
-# 宿主实例 = 同一宿主类型 (unistackbot_controller/AlgorithmHost, A 交付) + 同一
+# 宿主实例 = 同一宿主类型 (unistackbot_controller/UnifiedController, A 交付) + 同一
 # ControlAlgorithm 基类; 14 臂轴归 arms_host (arm_controller_adapter), 1 腰轴归
 # torso_host (joint_position_adapter) —— 两个命令拥有者互斥, 臂算法只读腰观测。
 # 宿主参数键名 = A 宿主参数映射清单的消费面; 与 AlgorithmConfig 字段的对应在
@@ -21,9 +21,9 @@ controller_manager:
     ee_state_broadcaster:
       type: unistackbot_controller/EeStateBroadcaster
     arms_host:
-      type: unistackbot_controller/AlgorithmHost
+      type: unistackbot_controller/UnifiedController
     torso_host:
-      type: unistackbot_controller/AlgorithmHost
+      type: unistackbot_controller/UnifiedController
 
 /**:
   ros__parameters:

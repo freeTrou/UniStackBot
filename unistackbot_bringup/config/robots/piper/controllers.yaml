@@ -5,11 +5,11 @@ controller_manager:
   ros__parameters:
     joint_state_broadcaster:
       type: joint_state_broadcaster/JointStateBroadcaster
-    piper_external_host:
-      type: unistackbot_controller/AlgorithmHost
-    piper_host:
-      type: unistackbot_controller/AlgorithmHost
-piper_host:
+    piper_external_controller:
+      type: unistackbot_controller/UnifiedController
+    piper_controller:
+      type: unistackbot_controller/UnifiedController
+piper_controller:
   ros__parameters:
     algorithm: joint_position_adapter
     private_config_path: joint_algorithm.yaml
@@ -68,7 +68,7 @@ piper_host:
       - rad_per_s
       - rad_per_s
       - metre_per_s
-piper_external_host:
+piper_external_controller:
   ros__parameters:
     algorithm: external_algorithm_adapter
     private_config_path: external_algorithm.yaml

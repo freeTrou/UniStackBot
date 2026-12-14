@@ -39,7 +39,7 @@ class RobotConfigTest(unittest.TestCase):
                         for host in cfg.active:
                             params = cfg.controllers[host]['ros__parameters']
                             self.assertTrue(Path(params['private_config_path']).is_file())
-                            external = algorithm_mode == 'external' or host in ('chassis_host', 'whole_body_host')
+                            external = algorithm_mode == 'external' or host in ('chassis_controller', 'whole_body_controller')
                             self.assertEqual(params['algorithm'], 'external_algorithm_adapter'
                                              if external else 'joint_position_adapter')
 
@@ -49,13 +49,13 @@ class RobotConfigTest(unittest.TestCase):
         self.spec['description']['real'] = str(self.root / 'hardware.xml')
         (self.root / 'hardware.xml').touch()
         self.spec['modes']['single']['internal']['overrides'] = {
-            'piper_host': {'algorithm': 'custom_plugin', 'state_publish_rate_hz': 125}}
+            'piper_controller': {'algorithm': 'custom_plugin', 'state_publish_rate_hz': 125}}
         cfg = self.external(robot='nonexistent')
         self.assertEqual((cfg.robot, cfg.backend), ('custom', 'gz'))
-        self.assertEqual(cfg.controllers['piper_host']['ros__parameters']['state_publish_rate_hz'], 125)
+        self.assertEqual(cfg.controllers['piper_controller']['ros__parameters']['state_publish_rate_hz'], 125)
         cfg = self.external(backend='real', algorithm='cli_plugin', state_publish_rate_hz='300')
         self.assertEqual(cfg.model, self.root / 'hardware.xml')
-        params = cfg.controllers['piper_host']['ros__parameters']
+        params = cfg.controllers['piper_controller']['ros__parameters']
         self.assertEqual((params['algorithm'], params['state_publish_rate_hz']), ('cli_plugin', 300.))
         self.assertEqual(params['private_config_path'], str(self.root / 'joint_algorithm.yaml'))
 
@@ -77,18 +77,18 @@ class RobotConfigTest(unittest.TestCase):
         runtime.update(execution_mode='inline_rt', inline_rt_budget_us=400,
                        inline_rt_overrun_policy='warn_only', inline_rt_max_consecutive_overruns=5)
         overrides = self.spec['modes']['single']['internal'].setdefault('overrides', {})
-        overrides['piper_host'] = dict(inline_rt_budget_us=500)
-        params = self.external().controllers['piper_host']['ros__parameters']
+        overrides['piper_controller'] = dict(inline_rt_budget_us=500)
+        params = self.external().controllers['piper_controller']['ros__parameters']
         self.assertEqual(params['execution_mode'], 'inline_rt')
         self.assertEqual(params['inline_rt_budget_us'], 500)
         self.assertEqual(params['inline_rt_overrun_policy'], 'warn_only')
         self.assertEqual(params['inline_rt_max_consecutive_overruns'], 5)
         cfg = self.external(execution_mode='async_worker')
-        self.assertEqual(cfg.controllers['piper_host']['ros__parameters']['execution_mode'], 'async_worker')
+        self.assertEqual(cfg.controllers['piper_controller']['ros__parameters']['execution_mode'], 'async_worker')
         for key, bad in [('execution_mode', 'inline'), ('inline_rt_overrun_policy', 'ignore'),
                          ('inline_rt_budget_us', -1), ('inline_rt_budget_us', True),
                          ('inline_rt_max_consecutive_overruns', 0)]:
-            overrides['piper_host'] = {key: bad}
+            overrides['piper_controller'] = {key: bad}
             with self.assertRaisesRegex(ValueError, key):
                 self.external()
 
@@ -134,9 +134,9 @@ class RobotConfigTest(unittest.TestCase):
     def test_flight_recorder(self):
         self.spec['runtime']['flight_recorder'] = dict(enabled=True, capacity=2048, post_trigger_frames=150)
         self.spec['modes']['single']['internal']['overrides'] = {
-            'piper_host': {'flight_recorder': {'capacity': 1024}}}
+            'piper_controller': {'flight_recorder': {'capacity': 1024}}}
         cfg = self.external()
-        for host, size in [('piper_host', 1024), ('piper_external_host', 2048)]:
+        for host, size in [('piper_controller', 1024), ('piper_external_controller', 2048)]:
             flight = cfg.controllers[host]['ros__parameters']['flight_recorder']
             self.assertEqual(flight, dict(enabled=True, capacity=size, post_trigger_frames=150))
         for key, value in [('enabled', 1), ('capacity', 0), ('post_trigger_frames', -1),
@@ -150,7 +150,7 @@ class RobotConfigTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'undefined mode'):
                 self.external(mode=mode)
         plan = self.spec['modes']['single']['internal']
-        for patch in ({'active': ['missing']}, {'inactive': ['piper_host']}, {'overrides': {'ghost': {}}}):
+        for patch in ({'active': ['missing']}, {'inactive': ['piper_controller']}, {'overrides': {'ghost': {}}}):
             saved = dict(plan)
             plan.update(patch)
             with self.assertRaises(ValueError):
@@ -198,8 +198,8 @@ class RobotConfigTest(unittest.TestCase):
 
     def test_r1_pro_limits_and_bindings(self):
         cfg = load_robot(self.share, robot='r1_pro', mode='split')
-        self.assertEqual(cfg.active, ['left_arm_host', 'right_arm_host', 'torso_host', 'chassis_host'])
-        self.assertEqual(cfg.inactive, ['whole_body_host'])
+        self.assertEqual(cfg.active, ['left_arm_controller', 'right_arm_controller', 'torso_controller', 'chassis_controller'])
+        self.assertEqual(cfg.inactive, ['whole_body_controller'])
         control = ET.parse(cfg.model.with_name('r1_pro.ros2_control.xacro'))
         # Read the macro calls directly so this test also runs without ROS or xacro.
         macro = control.find(".//{*}macro[@name='r1_joint']")

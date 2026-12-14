@@ -116,8 +116,8 @@ def load_robot(share, *, robot='', config='', backend='', mode='single', algorit
     if set(overrides) - set(hosts):
         raise ValueError('overrides must refer to hosts in the selected mode')
     for host in hosts:
-        if mapping(manager.get(host), f'controller_manager.{host}').get('type') != 'unistackbot_controller/AlgorithmHost':
-            raise ValueError(f'{host} is not registered as an AlgorithmHost')
+        if mapping(manager.get(host), f'controller_manager.{host}').get('type') != 'unistackbot_controller/UnifiedController':
+            raise ValueError(f'{host} is not registered as a UnifiedController')
         # Break YAML aliases so overrides for one host cannot mutate a sibling.
         controllers[host] = deepcopy(mapping(controllers.get(host), host))
         params = mapping(controllers[host].get('ros__parameters'), host)

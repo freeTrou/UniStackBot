@@ -1,4 +1,4 @@
-"""Launch the same AlgorithmHost instances against the selected hardware."""
+"""Launch the same UnifiedController instances against the selected hardware."""
 import os
 from pathlib import Path
 import tempfile
@@ -33,7 +33,7 @@ def setup(context):
         'config', 'robot', 'backend', 'mode', 'algorithm_mode', 'algorithm',
         'state_publish_rate_hz', 'real_description', 'use_supervisor', 'execution_mode')})
     backend = selected.backend
-    tmp = tempfile.TemporaryDirectory(prefix='unistackbot_host_')
+    tmp = tempfile.TemporaryDirectory(prefix='unistackbot_ctrl_')
     params_file = Path(tmp.name) / 'controllers.yaml'
     params_file.write_text(yaml.dump(selected.controllers, Dumper=ParameterDumper))
     document = ET.fromstring(xacro.process_file(str(selected.model), mappings={

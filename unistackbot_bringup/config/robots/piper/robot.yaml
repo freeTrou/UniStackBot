@@ -8,14 +8,14 @@ modes:
   single:
     internal:
       active:
-      - piper_host
+      - piper_controller
       inactive:
-      - piper_external_host
+      - piper_external_controller
     external:
       active:
-      - piper_external_host
+      - piper_external_controller
       inactive:
-      - piper_host
+      - piper_controller
 runtime:
   default_backend: mock
   update_rate_hz: 500
