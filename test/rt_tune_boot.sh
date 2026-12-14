@@ -16,6 +16,18 @@ set -euo pipefail
 
 DEFAULT_CPUS="0 1 2 3"   # 默认调优核 (2026-09-20 用户裁定: 前四核; 换机器改这里)
 MAX_EXIT_US=2        # 禁用退出延迟大于此值 (µs) 的 idle 档
+# Standalone operations, never combined with governor / idle tuning.
+if [[ $# == 1 && ( $1 == --disable-rt-throttle || $1 == --restore-rt-throttle ) ]]; then
+  value=950000
+  if [[ $1 == --disable-rt-throttle ]]; then
+    echo "警告：关闭全机 RT 节流可能导致普通线程饿死，仅建议在配置 isolcpus 和独立看门狗的专用机上使用" >&2
+    value=-1
+  fi
+  echo "$value" > /proc/sys/kernel/sched_rt_runtime_us
+  echo "sched_rt_runtime_us=$value"
+  exit 0
+fi
+[[ $# -le 1 ]] || { echo "使用 [0-3] 或单独指定 --disable-rt-throttle / --restore-rt-throttle" >&2; exit 1; }
 SCOPE="${1:-}"
 
 if [ -n "$SCOPE" ]; then

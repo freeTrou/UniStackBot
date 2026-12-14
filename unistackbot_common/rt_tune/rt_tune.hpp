@@ -9,6 +9,9 @@
 #include <sys/syscall.h>
 
 #include <cerrno>
+#include <cstdint>
+#include <charconv>
+#include <fcntl.h>
 #include <cstdio>
 #include <cstring>
 #include <pthread.h>
@@ -34,6 +37,61 @@ namespace unistackbot_common
  */
 namespace rt_tune
 {
+
+inline constexpr const char * kDefaultRtRuntimePath = "/proc/sys/kernel/sched_rt_runtime_us";
+inline constexpr const char * kDefaultRtPeriodPath = "/proc/sys/kernel/sched_rt_period_us";
+
+namespace detail
+{
+inline int read_us(const char * path, std::int64_t & value) noexcept
+{
+	const int fd = ::open(path, O_RDONLY | O_CLOEXEC);
+	if (fd < 0) return errno;
+	char buf[64];
+	const auto n = ::read(fd, buf, sizeof(buf));
+	const int rc = n < 0 ? errno : 0;
+	::close(fd);
+	if (rc) return rc;
+	const auto result = std::from_chars(buf, buf + n, value);
+	const auto * end = result.ptr;
+	while (end < buf + n && (*end == '\n' || *end == ' ' || *end == '\t')) ++end;
+	return result.ec == std::errc{} && end == buf + n && n < 64 ? 0 : EINVAL;
+}
+}  // namespace detail
+
+[[nodiscard]] inline int read_rt_throttle(
+	std::int64_t & runtime_us, std::int64_t & period_us,
+	const char * runtime_path = kDefaultRtRuntimePath,
+	const char * period_path = kDefaultRtPeriodPath) noexcept
+{
+	const int rc = detail::read_us(runtime_path, runtime_us);
+	return rc ? rc : detail::read_us(period_path, period_us);
+}
+
+[[nodiscard]] inline int restore_rt_throttle(
+	std::int64_t runtime_us = 950000, const char * runtime_path = kDefaultRtRuntimePath) noexcept
+{
+	if (runtime_us != -1 && runtime_us <= 0) return EINVAL;
+	char buf[32];
+	auto * end = std::to_chars(buf, buf + sizeof(buf) - 1, runtime_us).ptr;
+	*end++ = '\n';
+	const int fd = ::open(runtime_path, O_WRONLY | O_TRUNC | O_CLOEXEC);
+	if (fd < 0) return errno;
+	const auto n = ::write(fd, buf, end - buf);
+	const int rc = n < 0 ? errno : (n == end - buf ? 0 : EIO);
+	return ::close(fd) == 0 || rc ? rc : errno;
+}
+
+// Explicit operator action only. A runaway FIFO thread can starve the whole machine.
+[[nodiscard]] inline int disable_rt_throttle(
+	std::int64_t * prev_runtime_us = nullptr, const char * runtime_path = kDefaultRtRuntimePath) noexcept
+{
+	if (prev_runtime_us) {
+		const int rc = detail::read_us(runtime_path, *prev_runtime_us);
+		if (rc) return rc;
+	}
+	return restore_rt_throttle(-1, runtime_path);
+}
 
 enum Errors : int
 {

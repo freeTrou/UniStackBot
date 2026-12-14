@@ -56,3 +56,14 @@ g++ -std=c++17 -O2 -pthread -Wall -Wextra -Iunistackbot_common \
 ```
 
 测试打印输出目录、热路径分配次数、P99 耗时以及窗口和并发验证结果。可使用[检核工具](../unistackbot_tool/README.md)读取生成的文件。
+
+## Linux 实时节流与锁页
+
+`rt_tune/rt_tune.hpp` 的 `unistackbot_common::rt_tune` 接口返回 0 表示成功，失败返回具体 errno。只在非实时阶段调用。
+
+- `read_rt_throttle(runtime_us, period_us)` 只读内核 RT 配额与周期，单位为微秒。
+- `disable_rt_throttle(&old)` 先保存旧值，再显式写入 -1。仅限已评估核隔离与独立看门狗的专用机。失控的 FIFO 线程可能使普通任务和管理终端饿死。
+- `restore_rt_throttle(old)` 接受 -1 或正值，缺省为 950000。旧值若为 -1，恢复它仍会关闭节流。写入需要系统授权，调用者必须检查返回码。
+- `lock_memory()` 调用进程级 `mlockall(MCL_CURRENT | MCL_FUTURE)`。请为未来分配和线程栈预留锁页额度，检查 `ulimit -l`。
+
+框架启动只查询节流状态。管理员可单独执行 `sudo bash test/rt_tune_boot.sh --disable-rt-throttle` 或 `sudo bash test/rt_tune_boot.sh --restore-rt-throttle`。脚本恢复固定值 950000，不保存站点原配置。两个标志均独立执行，不调整其他参数。无标志的常规调优不会写入 RT 配额。
