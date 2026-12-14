@@ -1,0 +1,5 @@
+include(CMakeFindDependencyMacro)
+find_dependency(Threads)
+find_dependency(unistackbot_common CONFIG)
+find_dependency(unistackbot_algorithm_contract CONFIG)
+include("${CMAKE_CURRENT_LIST_DIR}/unistackbot_algorithm_runtimeTargets.cmake")

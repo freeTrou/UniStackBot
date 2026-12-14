@@ -21,6 +21,7 @@ class ExternalAlgorithmAdapter final : public ControlAlgorithm
 	};
 	struct Axis {
 		std::string name;
+		std::uint8_t mask{};
 		std::size_t position_row{};
 		double min_pos{}, max_pos{}, max_vel{}, max_effort{}, max_step{};
 		std::array<Channel, 3> channels{};
@@ -57,6 +58,7 @@ public:
 		ConfigureResult r{};
 		r.code = Status::kInvalid;
 		if (cfg.abi_version != kAlgorithmAbiVersion || !cfg.command_resources.count ||
+			!cfg.command_channel_masks.data || cfg.command_channel_masks.count != cfg.command_resources.count ||
 			!cfg.command_resources.data || !cfg.observation_bindings.data) return r;
 		if (!std::isfinite(cfg.dt_s) || cfg.dt_s <= 0 || cfg.dt_s * 2e9 >= static_cast<double>(UINT64_MAX)) return r;
 		reference_ttl_ns_ = std::max<uint64_t>(1, static_cast<uint64_t>(cfg.dt_s * 2e9));
@@ -68,6 +70,8 @@ public:
 			for (size_t i = 0; i < axes_.size(); ++i) {
 				auto & a = axes_[i];
 				a.name = cfg.command_resources[i];
+				a.mask = cfg.command_channel_masks[i];
+				if (!a.mask || a.mask > 7) return r;
 				auto limits = doc["joints"][a.name];
 				a.min_pos = limits["min_pos"].as<double>();
 				a.max_pos = limits["max_pos"].as<double>();
@@ -91,6 +95,7 @@ public:
 		}
 		for (auto cmd : {CommandType::kDirectReference, CommandType::kJointServo, CommandType::kStop, CommandType::kResume})
 			r.capabilities.supports[static_cast<size_t>(cmd)] = true;
+		r.capabilities.rt_safe = true;
 		r.capabilities.semantic_version = kAlgorithmAbiVersion;
 		r.capabilities.produces_reference_sequence = true;
 		r.code = Status::kOk;
@@ -132,7 +137,7 @@ public:
 			const auto r = reference(i);
 			if (r.resource_index >= axes_.size() || r.channel >= 3 || r.element || !std::isfinite(r.value)) return invalid;
 			auto & slot = axes_[r.resource_index].channels[r.channel];
-			if (slot.seen) return invalid;
+			if (!(axes_[r.resource_index].mask & (1u << r.channel)) || slot.seen) return invalid;
 			slot.seen = true;
 		}
 		for (size_t i = 0; i < n; ++i) {

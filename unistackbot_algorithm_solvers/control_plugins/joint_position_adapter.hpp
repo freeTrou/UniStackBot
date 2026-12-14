@@ -83,6 +83,10 @@ public:
 			std::snprintf(r.reason, sizeof(r.reason), "invalid configuration spans");
 			return r;
 		}
+		if (!config.command_channel_masks.data || config.command_channel_masks.count != config.command_resources.count) {
+			r.code = Status::kInvalid;
+			return r;
+		}
 		if (config.dt_s <= 0.0 || config.dt_s < kMinDtS || config.dt_s > kMaxDtS)
 		{
 			r.code = Status::kInvalid;
@@ -100,10 +104,10 @@ public:
 		for (std::size_t i = 0; i < config.command_resources.count; ++i)
 		{
 			const std::string name(config.command_resources[i]);
-			if (name.empty())
+			if (name.empty() || !(config.command_channel_masks[i] & kChannelMaskPosition))
 			{
 				r.code = Status::kInvalid;
-				std::snprintf(r.reason, sizeof(r.reason), "命令资源 %zu 空名", i);
+				std::snprintf(r.reason, sizeof(r.reason), "命令资源 %zu 缺名称或位置通道", i);
 				return r;
 			}
 			if (std::find(res.begin(), res.end(), name) != res.end())
@@ -200,6 +204,7 @@ public:
 		impl->scale_ = 1.0;
 		impl_ = std::move(impl);
 		// 能力申报: 逐位真实, 未接 = false
+		r.capabilities.rt_safe = true;
 		r.capabilities.semantic_version = kAlgorithmAbiVersion;
 		r.capabilities.supports[static_cast<std::size_t>(CommandType::kJointServo)] = true;
 		r.capabilities.supports[static_cast<std::size_t>(CommandType::kStop)] = true;

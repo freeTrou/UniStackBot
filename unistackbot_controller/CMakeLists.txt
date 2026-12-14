@@ -170,15 +170,31 @@ install(FILES uni_joint_state_broadcaster/uni_joint_state_broadcaster.xml
 )
 
 # ── AlgorithmHost —— 通用算法运行宿主 (D3-PAR-A; 终端A归属) ──
-# 运行时 (R1) + 宿主控制器 (H1); 加载 ControlAlgorithm 插件, 非 RT 线程串行五方法,
-# RT 只交换快照。参数定插件与资源 (arms_host/torso_host 同一类型)。
+# The core consumes only the standalone contract and common headers.
+find_package(unistackbot_algorithm_contract REQUIRED)
+find_package(Threads REQUIRED)
+add_library(unistackbot_algorithm_runtime STATIC runtime/runtime_context.cpp)
+set_target_properties(unistackbot_algorithm_runtime PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_include_directories(unistackbot_algorithm_runtime PUBLIC
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
+  $<INSTALL_INTERFACE:include/unistackbot_controller>)
+target_link_libraries(unistackbot_algorithm_runtime PUBLIC
+  unistackbot_common::unistackbot_common unistackbot_algorithm::contract Threads::Threads)
+install(TARGETS unistackbot_algorithm_runtime EXPORT unistackbot_algorithm_runtimeTargets
+  ARCHIVE DESTINATION lib)
+install(EXPORT unistackbot_algorithm_runtimeTargets NAMESPACE unistackbot_controller::
+  DESTINATION lib/cmake/unistackbot_algorithm_runtime)
+install(FILES cmake/unistackbot_algorithm_runtimeConfig.cmake
+  DESTINATION lib/cmake/unistackbot_algorithm_runtime)
+install(FILES runtime/runtime_context.hpp runtime/slot_arena.hpp
+  DESTINATION include/unistackbot_controller/runtime)
+
 add_library(algorithm_host SHARED
   algorithm_host/algorithm_host_controller.cpp
   runtime/plugin_loader.cpp
-  runtime/runtime_context.cpp
 )
 target_compile_features(algorithm_host PUBLIC cxx_std_17)
-target_link_libraries(algorithm_host unistackbot_common::unistackbot_common)
+target_link_libraries(algorithm_host unistackbot_algorithm_runtime unistackbot_common::unistackbot_common)
 target_include_directories(algorithm_host PRIVATE
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
 )

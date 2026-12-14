@@ -43,8 +43,23 @@ def resolve_file(value, directory, share):
     return path.resolve()
 
 
+EXECUTION_FIELDS = ('execution_mode', 'inline_rt_budget_us',
+                    'inline_rt_max_consecutive_overruns', 'inline_rt_overrun_policy')
+
+
+def validate_execution(params):
+    for key, choices in [('execution_mode', ('async_worker', 'inline_rt')),
+                         ('inline_rt_overrun_policy', ('latch_hold', 'warn_only'))]:
+        if key in params and params[key] not in choices:
+            raise ValueError(f'{key} must be one of {choices}')
+    for key, low, high in [('inline_rt_budget_us', 0, (2**63 - 1) // 1000),
+                           ('inline_rt_max_consecutive_overruns', 1, 2**63 - 1)]:
+        if key in params and (type(params[key]) is not int or not low <= params[key] <= high):
+            raise ValueError(f'{key} must be an integer in [{low}, {high}]')
+
+
 def load_robot(share, *, robot='', config='', backend='', mode='single', algorithm_mode='internal',
-              algorithm='', state_publish_rate_hz='', real_description='', use_supervisor=''):
+              algorithm='', state_publish_rate_hz='', real_description='', use_supervisor='', execution_mode=''):
     root = Path(share('unistackbot_bringup')) / 'config/robots'
     try:
         if config:
@@ -107,12 +122,15 @@ def load_robot(share, *, robot='', config='', backend='', mode='single', algorit
         controllers[host] = deepcopy(mapping(controllers.get(host), host))
         params = mapping(controllers[host].get('ros__parameters'), host)
         params.setdefault('health_source_mode', 'strict' if backend in ('mock', 'real') else 'derived_from_host_clock')
-        params.update({key: runtime[key] for key in ('state_publish_rate_hz', 'estop_topic') if key in runtime})
+        params.update({key: runtime[key] for key in ('state_publish_rate_hz', 'estop_topic', *EXECUTION_FIELDS) if key in runtime})
         override = mapping(overrides.get(host, {}), f'overrides.{host}')
         flight = {}
         for source in (params, runtime, override):
             flight.update(mapping(source.get('flight_recorder', {}), 'flight_recorder'))
         params.update(override)
+        if execution_mode != '':
+            params['execution_mode'] = execution_mode
+        validate_execution(params)
         if flight:
             for key, value in flight.items():
                 if key in ('enabled', 'lock_memory'):

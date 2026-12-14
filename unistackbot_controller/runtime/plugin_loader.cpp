@@ -1,4 +1,4 @@
-#include "runtime/runtime_context.hpp"
+#include "runtime/plugin_loader.hpp"
 #include "pluginlib/class_loader.hpp"
 
 namespace unistackbot_controller
@@ -16,29 +16,22 @@ loader()
 	return *loader_instance;
 }
 
-bool AlgorithmRuntime::configure(const std::string & plugin_name,
+bool configurePlugin(AlgorithmRuntime & runtime, const std::string & plugin_name,
 	const unistackbot_algorithm::AlgorithmConfig & config, std::string & why, RuntimeCapacityConfig capacity)
 {
-	if (plugin_raw_ != nullptr)
+	if (runtime.configured())
 	{
 		why = "runtime 已 configure (重复配置拒)";
 		return false;
 	}
 	try
 	{
-		// 闭包持有 pluginlib::UniquePtr 本体 (销毁走其自带删除器)
-		auto up = loader().createUniqueInstance(plugin_name);
-		auto held = std::make_shared<decltype(up)>(std::move(up));
-		plugin_destroy_ = [held]() { held->reset(); };
-		plugin_raw_ = held->get();
+		return runtime.configureOwned(plugin_name, loader().createSharedInstance(plugin_name), config, why, capacity);
 	}
 	catch (const std::exception & e)
 	{
 		why = "插件创建失败 '" + plugin_name + "': " + e.what();
 		return false;
 	}
-	plugin_name_ = plugin_name;
-	return configureCommon(config, why, capacity);
 }
-
 }

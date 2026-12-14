@@ -36,6 +36,7 @@ using ResourceName = char[kMaxResourceName];
 // ── 绑定终表 (配置期定序; optional/必需分层——d0_r2 勘误: optional+unsupported 合法) ──
 struct ObservationBinding
 {
+	ResourceName interface_name;
 	ResourceName resource;
 	FieldKind    kind;
 	Unit         unit;
@@ -191,6 +192,7 @@ struct AlgorithmConfig
 {
 	std::uint32_t abi_version;      // 宿主写入, 插件校验相等
 	Span<ResourceName> command_resources;
+	Span<std::uint8_t> command_channel_masks;  // one per unique resource
 	Span<EndEffectorBinding> end_effectors;
 	Span<ObservationBinding> observation_bindings;
 	double       dt_s;
@@ -212,10 +214,14 @@ struct AlgorithmCapabilities
 	double       max_dt_s;
 	bool         produces_reference_sequence;
 	std::uint32_t max_plan_horizon_steps;
+	bool rt_safe = false;
 };
 
 struct ConfigureResult { Status code; char reason[128]; AlgorithmCapabilities capabilities; };
 
+static_assert(std::is_standard_layout_v<ObservationBinding> && std::is_trivially_copyable_v<ObservationBinding>);
+static_assert(std::is_standard_layout_v<AlgorithmCapabilities> && std::is_trivially_copyable_v<AlgorithmCapabilities>);
+static_assert(std::is_standard_layout_v<CycleInput> && std::is_trivially_copyable_v<CycleInput>);
 static_assert(std::is_standard_layout_v<InterfaceReference> && std::is_trivially_copyable_v<InterfaceReference>);
 static_assert(std::is_standard_layout_v<Span<double>> && std::is_trivially_copyable_v<Span<double>>);
 static_assert(std::is_standard_layout_v<MutableSpan<double>> && std::is_trivially_copyable_v<MutableSpan<double>>);

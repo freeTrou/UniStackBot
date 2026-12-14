@@ -31,7 +31,7 @@ def setup(context):
 
     selected = load_robot(share, **{key: arg(key) for key in (
         'config', 'robot', 'backend', 'mode', 'algorithm_mode', 'algorithm',
-        'state_publish_rate_hz', 'real_description', 'use_supervisor')})
+        'state_publish_rate_hz', 'real_description', 'use_supervisor', 'execution_mode')})
     backend = selected.backend
     tmp = tempfile.TemporaryDirectory(prefix='unistackbot_host_')
     params_file = Path(tmp.name) / 'controllers.yaml'
@@ -92,6 +92,7 @@ def generate_launch_description():
         DeclareLaunchArgument('state_publish_rate_hz', default_value=''),
         DeclareLaunchArgument('mode', default_value='single', choices=['single','split']),
         DeclareLaunchArgument('real_description', default_value=''),
+        DeclareLaunchArgument('execution_mode', default_value='', choices=['', 'async_worker', 'inline_rt']),
         DeclareLaunchArgument('use_supervisor', default_value='', choices=['', 'true', 'false']),
         DeclareLaunchArgument('use_rviz', default_value='false', choices=['true','false']),
         OpaqueFunction(function=setup)])

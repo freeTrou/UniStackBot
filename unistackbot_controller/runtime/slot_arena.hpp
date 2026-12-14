@@ -1,6 +1,6 @@
 #pragma once
-#include <array>
-#include <atomic>
+#include "sp_latest/spsc_exchange_buffer.hpp"
+#include "sp_ring/sp_ring.hpp"
 #include <cstring>
 #include <memory>
 #include <vector>
@@ -8,35 +8,12 @@
 
 namespace unistackbot_controller
 {
-// SPSC latest-value exchange. Front belongs to the reader, back to the writer;
-// both exchange exclusively with the middle slot. Bit 2 marks unread data.
-template<class Slot>
-class SlotArena
-{
-public:
-	template<class Init> void configure(Init init)
-	{
-		for (auto & slot : slots_) init(slot);
-		front_ = 0;
-		back_ = 1;
-		middle_.store(2);
-	}
-	Slot & write() { return slots_[back_]; }
-	void publish() { back_ = middle_.exchange(back_ | 4, std::memory_order_acq_rel) & 3; }
-	const Slot * take()
-	{
-		if (!(middle_.load(std::memory_order_acquire) & 4)) return nullptr;
-		front_ = middle_.exchange(front_, std::memory_order_acq_rel) & 3;
-		return &slots_[front_];
-	}
-private:
-	std::array<Slot, 3> slots_;
-	std::atomic<unsigned> middle_{2};
-	unsigned front_ = 0, back_ = 1;
-};
+enum class ExecutionMode : std::uint8_t { kAsyncWorker = 0, kInlineRt = 1 };
 
 struct RuntimeCapacityConfig
 {
+	ExecutionMode execution_mode = ExecutionMode::kAsyncWorker;
+	std::uint64_t inline_rt_budget_ns = 0;
 	std::size_t resource_capacity = 0, observation_capacity = 0, end_effector_capacity = 0;
 	std::size_t interface_ref_capacity = 0;
 	std::size_t command_queue_depth = unistackbot_algorithm::kDefaultCommandQueueDepth;

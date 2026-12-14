@@ -1,17 +1,20 @@
 #ifndef UNISTACKBOT_ALGORITHM__CONTROL__ALGORITHM_HPP_
 #define UNISTACKBOT_ALGORITHM__CONTROL__ALGORITHM_HPP_
 /*
- * 唯一算法插件基类 (D1-A 候选)。
- * 调用域: 五方法全部由宿主**单一非 RT 执行线程**串行调用 (D0-R2);
- * step 返回后执行线程先同步消费 plan_results 入账, 再进下一次调用 (勘误 2.2)。
+ * async_worker (default) serializes commands and steps on a dedicated thread.
+ * inline_rt requires capabilities.rt_safe. Allocate only during configure.
+ * activate (including recovery re-anchor), submit and step must never allocate,
+ * wait on locks or perform blocking I/O. All views are borrowed.
+ * For kStop / delegate_to_algorithm report kStopping + kBraking until stable,
+ * then kHolding + kHolding. Only async_worker may submit ledger-backed plans.
  */
 #include "unistackbot_algorithm/control/types.hpp"
 
 namespace unistackbot_algorithm
 {
 
-// Distinct RTTI prevents class_loader from constructing an older binary with v4 views.
-inline namespace abi_v4
+// Distinct RTTI prevents class_loader from constructing an older binary with v5 views.
+inline namespace abi_v5
 {
 class ControlAlgorithm
 {
@@ -26,6 +29,6 @@ public:
 	[[nodiscard]] virtual DeactivateResult deactivate(const DeactivateRequest & request) = 0;
 };
 
-}  // namespace abi_v4
+}  // namespace abi_v5
 }  // namespace unistackbot_algorithm
 #endif  // UNISTACKBOT_ALGORITHM__CONTROL__ALGORITHM_HPP_

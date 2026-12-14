@@ -1,5 +1,6 @@
 #include "algorithm_host/algorithm_host_controller.hpp"
 
+#include "runtime/plugin_loader.hpp"
 #include <algorithm>
 #include <chrono>
 #include <cstring>
@@ -57,6 +58,26 @@ controller_interface::CallbackReturn AlgorithmHost::on_init()
 	auto get_double = [&node](const char * key, double def) {
 		return node->has_parameter(key) ? node->get_parameter(key).as_double() : def;
 	};
+	try {
+		std::string mode, policy;
+		get_str("execution_mode", mode, "async_worker");
+		get_str("inline_rt_overrun_policy", policy, "latch_hold");
+		const auto budget = node->has_parameter("inline_rt_budget_us")
+			? node->get_parameter("inline_rt_budget_us").as_int() : 0;
+		const auto limit = node->has_parameter("inline_rt_max_consecutive_overruns")
+			? node->get_parameter("inline_rt_max_consecutive_overruns").as_int() : 3;
+		if ((mode != "async_worker" && mode != "inline_rt") ||
+			(policy != "latch_hold" && policy != "warn_only") ||
+			budget < 0 || budget > INT64_MAX / 1000 || limit <= 0)
+			return controller_interface::CallbackReturn::ERROR;
+		capacity_.execution_mode = mode == "inline_rt" ? ExecutionMode::kInlineRt : ExecutionMode::kAsyncWorker;
+		capacity_.inline_rt_budget_ns = static_cast<std::uint64_t>(budget) * 1000;
+		overrun_limit_ = limit;
+		latch_hold_ = policy == "latch_hold";
+	} catch (const std::exception & e) {
+		RCLCPP_ERROR(node->get_logger(), "invalid execution parameters: %s", e.what());
+		return controller_interface::CallbackReturn::ERROR;
+	}
 	get_str("algorithm", algorithm_name_, "");
 	if (algorithm_name_.empty())
 	{
@@ -119,6 +140,8 @@ controller_interface::CallbackReturn AlgorithmHost::on_init()
 		if (obs_res_[i].empty() || obs_res_[i].size() >= unistackbot_algorithm::kMaxResourceName)
 			return controller_interface::CallbackReturn::ERROR;
 		if (obs_interfaces_[i].empty()) obs_interfaces_[i] = obs_kind_[i];
+		if (obs_interfaces_[i].empty() || obs_interfaces_[i].size() >= unistackbot_algorithm::kMaxResourceName)
+			return controller_interface::CallbackReturn::ERROR;
 	}
 	if (!estop_policies_.empty() && estop_policies_.size() != joints_.size())
 		return controller_interface::CallbackReturn::ERROR;
@@ -260,6 +283,11 @@ controller_interface::CallbackReturn AlgorithmHost::configureRuntime()
 	std::vector<unistackbot_algorithm::ObservationBinding> bindings(obs_res_.size());
 	telemetry_ = std::make_unique<TelemetryField[]>(obs_res_.size());
 	cfg.command_resources = {names.get(), joints_.size()};
+	std::vector<std::uint8_t> masks(joints_.size());
+	for (std::size_t i = 0; i < routes_.size(); ++i)
+		for (unsigned c = 0; c < 3; ++c)
+			if (routes_[i][c] >= 0) masks[i] |= 1u << c;
+	cfg.command_channel_masks = {masks.data(), masks.size()};
 	cfg.end_effectors = {frames.data(), frames.size()};
 	cfg.observation_bindings = {bindings.data(), bindings.size()};
 	io_storage_.names.reset(new unistackbot_algorithm::ResourceName[joints_.size()]);
@@ -282,6 +310,7 @@ controller_interface::CallbackReturn AlgorithmHost::configureRuntime()
 
 	for (std::size_t i = 0; i < obs_res_.size(); ++i)
 	{
+		std::snprintf(bindings[i].interface_name, sizeof(bindings[i].interface_name), "%s", obs_interfaces_[i].c_str());
 		std::snprintf(bindings[i].resource,
 			unistackbot_algorithm::kMaxResourceName, "%s", obs_res_[i].c_str());
 		bindings[i].kind = (obs_kind_[i] == "velocity" ? FieldKind::kVelocity
@@ -306,7 +335,7 @@ controller_interface::CallbackReturn AlgorithmHost::configureRuntime()
 
 	runtime_ = std::make_unique<AlgorithmRuntime>();
 	std::string why;
-	if (!runtime_->configure(algorithm_name_, cfg, why, capacity_))
+	if (!configurePlugin(*runtime_, algorithm_name_, cfg, why, capacity_))
 	{
 		RCLCPP_ERROR(get_node()->get_logger(), "algorithm_host: runtime configure 失败: %s",
 			why.c_str());
@@ -362,7 +391,7 @@ void AlgorithmHost::setupIo()
 				return std::all_of(id.begin(), id.end(), [](auto b) { return b == 0; });
 			};
 			const auto & id = req->command.identity;
-			if (!estop_generation_.load() && (empty_id(id.request_id) || empty_id(id.session_id) || !id.source_sequence)) {
+			if (!stopGeneration() && (empty_id(id.request_id) || empty_id(id.session_id) || !id.source_sequence)) {
 				res->admission = 2;
 				res->reason_code = static_cast<uint8_t>(unistackbot_algorithm::AdmissionReason::kInputInvalid);
 				res->detail = "explicit request_id, session_id and source_sequence required";
@@ -403,7 +432,7 @@ void AlgorithmHost::setupIo()
 				res->reason = "emergency stop active; clear emergency_stop first";
 				return;
 			}
-			if (estop_generation_.load() && stop_phase_state_.load() != 2) {
+			if (stopGeneration() && stop_phase_state_.load() != 2) {
 				res->reason = "emergency stop still in progress";
 				return;
 			}
@@ -429,7 +458,7 @@ void AlgorithmHost::setupIo()
 				{
 					resume.request_id.bytes[i] = static_cast<std::uint8_t>(0x40 + attempt);
 				}
-				const std::uint64_t ticket = runtime_->submitAsync(resume, estop_generation_.load());
+				const std::uint64_t ticket = runtime_->submitAsync(resume, stopGeneration());
 				unistackbot_controller::AdmissionMailbox m;
 				if (runtime_->waitAdmission(ticket, 2000, m) &&
 					m.admission.kind == unistackbot_algorithm::AdmissionKind::kAccepted)
@@ -448,8 +477,10 @@ void AlgorithmHost::setupIo()
 			}
 
 			runtime_->clearProtection();
-			estop_generation_.store(0);
+			consecutive_overruns_.store(0);
 			stop_phase_state_.store(0);
+			overrun_latched_.store(false);
+			estop_generation_.store(0);
 			res->accepted = true;
 			res->mode_epoch = runtime_->lastEpoch();
 			res->checklist_mask = 1;   // bit0 = 有效反馈 (本批简化位)
@@ -510,10 +541,10 @@ void AlgorithmHost::handleCommand(const Command::SharedPtr msg)
 bool AlgorithmHost::handleSubmit(const Command & cmd, SubmitCommand::Response & res)
 {
 	std::lock_guard<std::mutex> lock(lifecycle_io_);
-	if (estop_generation_.load()) {
+	if (stopGeneration()) {
 		res.admission = 2;
 		res.reason_code = static_cast<uint8_t>(unistackbot_algorithm::AdmissionReason::kSoftStop);
-		res.detail = "emergency stop latched";
+		res.detail = estop_generation_.load() ? "emergency stop latched" : "inline_rt_overrun";
 		return false;
 	}
 	if (runtime_ == nullptr || !runtime_->activated())
@@ -788,7 +819,8 @@ controller_interface::CallbackReturn AlgorithmHost::on_activate(const rclcpp_lif
 		return controller_interface::CallbackReturn::ERROR;
 	}
 	// A broadcast received in standby must also protect a later handover.
-	if (const auto generation = estop_generation_.load()) {
+	consecutive_overruns_.store(0);
+	if (const auto generation = stopGeneration()) {
 		stop_phase_state_.store(1);
 		runtime_->latchProtection();
 		runtime_->setHostStopTransaction(generation);
@@ -831,7 +863,8 @@ void AlgorithmHost::captureStop(std::uint64_t generation)
 	// All static policies preserve position where present and zero dynamic channels.
 	std::fill(estop_hold_refs_.begin(), estop_hold_refs_.end(), 0.);
 	for (std::size_t j = 0; j < routes_.size(); ++j) {
-		if (policies_[j] == EstopPolicy::Delegate) continue;
+		// A late delegate gets a static fallback until it supplies a braking frame.
+		if (policies_[j] == EstopPolicy::Delegate && generation != kOverrunStop) continue;
 		const int slot = routes_[j][0];
 		if (slot >= 0) {
 			const double pos = state_refs_[position_indices_[j]].get().get_value();
@@ -871,7 +904,7 @@ void AlgorithmHost::recordFlight(std::uint64_t start, std::uint64_t generation)
 	frame.controller_state = static_cast<std::uint8_t>(runtime_->lastState());
 	frame.stop_phase_state = stop_phase_state_.load();
 	frame.flags = (anchored_ ? 1 : 0) | (active ? 2 : 0) | (generation ? 4 : 0) | (protection ? 8 : 0);
-	frame.exec_ns = monotonicNs() - start;
+	frame.exec_ns = capacity_.execution_mode == ExecutionMode::kInlineRt ? inline_exec_ns_ : monotonicNs() - start;
 	flight_->record(frame, flight_obs_.data(), flight_valid_.data(), last_refs_.data());
 }
 
@@ -884,17 +917,35 @@ controller_interface::return_type AlgorithmHost::update(const rclcpp::Time &,
 		return controller_interface::return_type::OK;
 	}
 	const auto start = flight_ ? monotonicNs() : 0;
-	// RT → worker: 观测快照
 	auto & view = runtime_->observationSlot().meta;
-	if (buildObservationView(view))
-	{
-		runtime_->rtPublishObservation();
-	}
-	const auto generation = estop_generation_.load();
-	if (generation && generation != captured_generation_) captureStop(generation);
-	unistackbot_algorithm::CycleOutput out;
+	const bool observed = buildObservationView(view);
+	unistackbot_algorithm::CycleOutput out{};
 	std::uint64_t frame_generation = 0;
-	if (runtime_->rtTakeOutput(out, &frame_generation) && frame_generation == generation &&
+	bool available = false;
+	if (capacity_.execution_mode == ExecutionMode::kInlineRt) {
+		inline_exec_ns_ = 0;
+		available = observed && runtime_->rtStepInline(view, out, &frame_generation, &inline_exec_ns_);
+		if (capacity_.inline_rt_budget_ns && inline_exec_ns_ > capacity_.inline_rt_budget_ns) {
+			overrun_count_.fetch_add(1, std::memory_order_relaxed);
+			const auto streak = consecutive_overruns_.fetch_add(1) + 1;
+			if (latch_hold_ && streak >= overrun_limit_ && !stopGeneration()) {
+				overrun_latched_.store(true);
+				runtime_->latchProtection();
+				stop_phase_state_.store(1);
+				runtime_->requestWatchdogStop(kOverrunStop);
+			}
+		} else {
+			consecutive_overruns_.store(0);
+		}
+	} else {
+		if (observed) runtime_->rtPublishObservation();
+		available = runtime_->rtTakeOutput(out, &frame_generation);
+	}
+	const auto generation = stopGeneration();
+	if (generation && generation != captured_generation_) captureStop(generation);
+	if (!generation) captured_generation_ = 0;
+	const auto emergency = generation == kOverrunStop ? 0 : generation;
+	if (available && frame_generation == generation &&
 		(!generation || (delegated_ && out.output_class != unistackbot_algorithm::OutputClass::kNormal))) {
 		bool valid = true;
 		for (std::size_t i = 0; i < out.refs.count; ++i) {
@@ -908,7 +959,7 @@ controller_interface::return_type AlgorithmHost::update(const rclcpp::Time &,
 		if (!valid) {
 			runtime_->latchProtection();
 			if (!generation) {
-				if (flight_) recordFlight(start, generation);
+				if (flight_) recordFlight(start, emergency);
 				return controller_interface::return_type::ERROR;
 			}
 		} else if (!runtime_->protectionLatched() || out.output_class != unistackbot_algorithm::OutputClass::kNormal) {
@@ -929,7 +980,7 @@ controller_interface::return_type AlgorithmHost::update(const rclcpp::Time &,
 			command_interfaces_[loan_indices_[i]].set_value(last_refs_[i]);
 		}
 	}
-	if (flight_) recordFlight(start, generation);
+	if (flight_) recordFlight(start, emergency);
 	return controller_interface::return_type::OK;
 }
 
@@ -939,6 +990,12 @@ void AlgorithmHost::publishState()
 	if (state_pub_ == nullptr || !state_pub_->trylock())
 	{
 		return;
+	}
+	const auto count = overrun_count_.load(std::memory_order_relaxed);
+	if (count != reported_overruns_) {
+		RCLCPP_WARN_THROTTLE(get_node()->get_logger(), *get_node()->get_clock(), 1000,
+			"inline_rt deadline exceeded: %llu total", static_cast<unsigned long long>(count));
+		reported_overruns_ = count;
 	}
 	ControlState & s = state_pub_->msg_;
 	s.controller_state = static_cast<uint8_t>(runtime_ != nullptr
@@ -966,8 +1023,9 @@ void AlgorithmHost::publishState()
 		if (obs_interfaces_[i] == "effort") s.joint_efforts.push_back(value);
 	}
 	s.stop_phase_state = stop_phase_state_.load();
-	s.protection_latched = estop_generation_.load() || (runtime_ && runtime_->protectionLatched());
+	s.protection_latched = stopGeneration() || (runtime_ && runtime_->protectionLatched());
 	s.protection_reason = s.protection_latched ? "algorithm host protection" : "";
+	if (overrun_latched_.load()) s.protection_reason = "inline_rt_overrun";
 	if (estop_generation_.load()) s.protection_reason = estop_active_ ? "emergency_stop_active" : "emergency_stop_latched";
 	state_pub_->unlockAndPublish();
 }

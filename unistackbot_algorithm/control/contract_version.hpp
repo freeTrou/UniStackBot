@@ -1,17 +1,16 @@
 #ifndef UNISTACKBOT_ALGORITHM__CONTROL__CONTRACT_VERSION_HPP_
 #define UNISTACKBOT_ALGORITHM__CONTROL__CONTRACT_VERSION_HPP_
-/*
- * 契约版本与公共词汇 (D1-A 候选; 对应 D0-R2 收口勘误版文档)
- * ABI=1 为**未发布候选**——D1 验证通过后冻结正式头摘要。
- * 零依赖: 不 find_package 任何外部库 (FK/KDL 工具链隔离, D0-1 §1)。
- */
+// ABI v5. Rebuild all binary adapters whenever the contract layout changes.
 #include <cstddef>
 #include <cstdint>
 
 namespace unistackbot_algorithm
 {
 
-inline constexpr std::uint32_t kAlgorithmAbiVersion = 4;
+inline constexpr std::uint32_t kAlgorithmAbiVersion = 5;
+inline constexpr std::uint8_t kChannelMaskPosition = 1u << 0;
+inline constexpr std::uint8_t kChannelMaskVelocity = 1u << 1;
+inline constexpr std::uint8_t kChannelMaskEffort = 1u << 2;
 
 inline constexpr std::size_t kMaxResourceName  = 48;
 inline constexpr std::size_t kMaxNameLen       = 256;

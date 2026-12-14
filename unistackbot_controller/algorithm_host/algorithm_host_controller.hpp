@@ -16,10 +16,10 @@
  *   observation_bindings.{resource,kind,unit}[] 平行数组 → observation_bindings
  *                         (kind: position|velocity; unit: rad|metre|metre_per_s|nm…)
  *
- * RT (update) 只交换快照: 状态接口 → ObservationView → runtime;
+ * RT update 通过三槽交接快照或在 inline_rt 下同步步进。
  * runtime 参考帧 → 命令接口 (按 resource_index 对位)。
  * 非 RT: ~/command 点流 (SubmitCommand 语义同一受理处理器), ~/submit_command,
- * ~/command_receipt (账本查询), ~/recover (唯一恢复入口), ~/state @20Hz。
+ * ~/command_receipt (账本查询), ~/recover (唯一恢复入口), ~/state 默认 50 Hz。
  * 内部失效停事件 → 宿主保护锁存 (ControlState.protection_latched), 不伪造停止事务确认;
  * recover = 唯一清保护 + kResume 入口 (普通恢复不越过宿主 Recover)。
  */
@@ -71,6 +71,16 @@ private:
 	std::vector<std::string> obs_res_, obs_kind_, obs_unit_;   // 观测绑定平行数组
 	std::vector<std::string> ee_frames_;
 	RuntimeCapacityConfig capacity_;
+	static constexpr std::uint64_t kOverrunStop = UINT64_MAX;
+	bool latch_hold_ = true;
+	std::uint64_t overrun_limit_ = 3, reported_overruns_ = 0;
+	std::atomic<std::uint64_t> overrun_count_{0}, consecutive_overruns_{0};
+	std::atomic<bool> overrun_latched_{false};
+	std::uint64_t inline_exec_ns_ = 0;
+	std::uint64_t stopGeneration() const {
+		const auto stop = estop_generation_.load();
+		return stop ? stop : (overrun_latched_.load() ? kOverrunStop : 0);
+	}
 	std::vector<std::string> obs_interfaces_;
 	std::string health_mode_;
 	bool strict_health_ = true;
