@@ -14,7 +14,8 @@
 #include "rclcpp/duration.hpp"
 #include "rclcpp/time.hpp"
 #include "rclcpp_lifecycle/state.hpp"
-#include "unistackbot_bus/master_factory.hpp"
+#include "capture_master.hpp"
+#include "unistackbot_udp_board/board_assembly.hpp"
 #include "unistackbot_robot_system/robot_system.hpp"
 #include "unistackbot_statemachine/neutral_state.hpp"
 
@@ -30,79 +31,6 @@ int g_fail = 0;
 			std::fprintf(stderr, "[FAIL] L%d: %s\n", __LINE__, #cond);        \
 		}                                                                     \
 	} while (false)
-
-using unistackbot_bus::MasterConfig;
-using unistackbot_bus::NodeSnapshot;
-using unistackbot_protocol::NodeCommand;
-using NM = unistackbot_protocol::NodeMode;
-
-// ── 捕获桩主站: publish_cmd 留底, take_state 恰喂一次合格反馈 (26 节点) ──
-class CaptureMaster final : public unistackbot_bus::MasterBase
-{
-public:
-	[[nodiscard]] bool start(const MasterConfig & cfg) override
-	{
-		node_count_ = cfg.nodes.size();
-		return true;
-	}
-	void stop() override {}
-	void publish_cmd(const NodeCommand * cmds, std::size_t n) override
-	{
-		last_cmd_.assign(cmds, cmds + n);
-		++publish_count_;
-	}
-	[[nodiscard]] bool take_state(std::vector<NodeSnapshot> & out) override
-	{
-		if (!feed_once_ || out.size() != node_count_)
-		{
-			return false;
-		}
-		for (std::size_t i = 0; i < out.size(); ++i)
-		{
-			out[i].fb.position = 0.40 + 0.01 * static_cast<double>(i);   // 逐节点可分辨实测位
-			out[i].fb.speed = 0.0;
-			out[i].fb.tau = 0.0;
-			out[i].state = unistackbot_statemachine::NeutralState::kEnabled;
-			out[i].valid = true;
-			out[i].stamp_ns = 12345ULL;
-		}
-		feed_once_ = false;
-		return true;
-	}
-	void quick_stop() override {}
-	void enable(std::uint8_t) override {}
-	void disable(std::uint8_t) override {}
-	void fault_clear() override {}
-	[[nodiscard]] unistackbot_statemachine::NeutralState state() const override
-	{
-		return unistackbot_statemachine::NeutralState::kEnabled;
-	}
-	[[nodiscard]] unistackbot_bus::ParamStatus read_param(std::uint8_t, std::uint32_t,
-		std::uint64_t &, int) override
-	{
-		return unistackbot_bus::ParamStatus::kUnsupported;
-	}
-	[[nodiscard]] unistackbot_bus::ParamStatus write_param(std::uint8_t, std::uint32_t,
-		std::uint64_t, int) override
-	{
-		return unistackbot_bus::ParamStatus::kUnsupported;
-	}
-
-	std::size_t node_count_ = 0;
-	std::size_t publish_count_ = 0;
-	std::vector<NodeCommand> last_cmd_;
-
-private:
-	bool feed_once_ = true;
-};
-
-CaptureMaster * g_cap = nullptr;
-std::unique_ptr<unistackbot_bus::MasterBase> makeCapture()
-{
-	auto p = std::make_unique<CaptureMaster>();
-	g_cap = p.get();
-	return p;
-}
 
 std::string readFile(const std::string & path)
 {
@@ -191,7 +119,7 @@ void runRecipe(const std::string & urdf_path, const std::string & label, bool li
 	auto writeOnce = [&rs, &t0, &dt]() {
 		return rs.write(t0, dt) == hardware_interface::return_type::OK;
 	};
-	auto cmdAt = [&g_cap](const std::map<std::string, std::size_t> & uidx,
+	auto cmdAt = [](const std::map<std::string, std::size_t> & uidx,
 				  const std::string & joint) -> const NodeCommand & {
 		return g_cap->last_cmd_[uidx.at(joint)];
 	};
@@ -249,7 +177,8 @@ int main(int argc, char ** argv)
 		std::fprintf(stderr, "用法: write_gate_test <arms.urdf> <arm_lift.urdf>\n");
 		return 2;
 	}
-	if (!unistackbot_bus::registerMaster("p1_stub", &makeCapture))
+	if (!unistackbot_bus::registerMaster("p1_stub", &makeCapture) ||
+		!unistackbot_bus::registerBusConfigurator("p1_stub", &unistackbot_udp_board::configureUdpBoard))
 	{
 		std::fprintf(stderr, "[FAIL] stub 总线注册失败\n");
 		return 2;

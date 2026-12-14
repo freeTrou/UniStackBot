@@ -2,9 +2,9 @@
 
 #include <algorithm>
 #include <chrono>
-#include <cstdlib>
-#include <cstring>
-#include <fstream>
+#include <charconv>
+#include <cmath>
+#include <thread>
 #include <map>
 
 #include <yaml-cpp/yaml.h>
@@ -12,9 +12,7 @@
 #include "pluginlib/class_list_macros.hpp"
 #include "rclcpp/logging.hpp"
 #include "unistackbot_bus/master_factory.hpp"
-#include "unistackbot_protocol/board_protocol.hpp"
 #include "unistackbot_statemachine/neutral_state.hpp"
-#include "unistackbot_udp_board/board_assembly.hpp"
 #include "unistackbot_udp_board/udp_master.hpp"
 #include "unistackbot_serial/serial_master.hpp"
 #include "unistackbot_canfd/canfd_master.hpp"
@@ -36,118 +34,21 @@ void RobotSystem::registerKnownBuses()
 	(void)done;
 }
 
-// ── D3-B: 物理整板槽位库存 (board_layout_file) ──
-// 逻辑装配 (deploy/2 parts) 裁剪公开关节不改变物理帧: 库存 = 全部已安装电机
-// (不伪装 kUnused), URDF joint = 逻辑导出子集。双源对账: URDF 关节声明了 slot param
-// 时与库存逐字段比较, 不一致拒启 (装配资产漂移防线)。
 namespace
 {
-struct PhysNode
+bool readNumber(const std::unordered_map<std::string, std::string> & params,
+	const char * key, double & value)
 {
-	std::string name;
-	unistackbot_udp_board::JointSlot slot;
-};
-
-[[nodiscard]] bool loadBoardLayoutFile(const std::string & path, std::vector<PhysNode> & nodes,
-	std::string & error)
-{
-	YAML::Node doc;
-	try
-	{
-		doc = YAML::LoadFile(path);
-	}
-	catch (const YAML::Exception & e)
-	{
-		error = "板库存 yaml 读取失败: " + std::string(e.what());
-		return false;
-	}
-	if (!doc["joints"] || !doc["joints"].IsSequence())
-	{
-		error = "板库存缺 joints 序列: " + path;
-		return false;
-	}
-	std::map<std::string, bool> seen;
-	for (const auto & j : doc["joints"])
-	{
-		PhysNode n;
-		if (!j["name"] || !j["kind"] || !j["bus"] || !j["motor"])
-		{
-			error = "板库存条目缺 name/kind/bus/motor: " + path;
-			return false;
-		}
-		n.name = j["name"].as<std::string>();
-		if (seen.count(n.name) != 0)
-		{
-			error = "板库存关节重名: " + n.name;
-			return false;
-		}
-		seen[n.name] = true;
-		// 槽位字段复用 parseJointSlot 的词表与缺省 (kind 字符串 → SlotKind/状态机选择)
-		std::unordered_map<std::string, std::string> p;
-		p["slot_kind"] = j["kind"].as<std::string>();
-		p["slot_bus"] = std::to_string(j["bus"].as<int>());
-		p["slot_motor"] = std::to_string(j["motor"].as<int>());
-		if (j["direction"]) { p["slot_direction"] = j["direction"].as<std::string>(); }
-		if (j["rx_extra_sign"]) { p["slot_rx_extra_sign"] = j["rx_extra_sign"].as<std::string>(); }
-		if (j["pcl_kp"]) { p["slot_pcl_kp"] = j["pcl_kp"].as<std::string>(); }
-		if (j["pcl_kd"]) { p["slot_pcl_kd"] = j["pcl_kd"].as<std::string>(); }
-		n.slot = unistackbot_udp_board::parseJointSlot(p);
-		if (n.slot.slot.kind == unistackbot_protocol::SlotKind::kUnused)
-		{
-			error = "板库存条目 kind 不在词表 (arm_head|wheel_drive|steer|lift): " + n.name;
-			return false;
-		}
-		nodes.push_back(std::move(n));
-	}
-	if (nodes.empty())
-	{
-		error = "板库存为空: " + path;
-		return false;
-	}
-	return true;
-}
-
-// 双源槽位对账: URDF slot param 与库存逐字段相等 (未声明字段跳过——库存为单一来源)
-[[nodiscard]] bool slotParamsMatch(const std::unordered_map<std::string, std::string> & urdf,
-	const unistackbot_protocol::SlotConv & slot, std::string & why)
-{
-	// 每次调用现算 (static 会固化首次传入的 slot 值——实测所有关节都跟第一个关节比, 装配对账全错)
-	const struct { const char * key; double value; } fields[] = {
-		{"slot_bus", static_cast<double>(slot.bus)},
-		{"slot_motor", static_cast<double>(slot.motor)},
-		{"slot_direction", slot.direction},
-		{"slot_rx_extra_sign", slot.rx_extra_sign},
-		{"slot_pcl_kp", slot.pcl_kp},
-		{"slot_pcl_kd", slot.pcl_kd},
-	};
-	for (const auto & f : fields)
-	{
-		const auto it = urdf.find(f.key);
-		if (it == urdf.end())
-		{
-			continue;
-		}
-		if (std::atof(it->second.c_str()) != f.value)
-		{
-			why = std::string(f.key) + "=" + it->second + " vs 库存 " + std::to_string(f.value);
-			return false;
-		}
-	}
-	const auto kind = urdf.find("slot_kind");
-	if (kind != urdf.end())
-	{
-		std::unordered_map<std::string, std::string> p{{"slot_kind", kind->second}};
-		const auto parsed = unistackbot_udp_board::parseJointSlot(p);
-		if (parsed.slot.kind != slot.kind)
-		{
-			why = std::string("slot_kind=") + kind->second + " vs 库存 kind 不一致";
-			return false;
-		}
-	}
-	return true;
+	const auto it = params.find(key);
+	if (it == params.end()) return true;
+	const auto & text = it->second;
+	const auto end = text.data() + text.size();
+	const auto result = std::from_chars(text.data(), end, value);
+	if (result.ec == std::errc{} && result.ptr == end && std::isfinite(value)) return true;
+	RCLCPP_ERROR(logger(), "invalid %s=%s", key, text.c_str());
+	return false;
 }
 }  // namespace
-
 
 hardware_interface::CallbackReturn RobotSystem::on_init(const hardware_interface::HardwareInfo & info)
 {
@@ -169,59 +70,43 @@ hardware_interface::CallbackReturn RobotSystem::on_init(const hardware_interface
 		RCLCPP_ERROR(logger(), "robot_system: 缺 <param name=\"endpoint\"> (格式由总线解释)");
 		return hardware_interface::CallbackReturn::ERROR;
 	}
-	double rate_hz = 500.0;
-	it = params.find("rate_hz");
-	if (it != params.end())
-	{
-		rate_hz = std::atof(it->second.c_str());
-	}
+	using namespace unistackbot_bus;
+	using hardware_interface::CallbackReturn;
+	RawBusSpec raw;
+	raw.bus = bus;
+	raw.endpoint = params.at("endpoint");
+	raw.bus_params = params;
+	wait_ready_s_ = 0;
+	if (!readNumber(params, "rate_hz", raw.rate_hz) || raw.rate_hz <= 0 ||
+		!readNumber(params, "wait_ready_s", wait_ready_s_) || wait_ready_s_ < 0)
+		return CallbackReturn::ERROR;
+	if (params.count("protocol")) raw.protocol = params.at("protocol");
+	if (params.count("statemachine")) raw.statemachine = params.at("statemachine");
+	for (const auto & joint : info_.joints) raw.joints.push_back({joint.name, joint.parameters});
 
-	// 节点表 = URDF joint 声明序 (槽位表 = 逐关节 param; state-only 关节 = 只读节点)
-	joint_names_.clear();
-	unistackbot_bus::MasterConfig cfg;
-	cfg.endpoint = params.at("endpoint");
-	cfg.rate_hz = rate_hz;
-	wait_ready_s_ = 0.0;
-	if ((it = params.find("wait_ready_s")) != params.end())
-	{
-		wait_ready_s_ = std::atof(it->second.c_str());
+	registerKnownBuses();
+	auto configure = findBusConfigurator(bus);
+	if (!configure) configure = defaultConfigureBus;
+	ResolvedBusTopology topology;
+	std::string error;
+	if (!configure(raw, topology, error)) {
+		RCLCPP_ERROR(logger(), "robot_system: %s configuration failed: %s", bus.c_str(), error.c_str());
+		return CallbackReturn::ERROR;
 	}
-	if ((it = params.find("protocol")) != params.end())
-	{
-		cfg.protocol = it->second;
+	const auto & cfg = topology.config;
+	const auto n = cfg.nodes.size();
+	if (!n || topology.physical_names.size() != n || topology.disabled_policy.size() != n ||
+		topology.logical_to_physical.size() != raw.joints.size()) {
+		RCLCPP_ERROR(logger(), "robot_system: invalid topology dimensions");
+		return CallbackReturn::ERROR;
 	}
-	if ((it = params.find("statemachine")) != params.end())
-	{
-		cfg.statemachine = it->second;
-	}
-	if ((it = params.find("board_feedback_timeout_s")) != params.end())
-	{
-		cfg.board_feedback_timeout_s = std::atof(it->second.c_str());
-	}
-	// 每总线模式字 ("0x04,0x04,0x04,0x00"; 缺 = 全 0x00 = 全总线不开放运动)
-	if ((it = params.find("board_ctrl_words")) != params.end())
-	{
-		const std::string & ws = it->second;
-		std::size_t b = 0, start = 0;
-		while (b < 4 && start <= ws.size())
-		{
-			const auto comma = ws.find(',', start);
-			cfg.board_ctrl_word[b] = static_cast<std::uint8_t>(
-				std::strtoul(ws.substr(start, comma == std::string::npos ? ws.size() - start : comma - start).c_str(),
-					nullptr, 0));
-			++b;
-			if (comma == std::string::npos)
-			{
-				break;
-			}
-			start = comma + 1;
-		}
-	}
-	// ── D2 (R8 权限源头统一): 运动允许集单一权威 = profile 文件 ──
-	// motion_profile_file (hardware param, xacro 以 $(find unistackbot_bringup) 解析安装位):
-	//   groups.*.joints 并集 = 允许集; 允许集含 URDF 未声明关节 / 关节名不存在 → 拒启;
-	//   文件缺失/解析失败 → 拒启 (缺项明确失败, 不静默降级)。
-	// 未设置 profile → 回退 URDF 逐关节 motion 参数 (旧配方; 打日志标"旧权限源")。
+	joint_names_ = std::move(topology.physical_names);
+	logical_phys_ = std::move(topology.logical_to_physical);
+	disabled_policy_ = std::move(topology.disabled_policy);
+	node_ids_.clear();
+	for (const auto & node : cfg.nodes) node_ids_.push_back(node.id);
+
+	// 权限仅授予逻辑关节，物理库存不能扩大允许集。
 	std::vector<std::string> profile_allow;
 	std::string profile_name;
 	bool profile_authoritative = false;
@@ -291,172 +176,76 @@ hardware_interface::CallbackReturn RobotSystem::on_init(const hardware_interface
 		}
 	}
 
+	if (!profile_authoritative) {
+		if (!params.count("allow_legacy_motion_params") || params.at("allow_legacy_motion_params") != "true") {
+			RCLCPP_ERROR(logger(), "robot_system: 缺 motion_profile_file 且未显式启用 allow_legacy_motion_params");
+			return CallbackReturn::ERROR;
+		}
+		RCLCPP_WARN(logger(), "robot_system: 旧 URDF 权限源 (allow_legacy_motion_params=true)");
+	}
+
+	logical_names_.clear();
+	std::vector<bool> mapped(n, false);
+	motion_.assign(n, false);
+	anchor_ok_.assign(n, false);
+	seeded_.assign(n, false);
+	has_cmd_pos_.assign(n, false);
+	has_cmd_vel_.assign(n, false);
+	has_cmd_eff_.assign(n, false);
+	cruise_.assign(n, 0.0);
+	default_kp_.assign(n, 0.0);
+	default_kd_.assign(n, 0.0);
 	std::size_t motion_count = 0;
-	// ── D3-B 装配接缝: board_layout_file = 物理整板库存 (节点表 = 库存全集,
-	//    URDF joint = 逻辑导出子集); 未设置 = 旧行为 (URDF joint 即物理库存)。
-	const auto layout_it = params.find("board_layout_file");
-	const bool use_layout_file = layout_it != params.end() && !layout_it->second.empty();
-	std::vector<PhysNode> phys_nodes;
-	if (use_layout_file)
-	{
-		std::string load_err;
-		if (!loadBoardLayoutFile(layout_it->second, phys_nodes, load_err))
-		{
-			RCLCPP_ERROR(logger(), "robot_system: %s——拒启", load_err.c_str());
-			return hardware_interface::CallbackReturn::ERROR;
+	for (std::size_t i = 0; i < raw.joints.size(); ++i) {
+		const auto & joint = raw.joints[i];
+		const auto p = logical_phys_[i];
+		if (p >= n || mapped[p] ||
+			std::find(logical_names_.begin(), logical_names_.end(), joint.name) != logical_names_.end()) {
+			RCLCPP_ERROR(logger(), "robot_system: invalid mapping for %s", joint.name.c_str());
+			return CallbackReturn::ERROR;
 		}
-		RCLCPP_INFO(logger(), "robot_system: 板库存 '%s' (%zu 物理槽; 逻辑导出 = URDF 声明子集)",
-			layout_it->second.c_str(), phys_nodes.size());
-	}
-	// 物理节点循环: 库存模式 = 库存条目建节点; 旧模式 = URDF joint 逐条
-	if (use_layout_file)
-	{
-		for (const auto & pn : phys_nodes)
-		{
-			joint_names_.push_back(pn.name);
-			cfg.board_layout.slots.push_back(pn.slot.slot);
-			unistackbot_bus::NodeSpec spec;
-			spec.id = static_cast<std::uint8_t>(cfg.nodes.size());
-			// A批 R4: 反馈能力分置 (bus4 → udp_board_chassis; 臂/头 → udp_board)
-			spec.statemachine = pn.slot.statemachine;
-			cfg.nodes.push_back(spec);
-			// 库存模式: 运动权限只授予逻辑关节 (下方 URDF 映射回填); 非逻辑物理槽 false
-			motion_.push_back(false);
-			anchor_ok_.push_back(false);
-			seeded_.push_back(false);
-			arm_kind_.push_back(pn.slot.slot.kind == unistackbot_protocol::SlotKind::kArmHead);
-			cruise_.push_back(0.0);
-		}
-		// URDF 逻辑关节 → 物理槽映射 + 双源对账 + 权限回填
-		for (const auto & j : info_.joints)
-		{
-			const auto pit = std::find(joint_names_.begin(), joint_names_.end(), j.name);
-			if (pit == joint_names_.end())
-			{
-				RCLCPP_ERROR(logger(), "robot_system: 逻辑关节 '%s' 不在物理板库存中——拒启 "
-					"(逻辑装配不得超过已安装电机)", j.name.c_str());
-				return hardware_interface::CallbackReturn::ERROR;
-			}
-			const std::size_t idx = static_cast<std::size_t>(pit - joint_names_.begin());
-			std::string why;
-			if (!slotParamsMatch(j.parameters, cfg.board_layout.slots[idx], why))
-			{
-				RCLCPP_ERROR(logger(), "robot_system: 关节 '%s' URDF slot param 与板库存不一致 (%s)——拒启",
-					j.name.c_str(), why.c_str());
-				return hardware_interface::CallbackReturn::ERROR;
-			}
-			bool motion = false;
-			if (profile_authoritative)
-			{
-				motion = std::find(profile_allow.begin(), profile_allow.end(), j.name) != profile_allow.end();
-			}
-			else
-			{
-				const bool legacy_ok = params.count("allow_legacy_motion_params") != 0 &&
-					params.at("allow_legacy_motion_params") == "true";
-				motion = legacy_ok && j.parameters.count("motion") != 0 && j.parameters.at("motion") == "true";
-			}
-			motion_[idx] = motion;
-			motion_count += motion ? 1 : 0;
-			const auto mv = j.parameters.find("max_velocity");
-			cruise_[idx] = mv != j.parameters.end() ? std::atof(mv->second.c_str()) : 0.0;
-			logical_names_.push_back(j.name);
-			logical_phys_.push_back(idx);
-		}
-	}
-	else
-	{
-		for (const auto & j : info_.joints)
-		{
-			joint_names_.push_back(j.name);
-			const auto js = unistackbot_udp_board::parseJointSlot(j.parameters);
-			cfg.board_layout.slots.push_back(js.slot);
-			unistackbot_bus::NodeSpec spec;
-			spec.id = static_cast<std::uint8_t>(cfg.nodes.size());
-			// A批 R4: 反馈能力分置——bus4 (底盘/升降) 无使能位, 状态机走
-			// udp_board_chassis (干净帧→kReady 永不 kEnabled); 臂/头走 udp_board (bit8)
-			spec.statemachine = js.statemachine;
-			cfg.nodes.push_back(spec);
-			// 运动权限: profile 权威 → 允许集成员判定; 旧 URDF motion 参数仅无 profile 时回退
-			bool motion = false;
-			if (profile_authoritative)
-			{
-				motion = std::find(profile_allow.begin(), profile_allow.end(), j.name) != profile_allow.end();
-			}
-			else
-			{
-				// 旧 URDF motion 参数回退: 显式配方门控 (D2-R2; 默认 OFF——普通部署漏配拒启,
-				// 不悄悄换权限源; 旧隔离回归链配方显式 ON)
-				const bool legacy_ok = params.count("allow_legacy_motion_params") != 0 &&
-					params.at("allow_legacy_motion_params") == "true";
-				motion = legacy_ok && j.parameters.count("motion") != 0 && j.parameters.at("motion") == "true";
-			}
-			motion_.push_back(motion);
-			motion_count += motion ? 1 : 0;
-			anchor_ok_.push_back(false);
-			seeded_.push_back(false);
-			arm_kind_.push_back(cfg.board_layout.slots.back().kind == unistackbot_protocol::SlotKind::kArmHead);
-			const auto mv = j.parameters.find("max_velocity");
-			cruise_.push_back(mv != j.parameters.end() ? std::atof(mv->second.c_str()) : 0.0);
-			// 缺省模式: 逻辑面 = 恒等映射 (URDF joint 即物理节点)
-			logical_names_.push_back(j.name);
-			logical_phys_.push_back(joint_names_.size() - 1);
-		}
-	}
-	// D2-R2 反向校验 ②: 允许集关节必须存在于 URDF ros2_control 块——
-	// profile 拼错的名字此前被静默忽略 (仅正向成员查询); 现在未知名字 = 拒启,
-	// 且在总线 start 之前 (节点循环已建完 joint_names_)
-	if (profile_authoritative)
-	{
-		for (const auto & allow : profile_allow)
-		{
-			if (std::find(joint_names_.begin(), joint_names_.end(), allow) == joint_names_.end())
-			{
-				RCLCPP_ERROR(logger(), "robot_system: 允许集关节 '%s' 不在 URDF ros2_control 声明中——拒启 (总线启动前反向校验)",
-					allow.c_str());
-				return hardware_interface::CallbackReturn::ERROR;
+		mapped[p] = true;
+		logical_names_.push_back(joint.name);
+		for (const auto & channel : info_.joints[i].command_interfaces) {
+			const auto & name = channel.name;
+			if (name == "position" && !has_cmd_pos_[p]) has_cmd_pos_[p] = true;
+			else if (name == "velocity" && !has_cmd_vel_[p]) has_cmd_vel_[p] = true;
+			else if (name == "effort" && !has_cmd_eff_[p]) has_cmd_eff_[p] = true;
+			else {
+				RCLCPP_ERROR(logger(), "robot_system: unknown or duplicate command %s/%s",
+					joint.name.c_str(), name.c_str());
+				return CallbackReturn::ERROR;
 			}
 		}
+		if (!readNumber(joint.params, "max_velocity", cruise_[p]) ||
+			!readNumber(joint.params, "kp", default_kp_[p]) ||
+			!readNumber(joint.params, "kd", default_kd_[p])) return CallbackReturn::ERROR;
+		if (!parseDisabledPolicy(joint, disabled_policy_[p], error)) {
+			RCLCPP_ERROR(logger(), "%s", error.c_str());
+			return CallbackReturn::ERROR;
+		}
+		const bool allowed = profile_authoritative ?
+			std::find(profile_allow.begin(), profile_allow.end(), joint.name) != profile_allow.end() :
+			joint.params.count("motion") && joint.params.at("motion") == "true";
+		motion_[p] = allowed && !info_.joints[i].command_interfaces.empty();
+		if (motion_[p]) ++motion_count;
 	}
-	std::string why;
-	if (!unistackbot_protocol::validateBoardLayout(cfg.board_layout, &why))
-	{
-		RCLCPP_ERROR(logger(), "robot_system: 槽位布局校验失败 (%s)", why.c_str());
-		return hardware_interface::CallbackReturn::ERROR;
+	for (const auto & name : profile_allow) {
+		if (std::find(logical_names_.begin(), logical_names_.end(), name) == logical_names_.end()) {
+			RCLCPP_ERROR(logger(), "robot_system: 允许集关节 '%s' 不在 URDF ros2_control 声明中", name.c_str());
+			return CallbackReturn::ERROR;
+		}
 	}
-	const std::size_t n = joint_names_.size();
 	cmd_pos_.assign(n, 0.0);
+	cmd_vel_.assign(n, 0.0);
+	cmd_eff_.assign(n, 0.0);
 	state_pos_.assign(n, 0.0);
 	state_vel_.assign(n, 0.0);
 	state_eff_.assign(n, 0.0);
 	cmd_tx_.assign(n, unistackbot_protocol::NodeCommand{});
-	snap_.assign(n, unistackbot_bus::NodeSnapshot{});
-	valid_.assign(n, 0.0);   // D2: 反馈有效伴生量 (export 指针在 on_init 定址; on_configure 只重置值)
-	stamp_.assign(n, 0.0);   // D2-R4 (修1): 源时间伴生量定容 (同批评审指出的越界缺口)
-	// D2-R4 (修3 前移): 漏配 profile 在**主站创建/启动之前**拒绝——
-	// 原检查位于 master_->start 之后 (主站已带旧权限源运行, 拒启无效)。
-	// 此处 profile_authoritative=false = 文件未设 (解析失败路径已在上方 return)
-	const bool legacy_ok = params.count("allow_legacy_motion_params") != 0 &&
-		params.at("allow_legacy_motion_params") == "true";
-	if (!profile_authoritative && !legacy_ok)
-	{
-		RCLCPP_ERROR(logger(), "robot_system: 缺 motion_profile_file 且未显式启用 allow_legacy_motion_params——拒启 (主站启动前)");
-		return hardware_interface::CallbackReturn::ERROR;
-	}
-	if (legacy_ok)
-	{
-		RCLCPP_WARN(logger(), "robot_system: 旧 URDF 权限源 (显式隔离配方 allow_legacy_motion_params=true)");
-	}
-
-	// D2-H1: 板级参数从后端装配入口解析 (ctrl_words/timeout)
-	const auto board = unistackbot_udp_board::parseBoardParams(params);
-	cfg.board_ctrl_word[0] = board.ctrl_words[0];
-	cfg.board_ctrl_word[1] = board.ctrl_words[1];
-	cfg.board_ctrl_word[2] = board.ctrl_words[2];
-	cfg.board_ctrl_word[3] = board.ctrl_words[3];
-	cfg.board_feedback_timeout_s = board.feedback_timeout_s;
-
-	registerKnownBuses();
+	snap_.assign(n, NodeSnapshot{});
+	valid_.assign(n, 0.0);
+	stamp_.assign(n, 0.0);
 	master_ = unistackbot_bus::createMaster(bus);
 	if (!master_)
 	{
@@ -484,22 +273,18 @@ hardware_interface::CallbackReturn RobotSystem::on_init(const hardware_interface
 		RCLCPP_INFO(logger(), "robot_system: profile '%s' 权威, 允许集 (%zu 轴): [%s]",
 			profile_name.c_str(), motion_count, allow_list.c_str());
 	}
-	RCLCPP_INFO(logger(), "robot_system: 总线 '%s' 启动 (%zu 关节, 运动权限 %zu 轴, 模式字 [%02X %02X %02X %02X], %s @%.0fHz)",
-		bus.c_str(), n, motion_count,
-		cfg.board_ctrl_word[0], cfg.board_ctrl_word[1], cfg.board_ctrl_word[2], cfg.board_ctrl_word[3],
-		cfg.endpoint.c_str(), rate_hz);
+	RCLCPP_INFO(logger(), "robot_system: 总线 '%s' 启动 (%zu 节点, 运动权限 %zu 轴, %s @%.0fHz)",
+		bus.c_str(), n, motion_count, cfg.endpoint.c_str(), cfg.rate_hz);
 	return hardware_interface::CallbackReturn::SUCCESS;
 }
 
 hardware_interface::CallbackReturn RobotSystem::on_configure(const rclcpp_lifecycle::State &)
 {
 	// A批 R1: 重新 configure 清旧锚点/播种授权——首份有效快照重新播种前不发任何目标
-	std::fill(cmd_pos_.begin(), cmd_pos_.end(), 0.0);
-	std::fill(state_pos_.begin(), state_pos_.end(), 0.0);
-	std::fill(state_vel_.begin(), state_vel_.end(), 0.0);
+	for (auto * values : {&cmd_pos_, &cmd_vel_, &cmd_eff_, &state_pos_, &state_vel_, &state_eff_, &valid_, &stamp_})
+		std::fill(values->begin(), values->end(), 0.0);
 	std::fill(anchor_ok_.begin(), anchor_ok_.end(), false);
 	std::fill(seeded_.begin(), seeded_.end(), false);
-	std::fill(valid_.begin(), valid_.end(), 0.0);   // D2-R3 (修2): 锚点重置时有效标志一并清零
 	return hardware_interface::CallbackReturn::SUCCESS;
 }
 
@@ -528,9 +313,9 @@ hardware_interface::CallbackReturn RobotSystem::on_activate(const rclcpp_lifecyc
 				"robot_system: %.1fs 内总线未就绪 (板未上电/endpoint 不通), 拒激活", wait_ready_s_);
 			return hardware_interface::CallbackReturn::ERROR;
 		}
-		for (std::uint8_t i = 0; i < joint_names_.size(); ++i)
+		for (const auto id : node_ids_)
 		{
-			master_->enable(i);   // 意图请求: 安全机守卫 (READY 才受), 泵下一拍发协议使能帧
+			master_->enable(id);   // 意图请求: 安全机守卫 (READY 才受), 泵下一拍发协议使能帧
 		}
 		RCLCPP_INFO(logger(), "robot_system: 总线就绪, %zu 节点使能意图已发, 激活",
 			joint_names_.size());
@@ -543,13 +328,13 @@ hardware_interface::CallbackReturn RobotSystem::on_activate(const rclcpp_lifecyc
 hardware_interface::CallbackReturn RobotSystem::on_deactivate(const rclcpp_lifecycle::State &)
 {
 	// 断使能意图 (与 on_activate 的 enable 对称; MasterBase 契约: 泵经安全机守卫下一拍发协议
-	// 断能帧)。语义警示: 断能 = 无保持力 (BoardSafety disable=kStop), 无刹车关节会掉——
+	// 断能帧)。语义警示: 断能 = 无保持力, 无刹车关节会掉——
 	// ros2_control deactivate 本义即"停止控制", 这是正确的安全默认。
 	if (master_)
 	{
-		for (std::uint8_t i = 0; i < joint_names_.size(); ++i)
+		for (const auto id : node_ids_)
 		{
-			master_->disable(i);
+			master_->disable(id);
 		}
 	}
 	RCLCPP_INFO(logger(), "robot_system: 去激活 (%zu 节点断使能意图已发)", joint_names_.size());
@@ -584,9 +369,11 @@ std::vector<hardware_interface::CommandInterface> RobotSystem::export_command_in
 	for (std::size_t i = 0; i < logical_names_.size() && i < info_.joints.size(); ++i)
 	{
 		const std::size_t p = logical_phys_[i];
-		if (motion_[p] && !info_.joints[i].command_interfaces.empty())
-		{
-			interfaces.emplace_back(logical_names_[i], "position", &cmd_pos_[p]);
+		if (!motion_[p]) continue;
+		for (const auto & channel : info_.joints[i].command_interfaces) {
+			auto * value = channel.name == "position" ? &cmd_pos_[p] :
+				channel.name == "velocity" ? &cmd_vel_[p] : &cmd_eff_[p];
+			interfaces.emplace_back(logical_names_[i], channel.name, value);
 		}
 	}
 	return interfaces;
@@ -617,7 +404,9 @@ hardware_interface::return_type RobotSystem::read(const rclcpp::Time &, const rc
 		// 是"保持当前位"而非默认零目标 (非零初始姿态/腰高不回零; 重 configure 后重播)
 		if (!seeded_[i])
 		{
-			cmd_pos_[i] = state_pos_[i];
+			if (has_cmd_pos_[i]) cmd_pos_[i] = state_pos_[i];
+			cmd_vel_[i] = 0.0;
+			cmd_eff_[i] = 0.0;
 			seeded_[i] = true;
 		}
 	}
@@ -632,26 +421,18 @@ hardware_interface::return_type RobotSystem::write(const rclcpp::Time &, const r
 	}
 	for (std::size_t i = 0; i < cmd_tx_.size(); ++i)
 	{
-		// 门控 (§4 "禁止对所有节点无条件 kRun"): 权限轴转发命令; 禁用轴按类分策——
-		// arm 类 = 实测位锚定保持 (禁用≠断电, 首帧反馈前 kStop 防"未知零值当目标"),
-		// 其余 (轮/转向, bus4 未确认) = kStop 零占位。总线层再叠模式确认/锁存/新鲜度门。
-		if (motion_[i])
-		{
-			cmd_tx_[i].mode = unistackbot_protocol::NodeMode::kRun;
-			cmd_tx_[i].position = cmd_pos_[i];
-			cmd_tx_[i].speed = cruise_[i];   // PCL tar_vel 候选 (max_velocity; 语义待实机确认)
-		}
-		else if (arm_kind_[i] && anchor_ok_[i])
-		{
-			cmd_tx_[i].mode = unistackbot_protocol::NodeMode::kRun;
-			cmd_tx_[i].position = state_pos_[i];   // 锚定实测位
-			cmd_tx_[i].speed = 0.0;
-		}
-		else
-		{
-			cmd_tx_[i].mode = unistackbot_protocol::NodeMode::kStop;
-			cmd_tx_[i].position = 0.0;
-			cmd_tx_[i].speed = 0.0;
+		auto & cmd = cmd_tx_[i];
+		cmd = {};  // 默认 kStop，清除全部载荷。
+		if (motion_[i]) {
+			cmd.mode = unistackbot_protocol::NodeMode::kRun;
+			cmd.position = has_cmd_pos_[i] ? cmd_pos_[i] : (anchor_ok_[i] ? state_pos_[i] : 0.0);
+			cmd.speed = has_cmd_vel_[i] ? cmd_vel_[i] : cruise_[i];
+			cmd.tau = has_cmd_eff_[i] ? cmd_eff_[i] : 0.0;
+			cmd.kp = default_kp_[i];
+			cmd.kd = default_kd_[i];
+		} else if (disabled_policy_[i] == unistackbot_bus::DisabledHoldPolicy::kHoldPosition && anchor_ok_[i]) {
+			cmd.mode = unistackbot_protocol::NodeMode::kRun;
+			cmd.position = state_pos_[i];
 		}
 	}
 	master_->publish_cmd(cmd_tx_);
