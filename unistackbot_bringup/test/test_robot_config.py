@@ -171,7 +171,10 @@ class RobotConfigTest(unittest.TestCase):
         external = yaml.safe_load((d / 'external_algorithm.yaml').read_text())['joints']
         macro = ET.parse(cfg.model.with_name('arm7_test_macro.xacro'))
         control = ET.parse(cfg.model.with_name('arm7_test_ros2_control.xacro'))
+        mj = ET.parse(cfg.model.parents[1] / 'mujoco/arm7_test.xml')
         self.assertEqual(len(internal), 7)
+        self.assertEqual(len(mj.findall('worldbody//joint')), 7)
+        self.assertEqual(len(mj.findall('actuator/position')), 7)
         for name, spec in internal.items():
             bounds = spec['min'], spec['max']
             xml = macro.find(f'.//joint[@name="{name}"]/limit')
@@ -179,6 +182,19 @@ class RobotConfigTest(unittest.TestCase):
             self.assertEqual(bounds, (float(xml.get('lower')), float(xml.get('upper'))))
             self.assertEqual(bounds, tuple(float(joint.findtext(f'param[@name="{key}"]')) for key in ('min', 'max')))
             self.assertEqual(bounds, (external[name]['min_pos'], external[name]['max_pos']))
+
+            hinge = mj.find(f'worldbody//joint[@name="{name}"]')
+            actuator = mj.find(f'actuator/position[@name="{name}"]')
+            self.assertEqual(actuator.get('joint'), name)
+            self.assertEqual(bounds, tuple(map(float, hinge.get('range').split())))
+            self.assertEqual(bounds, tuple(map(float, actuator.get('ctrlrange').split())))
+            source = macro.find(f'.//joint[@name="{name}"]')
+            parent, child = (source.find(tag).get('link') for tag in ('parent', 'child'))
+            body = mj.find(f'.//body[@name="{parent}"]/body[@name="{child}"]')
+            self.assertIs(body.find('joint'), hinge)
+            self.assertEqual(body.get('pos'), source.find('origin').get('xyz'))
+            self.assertEqual(body.get('euler'), source.find('origin').get('rpy'))
+            self.assertEqual(hinge.get('axis'), source.find('axis').get('xyz'))
 
     def test_r1_pro_limits_and_bindings(self):
         cfg = load_robot(self.share, robot='r1_pro', mode='split')
