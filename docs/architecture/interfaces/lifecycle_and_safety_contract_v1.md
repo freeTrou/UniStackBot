@@ -4,7 +4,7 @@
 
 ## 1. 管理关系与局部状态
 
-CM/RM是控制器/硬件生命周期、资源认领和释放的唯一上级。AlgorithmHost是ControllerInterface；Runtime是其工作线程、快照和必要回执的工具，不独立提供资源/生命周期管理。ControlAlgorithm与原运动内核不自建控制线程。
+CM/RM是控制器/硬件生命周期、资源认领和释放的唯一上级。UnifiedController是ControllerInterface；Runtime是其工作线程、快照和必要回执的工具，不独立提供资源/生命周期管理。ControlAlgorithm与原运动内核不自建控制线程。
 
 CM生命周期、运动执行阶段、计划结果、设备状态属于不同范围：inactive≠参考制动完成；Holding≠实测停稳；心跳≠新参考；reference_finished≠target_reached。局部状态不能反过来绕开CM接口拥有权。
 

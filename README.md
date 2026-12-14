@@ -4,11 +4,11 @@
 
 环境安装章节中的启动调优脚本现位于 [test/bench/rt_tune_boot.sh](test/bench/rt_tune_boot.sh)。
 
-UniStackBot 是面向 ROS 2 Humble 的多形态实时控制框架。上层程序把关节目标发给 `AlgorithmHost`，宿主通过 ABI v5 加载 C++ 算法插件，再把参考值写入 ros2_control 接口。Piper 的运动学仿真和 MuJoCo 共用同一个客户端；StationLite 可以把左右臂分别交给两个宿主，也可以在运行时把 12 个位置接口原子交接给一个宿主。
+UniStackBot 是面向 ROS 2 Humble 的多形态实时控制框架。上层程序把关节目标发给 `UnifiedController`，宿主通过 ABI v5 加载 C++ 算法插件，再把参考值写入 ros2_control 接口。Piper 的运动学仿真和 MuJoCo 共用同一个客户端；StationLite 可以把左右臂分别交给两个宿主，也可以在运行时把 12 个位置接口原子交接给一个宿主。
 
 ```mermaid
 flowchart TD
-  Client[Python / C++ 客户端] -->|command / submit_command| Host[AlgorithmHost]
+  Client[Python / C++ 客户端] -->|command / submit_command| Host[UnifiedController]
   Host -->|state| Client
   Host <-->|观测 / 参考值| Plugin[ControlAlgorithm 插件]
   Host <-->|ros2_control 接口| HW[ResourceManager]
@@ -136,11 +136,17 @@ ros2 launch unistackbot_bringup robot.launch.py robot:=piper backend:=mock
 
 ```bash
 source install/setup.bash
-ros2 run unistackbot_demo demo_host_client.py piper_host stream \
+ros2 run unistackbot_demo demo_host_client.py piper_controller stream \
   joint1=0.18 joint2=0.18 joint3=-0.18 joint4=0.14 joint5=0.13 joint6=0.14 gripper=0.04
-ros2 run unistackbot_demo demo_host_client.py piper_host state
-ros2 run unistackbot_demo demo_host_client.py piper_host stop
-ros2 run unistackbot_demo demo_host_client.py piper_host recover
+ros2 run unistackbot_demo demo_host_client.py piper_controller state
+ros2 run unistackbot_demo demo_host_client.py piper_controller stop
+ros2 run unistackbot_demo demo_host_client.py piper_controller recover
+```
+
+保持 Piper mock 运行并等待关节静止，在第二个终端执行连续弧度往返。程序读取位置资源、单位与限位，米制夹爪保持起点。外部模式直推示例见[三种客户端用法](unistackbot_demo/README.md)。
+
+```bash
+ros2 run unistackbot_demo demo_joint_stream.py --controller piper_controller --cmd-type joint_servo --hz 50 --duration 4.0 --amplitude 0.15
 ```
 
 停止第一个 launch，改用 `backend:=mujoco` 即可在物理仿真中复用上述命令。自动验收脚本各自启动和关闭测试实例；先退出手工启动的实例，再运行：
@@ -160,7 +166,7 @@ bash test/e2e/verify_host_morphology_switch.sh
 ros2 launch unistackbot_bringup robot.launch.py robot:=r1_pro backend:=mock mode:=split
 ```
 
-切换为 `mode:=single` 后，`whole_body_host` 通过一个话题接收 21 个位置和 3 个轮速参考。
+切换为 `mode:=single` 后，`whole_body_controller` 通过一个话题接收 21 个位置和 3 个轮速参考。
 停止当前实例后，运行 `bash test/e2e/verify_r1_pro_multimorphology.sh`，检查 mock 混合急停、
 双向热切、MCAP 自动录制、MuJoCo 闭环和 Gazebo 模型展开。
 
@@ -171,15 +177,15 @@ ros2 launch unistackbot_bringup robot.launch.py robot:=r1_pro backend:=mock mode
 ```bash
 ros2 launch unistackbot_bringup robot.launch.py robot:=piper backend:=mock algorithm_mode:=external state_publish_rate_hz:=200
 # 第二个终端，先 source install/setup.bash
-ros2 run unistackbot_demo demo_external_algorithm.py --host piper_external_host --target 0.15
+ros2 run unistackbot_demo demo_external_algorithm.py --controller piper_external_controller --target 0.15
 ```
 
 | 接口 | 行为 |
 |---|---|
-| `/<host>/state` | `observation_values` 与名称、有效位和时间戳按绑定行对齐，发布频率默认 50 Hz，最高 500 Hz |
-| `/<host>/command` | 外部适配器受理 `cmd_type=12` 及命名 `direct_refs`。断流默认 0.25 秒后保持最后位置参考，速度、力矩参考归零 |
-| `/<host>/submit_command` | 事务请求须携带身份、单调时间戳及有效期 |
-| `/<host>/emergency_stop` 服务 | `enable=true` 触发逐资源急停，保持驱动使能。手臂默认在下一控制周期锁定实测位 |
+| `/<controller>/state` | `observation_values` 与名称、有效位和时间戳按绑定行对齐，发布频率默认 50 Hz，最高 500 Hz |
+| `/<controller>/command` | 外部适配器受理 `cmd_type=12` 及命名 `direct_refs`。断流默认 0.25 秒后保持最后位置参考，速度、力矩参考归零 |
+| `/<controller>/submit_command` | 事务请求须携带身份、单调时间戳及有效期 |
+| `/<controller>/emergency_stop` 服务 | `enable=true` 触发逐资源急停，保持驱动使能。手臂默认在下一控制周期锁定实测位 |
 | `/robot/emergency_stop` 话题 | `true` 触发各订阅宿主急停，`false` 不解闩 |
 
 锁存期间宿主拒收全部控制命令（原因码 13）。确认现场允许恢复后，逐宿主调用 `emergency_stop(enable=false)`，再调用 `recover`。只有恢复成功后才能发送新目标。详见[急停与恢复](docs/architecture/interfaces/external_ros_api.md#急停与恢复)。
@@ -196,7 +202,7 @@ colcon 共发现 21 个包。下表使用完整包名；硬件和仿真目录分
 | `unistackbot_interface` | ROS 消息、服务及共享数据类型 |
 | `unistackbot_algorithm` | 算法契约 SDK、运动学接口 |
 | `unistackbot_algorithm_solvers` | 关节位置插件和通用求解器 |
-| `unistackbot_controller` | 算法宿主、关节和笛卡尔控制器、状态广播 |
+| `unistackbot_controller` | UnifiedController、零 ROS AlgorithmRuntime、末端反馈广播与插件准入 |
 | `unistackbot_description` | 机型 URDF、网格、MJCF |
 | `unistackbot_bringup` | 启动、机型装配、诊断 |
 | `unistackbot_robot_system` | 真机 ros2_control 硬件插件、总线装配 |
@@ -209,8 +215,8 @@ colcon 共发现 21 个包。下表使用完整包名；硬件和仿真目录分
 | `unistackbot_sim_control` | 运动学后端与仿真服务 |
 | `unistackbot_mujoco` | MuJoCo 集成 |
 | `unistackbot_gazebo` | Gazebo 集成 |
-| `unistackbot_moveit_config` | MoveIt 配置 |
-| `unistackbot_demo` | 客户端与运动示例 |
+| `unistackbot_moveit_config` | MoveIt 2 与 JTC 历史试点参考配置 |
+| `unistackbot_demo` | 单次命令、连续弧度流与外部闭环示例 |
 | `unistackbot_tool` | MCAP 录制与数据分析工具 |
 | `mos_compat` | 可选产品示范包，单向依赖框架；产品模型、厂商库由部署方提供 |
 

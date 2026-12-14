@@ -40,7 +40,7 @@
 
 ## 3. 内部插件 vs 外部 Topic 算法：1:1 能力对等
 
-- **内部接入（`algorithm_mode:=internal`）**：C++ 算法实现零 ROS 的 `ControlAlgorithm`（**ABI v4**），经 `pluginlib` 同进程加载进 `AlgorithmHost`。
+- **内部接入（`algorithm_mode:=internal`）**：C++ 算法实现零 ROS 的 `ControlAlgorithm`（**ABI v4**），经 `pluginlib` 同进程加载进 `UnifiedController`。
 - **外部 Topic 接入（`algorithm_mode:=external`）**：外部独立进程算法（Python / C++ / VLA / RL）订阅 `/<host>/state`（读 `observation_values`）、发布 `/<host>/command`（发 `direct_refs`），由宿主加载内置标准插件 **`external_algorithm_adapter`** 承接：
   - **输出对等**：支持 `kDirectReference` 多通道 `pos`/`vel`/`eff` + `feedforward` 与 `kJointServo`；
   - **硬安全护栏**：NaN/Inf 拦截、逐通道幅值限幅、位置单拍最大步长 `max_step_delta` 限幅；

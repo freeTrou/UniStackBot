@@ -1,4 +1,4 @@
-> 躯干与双臂由同一 controller_manager 下的 AlgorithmHost 实例管理。参见[配置指南](../../guides/controller_config_guide.md)。
+> 躯干与双臂由同一 controller_manager 下的 UnifiedController 实例管理。参见[配置指南](../../guides/controller_config_guide.md)。
 
 # 多自由度躯干与部分装配设计补充
 

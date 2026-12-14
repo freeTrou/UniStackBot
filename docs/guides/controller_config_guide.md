@@ -1,4 +1,4 @@
-# 配置 AlgorithmHost
+# 配置 UnifiedController
 
 完整字段、默认值与错误码见[对外 ROS API](../architecture/interfaces/external_ros_api.md)。直接跑通一份仓外配置请看[上手手册](getting_started.md)。
 
@@ -21,7 +21,7 @@ controllers_file: controllers.yaml
 modes:
   single:
     internal:
-      active: [arm_host]
+      active: [arm_controller]
       inactive: []
 runtime:
   default_backend: mock
@@ -48,9 +48,9 @@ controller_manager:
     update_rate: 500
     joint_state_broadcaster:
       type: joint_state_broadcaster/JointStateBroadcaster
-    arm_host:
-      type: unistackbot_controller/AlgorithmHost
-arm_host:
+    arm_controller:
+      type: unistackbot_controller/UnifiedController
+arm_controller:
   ros__parameters:
     algorithm: joint_position_adapter
     private_config_path: algorithms/joint_algorithm.yaml

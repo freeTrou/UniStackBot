@@ -5,7 +5,7 @@
 ## 1. 边界与包
 
 - 五方法仍是唯一计算插件入口，头在 robot_control_algorithm/control，独立零链接依赖 target 为 robot_control_algorithm::contract。FK/Pinocchio/KDL 不通过契约传递。
-- CM 认领资源并委派生命周期；AlgorithmHost 持一个非RT worker，Runtime 只作其执行/快照/账本工具。插件不能另起推进/管理线程，不能创建 ROS/总线/CM 或认领 LoanedInterface。
+- CM 认领资源并委派生命周期；UnifiedController 持一个非RT worker，Runtime 只作其执行/快照/账本工具。插件不能另起推进/管理线程，不能创建 ROS/总线/CM 或认领 LoanedInterface。
 - 原 ArmController 的规划、WBC、碰撞、重力、制动继续留原仓；改为 advanceOneCycle 外部推进。不要把四种模式的数学流程复制到宿主。
 - 同一执行线程串行调用全部五方法；configure 的解析/分配在非实时阶段，update 只交换预分配快照。插件内部原目标、模式和OTG状态是必要运动状态，不是第二资源管理者。
 

@@ -13,9 +13,11 @@ ros2 launch unistackbot_bringup robot.launch.py robot:=stationlite mode:=split u
 ros2 launch unistackbot_bringup robot.launch.py robot:=r1_pro mode:=single algorithm_mode:=external
 ```
 
-默认不启动 RViz。需要可视化时指定 `use_rviz:=true`。在另一终端用 `ros2 run unistackbot_demo demo_host_client.py piper_host state` 读取 Piper 内置宿主状态。
+默认不启动 RViz。需要可视化时指定 `use_rviz:=true`。在另一终端用 `ros2 run unistackbot_demo demo_host_client.py piper_controller state` 读取 Piper 内置宿主状态。
 
 ## 配置
+
+控制器统一注册为 `unistackbot_controller/UnifiedController`。实例名决定 `/<controller>/command` 与 `/<controller>/state` 前缀。用 `ros2 control list_controllers` 核对实际激活项。
 
 [config/robots](config/robots) 按机型分目录。每个目录由三类文件组成。
 

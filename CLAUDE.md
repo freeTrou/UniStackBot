@@ -10,9 +10,9 @@
 
 - **UniStackBot** 是面向 **ROS 2 Humble / C++17 / `ros2_control`** 的通用多形态实时控制框架。
 - **核心理念**：
-  1. **形态盲、流派盲**：框架不包办所有算法，而是定义标准契约（`ControlAlgorithm` ABI v5）与通用运行宿主（`AlgorithmHost`）。
-  2. **分开与合一统一机制**：分开的部位算法（臂 / 腰 / 底盘 / 末端）= 多个 `AlgorithmHost` 实例认领互斥资源；全身协同 / VLA / RL 策略 = 单个 `AlgorithmHost` 实例认领整机资源；运行期通过 `ros2_control` 原生 `switch_controllers` 原子热切换。
-  3. **Sim-to-Real 双后端同构**：同一套上层算法/客户端通过同一套 `AlgorithmHost` 与同构硬件接口流向 **仿真后端（Mock / MuJoCo / Gazebo）** 或 **真机后端（`RobotSystem`）**，通过一参切换 `backend:=mock|mujoco|gz|real`，上层代码零 `if (is_sim)`。
+  1. **形态盲、流派盲**：框架不包办所有算法，而是定义标准契约（`ControlAlgorithm` ABI v5）与通用运行宿主（`UnifiedController`）。
+  2. **分开与合一统一机制**：分开的部位算法（臂 / 腰 / 底盘 / 末端）= 多个 `UnifiedController` 实例认领互斥资源；全身协同 / VLA / RL 策略 = 单个 `UnifiedController` 实例认领整机资源；运行期通过 `ros2_control` 原生 `switch_controllers` 原子热切换。
+  3. **Sim-to-Real 双后端同构**：同一套上层算法/客户端通过同一套 `UnifiedController` 与同构硬件接口流向 **仿真后端（Mock / MuJoCo / Gazebo）** 或 **真机后端（`RobotSystem`）**，通过一参切换 `backend:=mock|mujoco|gz|real`，上层代码零 `if (is_sim)`。
 
 ---
 
@@ -37,10 +37,10 @@
   - `unistackbot_algorithm`：轻契约 SDK（`ControlAlgorithm` **ABI v5**、`IkSolver`、`urdf_fk`、`WholeBodySolver`、`ChassisSolver`；`control/` 严格零 ROS、零 `std::vector`）；
   - `unistackbot_algorithm_solvers`：纯通用/开源实现（`joint_position_adapter`、`analytic_piper`、`analytic_stationlite`、`trac_ik_solver`、`dualarm_dls`、`n_steer`）。
 - **控制、描述与编排**：
-  - `unistackbot_controller`：`AlgorithmHost` + `AlgorithmRuntime`（独立零 ROS 目标 `unistackbot_algorithm_runtime`，支持异步三槽交接与同步步进）、只读末端广播器 `ee_state_broadcaster` 与插件准入工具 `qualify_algorithm_plugin`。关节反馈使用标准 `joint_state_broadcaster`；
+  - `unistackbot_controller`：`UnifiedController` + `AlgorithmRuntime`（独立零 ROS 目标 `unistackbot_algorithm_runtime`，支持异步三槽交接与同步步进）、只读末端广播器 `ee_state_broadcaster` 与插件准入工具 `qualify_algorithm_plugin`。关节反馈使用标准 `joint_state_broadcaster`；
   - `unistackbot_description`：仓内参考机型 `arms/{piper,stationlite,arm7_test}` 与 `mobile_manipulators/r1_pro`。**本仓不内置 MOS URDF/mesh**；
   - `unistackbot_bringup`：整机唯一入口 `robot.launch.py`，按 `config/robots/<robot>/` 或仓外 `config:=` 装配。保留 `supervisor_node` 与通用 `deploy/2` 装配器 `recipe_assembly.py` / `deploy_assemble.py`；
-  - `unistackbot_moveit_config`（历史试点，尚未接入统一宿主）、`unistackbot_demo`（仅保留 `demo_host_client.py` 与 `demo_external_algorithm.py`）、`unistackbot_tool`（MCAP 录制 `record_verify.sh` v1.2，自动发现活跃 `AlgorithmHost` 话题）。
+  - `unistackbot_moveit_config`（历史试点，尚未接入统一宿主）、`unistackbot_demo`（提供 `demo_host_client.py`、`demo_joint_stream.py` 与 `demo_external_algorithm.py`）、`unistackbot_tool`（MCAP 录制 `record_verify.sh` v1.3，自动发现活跃 `UnifiedController` 话题）。
 - **真机总线与硬件抽象（零 ROS 底层 + 单一 ROS 组合根）**：
   - `unistackbot_protocol`、`unistackbot_statemachine`、`unistackbot_bus`（`MasterBase` + 工厂）；
   - `unistackbot_serial`（RS-485）、`unistackbot_canfd`（SocketCAN）、`unistackbot_udp_board`（聚合板 UDP）；`unistackbot_hardware/ethercat_master/` 保留为设计占位目录；
@@ -71,7 +71,7 @@
    - 反馈保留真实 `valid` / `stamp`，失鲜时冻结时间戳不伪造新鲜度；
    - 保护锁存期间拒收普通命令（仅允许 `kStop`），反馈未恢复前拒收 `/recover`；
    - `motion: false` 禁用轴锚定实测位保持并继续上报反馈，不发零目标。
-6. **数据与黑匣子**：统一采用 **MCAP + `metadata.yaml` sidecar**（`record_verify.sh` v1.2）；1kHz RT 黑匣子遵循“每 RT 线程独占独立 SPSC 锁页内存环 + 异常非 RT 后台汇流写同一 `.mcap`”原则。
+6. **数据与黑匣子**：统一采用 **MCAP + `metadata.yaml` sidecar**（`record_verify.sh` v1.3）；1kHz RT 黑匣子遵循“每 RT 线程独占独立 SPSC 锁页内存环 + 异常非 RT 后台汇流写同一 `.mcap`”原则。
 
 ---
 
@@ -94,7 +94,7 @@ colcon build
 cmake -S unistackbot_common -B /tmp/common_build -DCMAKE_INSTALL_PREFIX=/tmp/common_install
 cmake --build /tmp/common_build -j && cmake --install /tmp/common_build
 bash unistackbot_algorithm_solvers/control_plugins/test/run_joint_position_test.sh
-bash unistackbot_controller/algorithm_host/test/run_slot_runtime_test.sh
+bash unistackbot_controller/unified_controller/test/run_slot_runtime_test.sh
 
 # 4. 一参切后端运行与双官方闭环验收（需先 source install/setup.bash）
 ros2 launch unistackbot_bringup robot.launch.py robot:=piper backend:=mock   # 或 backend:=mujoco
@@ -130,5 +130,7 @@ bash test/e2e/smoke_sim_control.sh                 # /sim_control 冒烟回归
 - 全部专题资料：[docs/README.md](docs/README.md)
 
 ### 宿主入口和急停扩展
+
+内置机型与 UDP 环回夹具统一使用 `*_controller` 实例名。切换实例时同步更新 active、inactive、overrides 与客户端话题。保留 supervisor 的 `hosts` 参数和 MCAP 元数据键。
 
 `robot.launch.py` 用 `algorithm_mode:=internal|external` 选择首个激活的宿主。ABI v5 的 `direct_refs` 由队列槽持有。流式 TTL 缺省仅用于 command 话题。单宿主 emergency_stop(true) 与广播 true 触发急停，RT 首拍捕获，锁存期间拒收所有控制命令（原因码 13）。广播 false 不解闩，必须逐宿主 emergency_stop(false) 后再 recover。急停必须保持驱动使能，按命令资源装配 `hold_position`、`zero_velocity`、`zero_effort` 或 `delegate_to_algorithm`。

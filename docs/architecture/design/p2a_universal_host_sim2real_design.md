@@ -1,4 +1,4 @@
-# P2-A 架构设计：通用多形态 `AlgorithmHost`、运行期可配置容量（ABI v3）与 Sim-to-Real 双后端同构
+# P2-A 架构设计：通用多形态 `UnifiedController`、运行期可配置容量（ABI v3）与 Sim-to-Real 双后端同构
 
 > **定位**：面向通用多形态机器人（单臂 / 双臂 / 轮式操作 / 四足 / 双足人形 + 灵巧手）的统一控制插槽与 Sim-to-Real 同构底座。  
 > **核心理念**：框架不包办所有算法，而是定义标准接口与宿主机制；“分开的部位算法”与“不分开的全身/VLA/RL 算法”共用同一宿主与契约；同一套算法流向仿真与真机双后端时实现接口、健康度、安全与节拍同构，最小化 Sim-to-Real 落差。
@@ -12,9 +12,9 @@
                         │
         同一套话题 / 服务 / 频率 / 坐标系 / ABI v3
                         ▼
-      [同一套 AlgorithmHost + AlgorithmRuntime]
-   • 分开模式 = 多个 AlgorithmHost 实例认领互斥资源子集（臂 / 腰 / 底盘 / 末端）
-   • 合一模式 = 单个 AlgorithmHost 实例认领全身协同资源（WBC / RL / VLA）
+      [同一套 UnifiedController + AlgorithmRuntime]
+   • 分开模式 = 多个 UnifiedController 实例认领互斥资源子集（臂 / 腰 / 底盘 / 末端）
+   • 合一模式 = 单个 UnifiedController 实例认领全身协同资源（WBC / RL / VLA）
    • 运行期热切 = ros2_control 原生 switch_controllers 原子交接硬件接口
                         │
          ros2_control 严格同构接口面 (pos/vel/eff + valid/stamp + 传感器)
@@ -64,7 +64,7 @@ struct MutableSpan {
 
 ### 2.3 自动派生与显式 YAML 覆盖
 
-- **默认零配置**：`AlgorithmHost::on_configure()` 根据 `command_bindings` / `observation_bindings` / `end_frames` 精确推导各槽容量（6 轴臂占 6 轴内存，60 轴人形自动占 60 轴内存）。
+- **默认零配置**：`UnifiedController::on_configure()` 根据 `command_bindings` / `observation_bindings` / `end_frames` 精确推导各槽容量（6 轴臂占 6 轴内存，60 轴人形自动占 60 轴内存）。
 - **可选 YAML 参数覆盖**：
   - `capacity.command_queue_depth`（默认 `16`）
   - `capacity.max_plan_results_per_cycle`（默认 `8`）
@@ -73,7 +73,7 @@ struct MutableSpan {
 
 ---
 
-## 3. 多形态宿主能力：`AlgorithmHost` 多通道命令与通用传感器观测
+## 3. 多形态宿主能力：`UnifiedController` 多通道命令与通用传感器观测
 
 ### 3.1 逐资源多通道命令认领（兼容 ROS 2 Humble 参数模型）
 
@@ -90,7 +90,7 @@ command_bindings:
   channel:  [position,       velocity,       position, effort]
 ```
 
-- `AlgorithmHost` 按 `(resource, channel)` 认领 `LoanedCommandInterface`（同一关节支持同时认领 `position` + `effort` 归同一拥有者）。
+- `UnifiedController` 按 `(resource, channel)` 认领 `LoanedCommandInterface`（同一关节支持同时认领 `position` + `effort` 归同一拥有者）。
 - `update()` 按 `InterfaceReference{resource_index, channel, value}` 精确写入目标接口，非法索引/未授权通道触发保护锁存。
 
 ### 3.2 通用非关节传感器观测绑定
@@ -105,8 +105,8 @@ command_bindings:
 
 | 同构维度 | 真机后端（`RobotSystem`） | 仿真后端（`SimControlHardware` / Gazebo / MuJoCo） | 宿主与算法侧效果 |
 | --- | --- | --- | --- |
-| **健康度伴生接口** | 原生导出 `feedback_valid` / `feedback_stamp` | `SimControlHardware` 补齐同名 `feedback_valid` / `feedback_stamp`；第三方 `gz`/`mujoco` 插件走 `AlgorithmHost` 的 `health_source_mode: derived_from_host_clock` | 算法收到的 `ObservationView` 在 4 种后端下结构与 `valid/stamp` 语义完全一致 |
-| **多通道命令** | 支持 `pos`/`vel`/`eff` 及组合 | `SimControlHardware` 放开 URDF 声明的 `pos`/`vel`/`eff` 及组合（`vel` 积分位置、`eff` 透传回状态） | 舵轮底盘、力控臂、RL 策略在 Sim 与 Real 共用同一份 `AlgorithmHost` 配置 |
+| **健康度伴生接口** | 原生导出 `feedback_valid` / `feedback_stamp` | `SimControlHardware` 补齐同名 `feedback_valid` / `feedback_stamp`；第三方 `gz`/`mujoco` 插件走 `UnifiedController` 的 `health_source_mode: derived_from_host_clock` | 算法收到的 `ObservationView` 在 4 种后端下结构与 `valid/stamp` 语义完全一致 |
+| **多通道命令** | 支持 `pos`/`vel`/`eff` 及组合 | `SimControlHardware` 放开 URDF 声明的 `pos`/`vel`/`eff` 及组合（`vel` 积分位置、`eff` 透传回状态） | 舵轮底盘、力控臂、RL 策略在 Sim 与 Real 共用同一份 `UnifiedController` 配置 |
 | **延迟与断流注入** | 物理总线自带延迟与偶发断流 | `SimControlHardware` 提供默认关闭（0）的 `cmd_delay_cycles`、`state_delay_cycles` 与按关节失鲜注入服务 `/sim_control/set_feedback_valid` | 在纯仿真阶段即可提前压测 VLA/RL 延迟鲁棒性与断流保护锁存/恢复 |
 | **运动权限门控** | `motion: false` 禁用轴锚定实测位保持 | `SimControlHardware` 对齐 `<param name="motion">` 语义（未显式声明时默认 `true` 兼容现有 URDF） | 半机使能调试在仿真与真机语义一致 |
 | **一参切后端** | `backend:=real` | `backend:=mock \| mujoco \| gz` | 通用 `robot.launch.py`：同一配置、同一插件、同一上层脚本零改动切换 |
@@ -115,5 +115,5 @@ command_bindings:
 
 ## 5. 分批执行计划
 
-- **P2-A1**（[codex_p2a1_abi_v3_and_universal_host_task.md](../plans/codex_p2a1_abi_v3_and_universal_host_task.md)）：ABI v3 可配置容量契约 + `AlgorithmRuntime` Arena + `AlgorithmHost` 多通道/非关节观测/`health_source_mode` + `joint_position_adapter` 同步升级 + 60 轴/多通道/IMU 离线 TSan 单测。
+- **P2-A1**（[codex_p2a1_abi_v3_and_universal_host_task.md](../plans/codex_p2a1_abi_v3_and_universal_host_task.md)）：ABI v3 可配置容量契约 + `AlgorithmRuntime` Arena + `UnifiedController` 多通道/非关节观测/`health_source_mode` + `joint_position_adapter` 同步升级 + 60 轴/多通道/IMU 离线 TSan 单测。
 - **P2-A2**（[codex_p2a2_sim2real_parity_and_demos_task.md](../plans/codex_p2a2_sim2real_parity_and_demos_task.md)）：`SimControlHardware` Sim2Real 同构升级 + 通用 `robot.launch.py` + `piper`（mock/MuJoCo 同构 + 失鲜保护恢复）与 `stationlite`（分开双宿主 ↔ 合一单宿主热切）两条零外部依赖官方闭环验证。

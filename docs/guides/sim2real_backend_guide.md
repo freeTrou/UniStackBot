@@ -41,10 +41,10 @@ Gazebo 使用同一入口和 `backend:=gz`。对已完成硬件标定的机器�
 ```bash
 ros2 service call /sim_control/set_feedback_valid unistackbot_sim_control/srv/SetFeedbackValid \
   "{joint_names: [joint1], valid: [false]}"
-ros2 run unistackbot_demo demo_host_client.py piper_host state
+ros2 run unistackbot_demo demo_host_client.py piper_controller state
 ros2 service call /sim_control/set_feedback_valid unistackbot_sim_control/srv/SetFeedbackValid \
   "{joint_names: [joint1], valid: [true]}"
-ros2 run unistackbot_demo demo_host_client.py piper_host recover
+ros2 run unistackbot_demo demo_host_client.py piper_controller recover
 ```
 
 检查 `observation_valid`、`observation_stamps_ns` 和 `protection_latched`。失鲜期间时间戳冻结，普通目标会被拒绝。反馈恢复且制动完成后执行 recover，再发新目标。完整断言见 [Piper 双后端测试](../../test/e2e/verify_host_sim2real.sh)。
@@ -58,12 +58,12 @@ ros2 launch unistackbot_bringup robot.launch.py robot:=stationlite backend:=mock
 在第二个终端依次执行。每次 switch 同时指定释放方和接管方：
 
 ```bash
-ros2 control switch_controllers --strict --deactivate left_arm_host right_arm_host --activate dual_arm_host
+ros2 control switch_controllers --strict --deactivate left_arm_controller right_arm_controller --activate dual_arm_controller
 ros2 control list_controllers --claimed-interfaces
-ros2 control switch_controllers --strict --deactivate dual_arm_host --activate left_arm_host right_arm_host
+ros2 control switch_controllers --strict --deactivate dual_arm_controller --activate left_arm_controller right_arm_controller
 ```
 
-合一时 dual_arm_host 独占 12 个位置接口，分开时每个宿主各占 6 个。自动验收还测量切换前后实际关节位置的变化。见[双向切换测试](../../test/e2e/verify_host_morphology_switch.sh)。
+合一时 dual_arm_controller 独占 12 个位置接口，分开时每个宿主各占 6 个。自动验收还测量切换前后实际关节位置的变化。见[双向切换测试](../../test/e2e/verify_host_morphology_switch.sh)。
 
 ## R1 Pro 轮式双臂
 
@@ -80,9 +80,9 @@ ros2 launch unistackbot_bringup robot.launch.py robot:=r1_pro backend:=gz mode:=
 如果广播急停曾覆盖待命宿主，接管后仍须对它执行两步恢复。
 
 ```bash
-ros2 control switch_controllers --strict --deactivate left_arm_host right_arm_host torso_host chassis_host --activate whole_body_host
+ros2 control switch_controllers --strict --deactivate left_arm_controller right_arm_controller torso_controller chassis_controller --activate whole_body_controller
 ros2 control list_controllers --claimed-interfaces
-ros2 control switch_controllers --strict --deactivate whole_body_host --activate left_arm_host right_arm_host torso_host chassis_host
+ros2 control switch_controllers --strict --deactivate whole_body_controller --activate left_arm_controller right_arm_controller torso_controller chassis_controller
 ```
 
 [端到端测试](../../test/e2e/verify_r1_pro_multimorphology.sh)验证 mock 和 MuJoCo 的实测关节状态。
@@ -95,7 +95,7 @@ MuJoCo 使用浮动基座、轮地接触和上身理想重力补偿。Gazebo 验
 ros2 run unistackbot_tool record_verify.sh reach --robot piper --chain mock --duration 20 --out /tmp/runs
 ```
 
-在录制窗口内发出同一组目标；换 MuJoCo 后重复，标签改为 `--chain mujoco`。用 `ros2 bag info <记录目录>/verify` 核对 command/state 计数，按关节名对齐目标、实际位置、停止与恢复时刻，并核对父目录 sidecar 的 hosts、bus_hz 和 sim_time。仿真时间与墙钟分别计算持续时间。要记录热切全过程，可追加 `--host left_arm_host --host right_arm_host --host dual_arm_host`。见[录制说明](../../unistackbot_tool/README.md)。
+在录制窗口内发出同一组目标；换 MuJoCo 后重复，标签改为 `--chain mujoco`。用 `ros2 bag info <记录目录>/verify` 核对 command/state 计数，按关节名对齐目标、实际位置、停止与恢复时刻，并核对父目录 sidecar 的 hosts、bus_hz 和 sim_time。仿真时间与墙钟分别计算持续时间。要记录热切全过程，可追加 `--controller left_arm_controller --controller right_arm_controller --controller dual_arm_controller`。见[录制说明](../../unistackbot_tool/README.md)。
 
 ## 为 real 后端配置多通道关节
 

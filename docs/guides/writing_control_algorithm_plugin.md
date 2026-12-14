@@ -131,7 +131,7 @@ int main() {
 }
 ```
 
-如需在纯 C++ 进程内测试运行时，将 common、algorithm 和 controller 的安装前缀加入 CMAKE_PREFIX_PATH。使用 `find_package(unistackbot_algorithm_runtime CONFIG REQUIRED)`，链接 `unistackbot_controller::unistackbot_algorithm_runtime` 并包含 `runtime/runtime_context.hpp`。通过 configureOwned 注入插件，或通过 configureDirect 移交裸指针所有权。内联调用返回的输出视图只在下次调用或停用前有效。参考[独立运行时测试](../../unistackbot_controller/algorithm_host/test/test_standalone.cpp)。
+如需在纯 C++ 进程内测试运行时，将 common、algorithm 和 controller 的安装前缀加入 CMAKE_PREFIX_PATH。使用 `find_package(unistackbot_algorithm_runtime CONFIG REQUIRED)`，链接 `unistackbot_controller::unistackbot_algorithm_runtime` 并包含 `runtime/runtime_context.hpp`。通过 configureOwned 注入插件，或通过 configureDirect 移交裸指针所有权。内联调用返回的输出视图只在下次调用或停用前有效。参考[独立运行时测试](../../unistackbot_controller/unified_controller/test/test_standalone.cpp)。
 
 ## 3. 注册并装配
 
@@ -174,9 +174,9 @@ ament_package()
 ```yaml
 controller_manager:
   ros__parameters:
-    axis_host:
-      type: unistackbot_controller/AlgorithmHost
-axis_host:
+    axis_controller:
+      type: unistackbot_controller/UnifiedController
+axis_controller:
   ros__parameters:
     algorithm: hold_example/Hold
     private_config_path: hold_example
@@ -195,9 +195,9 @@ axis_host:
 
 ## 通过外部进程提供参考
 
-`external_algorithm_adapter` 在宿主内将 ROS 名称解析后的参考交给 ABI v5。外部节点订阅 `/<host>/state`，按观测绑定行读取 `observation_values`、有效位和时间戳。一个资源可以有多行，须按配置辨别位置、速度及传感器分量。
+`external_algorithm_adapter` 在宿主内将 ROS 名称解析后的参考交给 ABI v5。外部节点订阅 `/<controller>/state`，按观测绑定行读取 `observation_values`、有效位和时间戳。一个资源可以有多行，须按配置辨别位置、速度及传感器分量。
 
-向 `/<host>/command` 发布类型 12。每个 `direct_refs` 元素包含资源名、通道（0 位置、1 速度、2 力矩）、标量元素号 0、有限值及 `feedforward` 标志。同一帧每个接口只能出现一次。反馈和前馈参考都受相同的幅值与步长约束。配置在 `joints.<resource>` 下声明 `min_pos`、`max_pos`、`max_vel`、`max_effort` 和 `max_step_delta`。随仓 Piper 示例认领位置接口，力矩限值为零。
+向 `/<controller>/command` 发布类型 12。每个 `direct_refs` 元素包含资源名、通道（0 位置、1 速度、2 力矩）、标量元素号 0、有限值及 `feedforward` 标志。同一帧每个接口只能出现一次。反馈和前馈参考都受相同的幅值与步长约束。配置在 `joints.<resource>` 下声明 `min_pos`、`max_pos`、`max_vel`、`max_effort` 和 `max_step_delta`。随仓 Piper 示例认领位置接口，力矩限值为零。
 
 流式时间戳缺省使用宿主单调时钟，TTL 缺省使用 `stream_default_ttl_ms`（500 ms）。`cmd_timeout_s` 独立控制断流后的保持，超时后须收到新目标才继续运动。失鲜保护另需有效观测并调用 recover。源代码示例见 [demo_external_algorithm.py](../../unistackbot_demo/scripts/demo_external_algorithm.py)。
 
@@ -208,10 +208,10 @@ axis_host:
 ```bash
 ros2 run unistackbot_controller qualify_algorithm_plugin \
   --plugin joint_position_adapter --config unistackbot_bringup/config/robots/piper/controllers.yaml \
-  --host piper_host --cycles 5000 --budget-us 1000 --check-rt-safe
+  --host piper_controller --cycles 5000 --budget-us 1000 --check-rt-safe
 ```
 
-替换插件名和宿主即可复用同一配置，例如 `external_algorithm_adapter` 与 `piper_external_host`。私有文件相对 controllers.yaml 所在目录解析，也支持 package URI。通用运动探针要求每个资源有位置观测，并支持 JointServo 或 DirectReference。自定义指令族需增加对应运动探针，缺少可测试的运动路径时准入失败。
+替换插件名和宿主即可复用同一配置，例如 `external_algorithm_adapter` 与 `piper_external_controller`。私有文件相对 controllers.yaml 所在目录解析，也支持 package URI。通用运动探针要求每个资源有位置观测，并支持 JointServo 或 DirectReference。自定义指令族需增加对应运动探针，缺少可测试的运动路径时准入失败。
 
 1. **契约和异常输入**。检查 ABI v5、能力位、非法命令、NaN 和 Inf 输入、参考数量及通道路由。过期 TTL 在共享的 Runtime 准入检查处拒绝。
 2. **生命周期**。从非零实测位开始，无目标运行 200 拍。合法指令必须产生运动。检查 kStop 事务回显和停稳，kResume 重锚后再检查 200 拍，并在运动时注入 100 拍失鲜，最后检查有界退出。无新参考时沿用上次宿主指令。

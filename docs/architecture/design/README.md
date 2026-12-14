@@ -1,6 +1,6 @@
 # 设计说明
 
-通过 robot.launch.py 选择机型和后端。AlgorithmHost 管理接口，插件遵循 [ABI v5](../../guides/writing_control_algorithm_plugin.md)。框架 20 包可独立构建，mos_compat 为可选产品包。
+通过 robot.launch.py 选择机型和后端。UnifiedController 管理接口，插件遵循 [ABI v5](../../guides/writing_control_algorithm_plugin.md)。框架 20 包可独立构建，mos_compat 为可选产品包。
 
 以下设计记录解释决策背景，配置字段与可用能力以[当前接口](../interfaces/external_ros_api.md)为准。
 

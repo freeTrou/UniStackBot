@@ -1,6 +1,20 @@
 # UniStackBot 对外 ROS 2 接口
 
-本文记录 Humble 统一入口的实际行为，供外部算法、测试和部署程序使用。下文以默认根命名空间为例，`<host>` 是机型配置中的控制器实例名。宿主私有名 `~/state` 会展开为 `/<host>/state`。待命宿主配置完成即可暴露端点，运动前须确认控制器 active 且状态中的 `anchored` 为真。[启动实现](../../../unistackbot_bringup/launch/robot.launch.py) · [宿主实现](../../../unistackbot_controller/algorithm_host/algorithm_host_controller.cpp)
+本文记录 Humble 统一入口的实际行为，供外部算法、测试和部署程序使用。下文以默认根命名空间为例，`<controller>` 是机型配置中的控制器实例名。宿主私有名 `~/state` 会展开为 `/<controller>/state`。待命宿主配置完成即可暴露端点，运动前须确认控制器 active 且状态中的 `anchored` 为真。[启动实现](../../../unistackbot_bringup/launch/robot.launch.py) · [宿主实现](../../../unistackbot_controller/unified_controller/unified_controller.cpp)
+
+## 控制器实例与命令路由
+
+控制器类型统一为 `unistackbot_controller/UnifiedController`。迁移自定义配置时，同步更新 controller_manager 类型、实例参数块、active、inactive、overrides 和客户端话题前缀。启动时选择 algorithm_mode，切换后用 `ros2 control list_controllers` 确认实际激活项。
+
+| 配置 | 实例名 |
+|---|---|
+| Piper | piper_controller、piper_external_controller |
+| arm7_test | arm7_test_controller、arm7_test_external_controller |
+| StationLite | left_arm_controller、right_arm_controller、dual_arm_controller |
+| R1 Pro | left_arm_controller、right_arm_controller、torso_controller、chassis_controller、whole_body_controller |
+| UDP 本机夹具 | arm_controller |
+
+[连续弧度流](../../../unistackbot_demo/README.md)通过 command 和 state 验证类型 0 与 12。录包可用 `record_verify.sh` 的 `--controller`，保留 `--host`、sidecar 的 `hosts` 及 supervisor 的同名参数。
 
 ## 启动参数
 
@@ -24,8 +38,8 @@
 
 | 话题 | 完整类型 | 方向 | QoS、默认频率和语义 |
 |---|---|---|---|
-| `/<host>/command` | `unistackbot_interface/msg/Command` | 外部算法 → 宿主 | R/V 1；按命令到达。点流无同步回执。 |
-| `/<host>/state` | `unistackbot_interface/msg/ControlState` | 宿主 → 客户端 | R/V 1；墙钟定时器默认 50 Hz，提供最近观测与保护状态。 |
+| `/<controller>/command` | `unistackbot_interface/msg/Command` | 外部算法 → 宿主 | R/V 1；按命令到达。点流无同步回执。 |
+| `/<controller>/state` | `unistackbot_interface/msg/ControlState` | 宿主 → 客户端 | R/V 1；墙钟定时器默认 50 Hz，提供最近观测与保护状态。 |
 | `/robot/emergency_stop` | `std_msgs/msg/Bool` | 广播方 → 各订阅宿主 | R/V 10；事件触发，名称由 estop_topic 配置。true 触发各宿主急停，false 不撤除、不解闩。 |
 | `/joint_states` | `sensor_msgs/msg/JointState` | joint_state_broadcaster → 客户端、robot_state_publisher | 本机 Humble 标准广播器 R/V 1，随控制更新，仓内 mock 目标 500 Hz；根命名空间下发布关节实测值。 |
 | `/dynamic_joint_states` | `control_msgs/msg/DynamicJointState` | 同一广播器 → 接口监视器 | 本机 R/V 1，与 joint_states 同一更新源；按关节列出接口名和值。两条话题的 QoS 由安装的广播器提供。 |
@@ -43,11 +57,11 @@
 
 | 服务 | 完整类型 | 提供方、请求与结果 |
 |---|---|---|
-| `/<host>/submit_command` | `unistackbot_interface/srv/SubmitCommand` | 客户端 → 宿主；检查身份和 TTL，同步返回准入。 |
-| `/<host>/command_receipt` | `unistackbot_interface/srv/CommandReceipt` | 客户端 → 宿主计划账本；按 request_id 查询。流式伺服一般没有计划回执。 |
-| `/<host>/dump_flight_recorder` | `std_srvs/srv/Trigger` | 空请求。活动宿主在下一拍冻结当前记录，服务最多等待 5 秒。成功时 `message` 为 `path=<绝对路径> frames=<帧数>`，未启用时返回 `success=false` 和 `flight recorder disabled`。 |
-| `/<host>/recover` | `unistackbot_interface/srv/Recover` | 客户端 → 宿主；急停仍激活或停位未完成时拒绝。检查有效反馈，插件受理 Resume 并完成急停后重新锚定才清保护。运动须发送新目标。 |
-| `/<host>/emergency_stop` | `unistackbot_interface/srv/EmergencyStop` | enable=true 触发本宿主急停，保持驱动使能。false 仅撤除激活态，仍须 recover。 |
+| `/<controller>/submit_command` | `unistackbot_interface/srv/SubmitCommand` | 客户端 → 宿主；检查身份和 TTL，同步返回准入。 |
+| `/<controller>/command_receipt` | `unistackbot_interface/srv/CommandReceipt` | 客户端 → 宿主计划账本；按 request_id 查询。流式伺服一般没有计划回执。 |
+| `/<controller>/dump_flight_recorder` | `std_srvs/srv/Trigger` | 空请求。活动宿主在下一拍冻结当前记录，服务最多等待 5 秒。成功时 `message` 为 `path=<绝对路径> frames=<帧数>`，未启用时返回 `success=false` 和 `flight recorder disabled`。 |
+| `/<controller>/recover` | `unistackbot_interface/srv/Recover` | 客户端 → 宿主；急停仍激活或停位未完成时拒绝。检查有效反馈，插件受理 Resume 并完成急停后重新锚定才清保护。运动须发送新目标。 |
+| `/<controller>/emergency_stop` | `unistackbot_interface/srv/EmergencyStop` | enable=true 触发本宿主急停，保持驱动使能。false 仅撤除激活态，仍须 recover。 |
 | `/controller_manager/list_controllers` | `controller_manager_msgs/srv/ListControllers` | 客户端 → CM；查询实例、生命周期状态和 claimed_interfaces。 |
 | `/controller_manager/switch_controllers` | `controller_manager_msgs/srv/SwitchController` | 客户端 → CM；一次请求传 activate_controllers、deactivate_controllers；交接使用 STRICT=2，检查 ok 并复查认领。 |
 | `/sim_control/reset` | `std_srvs/srv/Trigger` | 仿真适配器；重置仿真状态。 |
@@ -61,7 +75,7 @@ Trigger 请求为空，响应含 success、message。mock 自带上述仿真服�
 
 ## 消息字段
 
-下表中的自定义消息均位于 unistackbot_interface/msg，Header 位于 std_msgs/msg。未填充的 ROS 字段保留其类型默认值，不能用默认零值推断反馈有效、计划完成或故障解除。[消息定义](../../../unistackbot_interface/msg) · [宿主序列化](../../../unistackbot_controller/algorithm_host/algorithm_host_controller.cpp)
+下表中的自定义消息均位于 unistackbot_interface/msg，Header 位于 std_msgs/msg。未填充的 ROS 字段保留其类型默认值，不能用默认零值推断反馈有效、计划完成或故障解除。[消息定义](../../../unistackbot_interface/msg) · [宿主序列化](../../../unistackbot_controller/unified_controller/unified_controller.cpp)
 
 ### Command 与 ControlIdentity
 
@@ -94,7 +108,7 @@ Trigger 请求为空，响应含 success、message。mock 自带上述仿真服�
 | clock_domain | string | 时钟域标识；宿主不会据此转换远端时钟。 |
 | valid_for_ns | uint64 | 从 generated_ns 起计的有效期，ns；达到或超过即过期。 |
 
-流式 command 仅在对应时间字段为 0 时分别填入宿主接收时刻和 `stream_default_ttl_ms`（默认 500 ms）。事务 submit_command 要求显式时间字段。TTL 防止执行过期命令；外部适配器的 `cmd_timeout_s` 单独监测已受理命令的断流，默认 0.25 秒，触发后维持最后位置参考并将速度、力矩参考归零。[宿主入口](../../../unistackbot_controller/algorithm_host/algorithm_host_controller.cpp) · [外部适配器](../../../unistackbot_algorithm_solvers/control_plugins/external_algorithm_adapter.hpp)
+流式 command 仅在对应时间字段为 0 时分别填入宿主接收时刻和 `stream_default_ttl_ms`（默认 500 ms）。事务 submit_command 要求显式时间字段。TTL 防止执行过期命令；外部适配器的 `cmd_timeout_s` 单独监测已受理命令的断流，默认 0.25 秒，触发后维持最后位置参考并将速度、力矩参考归零。[宿主入口](../../../unistackbot_controller/unified_controller/unified_controller.cpp) · [外部适配器](../../../unistackbot_algorithm_solvers/control_plugins/external_algorithm_adapter.hpp)
 
 ### InterfaceReference、EndEffectorTarget 与 EndEffectorOffset
 
@@ -154,7 +168,7 @@ ros2 launch unistackbot_bringup robot.launch.py robot:=r1_pro mode:=split backen
 ros2 topic echo /supervisor/alerts --once
 ```
 
-统一入口将所选模式的 active 和 inactive 列表依次传入 `hosts`。节点对每个 `/<host>/state` 和 `/dynamic_joint_states` 使用 R/V 1。独立启动时 `hosts` 默认为空，保留 cm、joint_states、ee_state 三个定位。多宿主模式始终列出 joint_states，仅在收到旧链数据后列出 cm 和 ee_state。
+统一入口将所选模式的 active 和 inactive 列表依次传入 `hosts`。节点对每个 `/<controller>/state` 和 `/dynamic_joint_states` 使用 R/V 1。独立启动时 `hosts` 默认为空，保留 cm、joint_states、ee_state 三个定位。多宿主模式始终列出 joint_states，仅在收到旧链数据后列出 cm 和 ee_state。
 
 | 定位码 | 名称 | 级别与判据 |
 |---|---|---|
@@ -172,7 +186,7 @@ ros2 topic echo /supervisor/alerts --once
 
 - **SYSTEM** 每个活跃宿主按 7、5、8、6 的优先顺序只报一个码。尚未发帧或已解除锚定的宿主保留定位并报 0。待命期间收到的广播急停仍由宿主锁存，接管后按实际状态报 5，需执行两步恢复。
 - **DEVICE** 仅汇总当前已锚定的宿主。按 observation_names 合并同名资源，对所有对应 observation_valid 取逻辑与，按资源名排序。
-- **BUS** 在 RobotSystem 的硬件描述中加入 `<param name="export_bus_state">true</param>` 后，标准关节状态广播器会在动态接口中发布 `<bus>/bus_state`。默认关闭。数值跟随 [NeutralState](../../../unistackbot_hardware/statemachine/include/unistackbot_statemachine/neutral_state.hpp)，依次为 0 Unknown、1 Ready、2 Enabled、3 QuickStop、4 Fault。没有显式总线接口时，若某活跃宿主的非空观测全部无效，增加 `<host>:bus` 定位并报 10。单个资源失鲜不会将其他有效资源所在的总线判为超时。
+- **BUS** 在 RobotSystem 的硬件描述中加入 `<param name="export_bus_state">true</param>` 后，标准关节状态广播器会在动态接口中发布 `<bus>/bus_state`。默认关闭。数值跟随 [NeutralState](../../../unistackbot_hardware/statemachine/include/unistackbot_statemachine/neutral_state.hpp)，依次为 0 Unknown、1 Ready、2 Enabled、3 QuickStop、4 Fault。没有显式总线接口时，若某活跃宿主的非空观测全部无效，增加 `<controller>:bus` 定位并报 10。单个资源失鲜不会将其他有效资源所在的总线判为超时。
 - **整机状态** 有效暂停心跳优先，暂停时发布 PAUSED、各码清零且计数冻结，恢复时重置静默计时起点。尚未收到任何宿主或关节状态时发布 UNKNOWN。其余情况取三域最高严重度，依次为 FAULT、DEGRADED、OK。节点参数 `publish_hz` 默认 50.0，静默按单调时钟计时，消息头使用节点时钟。
 
 [错误码定义](../../../unistackbot_interface/include/unistackbot_interface/error_codes.hpp) · [整机监控验收](../../../test/e2e/verify_supervisor.sh)
@@ -266,18 +280,18 @@ runtime:
 | `flight_recorder.lock_memory` | false | 尝试锁定双环内存，权限不足时告警并继续 |
 
 ```bash
-ros2 service call /piper_host/dump_flight_recorder std_srvs/srv/Trigger '{}'
+ros2 service call /piper_controller/dump_flight_recorder std_srvs/srv/Trigger '{}'
 ```
 
 内联时 `exec_ns` 记录该拍同步运行时执行耗时，异步时记录宿主 update 到采样点的耗时。采样跟随控制器管理器的 update 周期，与状态发布频率独立。500 Hz 时上例的后置窗口为 300 ms，1 kHz 时为 150 ms。急停和普通保护分别在前沿自动抓取 `emergency_stop`、`protection_latched`。手动请求标记为 `manual`，无后置窗口。前一个请求正在收集后置帧或写盘时，新请求会被拒绝并计入 `dropped_dumps`。调用超时不会取消已提交的请求。停用时会完成已冻结的文件，尚未录满的后置窗口不生成文件。
 
-每次翻转后从空环继续采样。文件只保留本环最近的 capacity 帧，刚启动或刚翻转时前置历史可能不足一整环。文件内 `/<host>/rt_flight` 仅为 MCAP 通道，宿主不为此发布 ROS 话题。回读方法见[工具说明](../../../unistackbot_tool/README.md)。
+每次翻转后从空环继续采样。文件只保留本环最近的 capacity 帧，刚启动或刚翻转时前置历史可能不足一整环。文件内 `/<controller>/rt_flight` 仅为 MCAP 通道，宿主不为此发布 ROS 话题。回读方法见[工具说明](../../../unistackbot_tool/README.md)。
 
 ### 急停与恢复
 
-1. 调用 `/<host>/emergency_stop(enable=true)` 或广播 `/robot/emergency_stop=true`。服务确认请求后，监测 `protection_latched=true`、`protection_reason=emergency_stop_active` 和 `stop_phase_state=2`。阶段 2 表示宿主已锁定参考或插件进入保持态，不能单凭它判断机械运动已完全停止。
+1. 调用 `/<controller>/emergency_stop(enable=true)` 或广播 `/robot/emergency_stop=true`。服务确认请求后，监测 `protection_latched=true`、`protection_reason=emergency_stop_active` 和 `stop_phase_state=2`。阶段 2 表示宿主已锁定参考或插件进入保持态，不能单凭它判断机械运动已完全停止。
 2. 锁存期间，重复触发不会移动停点。宿主丢弃 command 流，submit_command 对所有类型（含 Resume）均返回 `admission=2`、`reason_code=13`、`detail="emergency stop latched"`。广播 false 无效，直接 recover 返回 accepted=false。
-3. 确认允许恢复后，逐宿主调用 `emergency_stop(enable=false)`。原因变为 `emergency_stop_latched`，保持和拒收继续生效。待反馈有效且停位完成，调用 `/<host>/recover`。插件受理 Resume 并重新锚定后，确认 `accepted=true`、保护解除、阶段回到 0，再发送新目标。待机宿主也会收到广播，激活时重新捕获当前位，未恢复前继续拒收命令。
+3. 确认允许恢复后，逐宿主调用 `emergency_stop(enable=false)`。原因变为 `emergency_stop_latched`，保持和拒收继续生效。待反馈有效且停位完成，调用 `/<controller>/recover`。插件受理 Resume 并重新锚定后，确认 `accepted=true`、保护解除、阶段回到 0，再发送新目标。待机宿主也会收到广播，激活时重新捕获当前位，未恢复前继续拒收命令。
 
 可选 `estop_policies` 按去重后的命令资源顺序配置，每资源一项。省略时按 position、velocity、effort 的优先级选择前三种策略。长度、名称或所需通道不匹配会导致初始化失败。
 
@@ -290,7 +304,7 @@ ros2 service call /piper_host/dump_flight_recorder std_srvs/srv/Trigger '{}'
 
 前三种策略均保持已认领的位置通道，速度和力矩通道全部归零。宿主持续写参考，不调用驱动 disable。
 
-[契约枚举](../../../unistackbot_algorithm/control/contract_version.hpp) · [宿主转换](../../../unistackbot_controller/algorithm_host/algorithm_host_controller.cpp)
+[契约枚举](../../../unistackbot_algorithm/control/contract_version.hpp) · [宿主转换](../../../unistackbot_controller/unified_controller/unified_controller.cpp)
 
 ## 机型清单 unistackbot.robot/1
 
@@ -306,12 +320,12 @@ controllers_file: package://unistackbot_bringup/config/robots/piper/controllers.
 modes:
   single:
     internal:
-      active: [piper_host]
-      inactive: [piper_external_host]
+      active: [piper_controller]
+      inactive: [piper_external_controller]
       overrides:
-        piper_host:
+        piper_controller:
           private_config_path: package://unistackbot_bringup/config/robots/piper/joint_algorithm.yaml
-        piper_external_host:
+        piper_external_controller:
           private_config_path: package://unistackbot_bringup/config/robots/piper/external_algorithm.yaml
 runtime:
   default_backend: mock
@@ -328,7 +342,7 @@ ros2 launch unistackbot_bringup robot.launch.py config:=/tmp/lab_robot.yaml
 ```
 
 - robot 是机型标识；description.sim 和 description.real 是后端各自使用的 URDF/xacro。模型目录可为 arms、mobile_manipulators、humanoids 或自定义目录。外部包须已安装并 source。
-- controllers_file 指向 ROS 参数文件，定义 controller_manager 的 joint_state_broadcaster、AlgorithmHost 实例类型及各宿主的 ros__parameters。配置路径支持绝对路径、相对清单的路径和 package URI。
+- controllers_file 指向 ROS 参数文件，定义 controller_manager 的 joint_state_broadcaster、UnifiedController 实例类型及各宿主的 ros__parameters。配置路径支持绝对路径、相对清单的路径和 package URI。
 - modes 选择 active 和 inactive 列表。active 至少一个，两表内及表间名称均须唯一，且在控制器文件有注册和参数。overrides 仅可指向本组合列出的宿主。StationLite 定义 single、split 两种形态，每种均支持 internal、external。
 - `runtime.supervisor` 是可选布尔值，缺省为 false。字符串和数字会被拒绝。启动时可用 `use_supervisor:=true` 或 `use_supervisor:=false` 覆盖。
 - 同名宿主参数从低到高依次取 controllers.yaml、runtime 的公共宿主参数、所选组合的 overrides、显式 launch 参数。update_rate_hz 设置 CM 控制频率；state_publish_rate_hz 单独设置宿主遥测。algorithm 的命令行覆盖只用于 active 实例。
@@ -342,14 +356,14 @@ ros2 launch unistackbot_bringup robot.launch.py robot:=r1_pro backend:=mock mode
 
 | R1 Pro 模式 | 活跃宿主 | 输入 |
 |---|---|---|
-| split / internal | left_arm_host、right_arm_host、torso_host、chassis_host | 双臂和躯干使用关节目标，底盘使用直通参考 |
+| split / internal | left_arm_controller、right_arm_controller、torso_controller、chassis_controller | 双臂和躯干使用关节目标，底盘使用直通参考 |
 | split / external | 同上 | 四个宿主分别接收直通参考 |
-| single / internal 或 external | whole_body_host | 全身始终使用 external_algorithm_adapter |
+| single / internal 或 external | whole_body_controller | 全身始终使用 external_algorithm_adapter |
 
-向 `/chassis_host/command` 发送 `cmd_type=12`，在 `direct_refs` 中为
+向 `/chassis_controller/command` 发送 `cmd_type=12`，在 `direct_refs` 中为
 `steer_motor_joint1..3` 设置 channel 0（±3.14 rad），为 `wheel_motor_joint1..3`
 设置 channel 1（±30 rad/s）。驱动轮连续旋转，配置中的 ±1e12 仅用于有限数值检查。
-全身模式改发 `/whole_body_host/command`，再加入左右臂各 7 个和躯干 4 个 channel 0 参考。
+全身模式改发 `/whole_body_controller/command`，再加入左右臂各 7 个和躯干 4 个 channel 0 参考。
 外部看门狗为 0.25 s。广播急停时，21 个位置轴保持实测位，3 个驱动轴归零速度。
 
 [四款机型清单](../../../unistackbot_bringup/config/robots) · [解析器](../../../unistackbot_bringup/unistackbot_bringup/robot_config.py)

@@ -8,7 +8,7 @@ robot_control是由原UniStackBot工作树导入的新控制仓，路径为src/m
 
 ## 2. 唯一管理关系
 
-CM/RM 唯一管理控制器与硬件生命周期、接口认领与释放、控制器切换和 read/update/write。每个 AlgorithmHost 是标准 CM 控制器，可持有一个非 RT 计算 worker；ControlAlgorithm 是其内部的唯一算法入口。原运动核心不启动线程，Runtime 不独立对外管理资源或系统生命周期。
+CM/RM 唯一管理控制器与硬件生命周期、接口认领与释放、控制器切换和 read/update/write。每个 UnifiedController 是标准 CM 控制器，可持有一个非 RT 计算 worker；ControlAlgorithm 是其内部的唯一算法入口。原运动核心不启动线程，Runtime 不独立对外管理资源或系统生命周期。
 
 薄 SDK 通过原生 ROS 2 向控制器提交业务目标/模式/停止，缓存真实状态并投影回执；不持 HAL 或算法实例、不产生周期参考。硬件组件持有总线连接及 I/O 线程，协议/传动/设备保护在后端。
 
