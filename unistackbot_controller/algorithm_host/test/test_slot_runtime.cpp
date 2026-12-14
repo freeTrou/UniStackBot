@@ -26,6 +26,7 @@ public:
 		return {};
 	}
 	Admission submit(const AlgorithmCommand & cmd, const ObservationView &) override {
+		assert(cmd.direct_refs.count == 1 && cmd.direct_refs[0].value == 123.);
 		assert(cmd.values.count == 60);
 		for (std::size_t i = 0; i < cmd.values.count; ++i) assert(cmd.values[i] == i + 1);
 		if (cmd.type == CommandType::kJointPlan) {
@@ -115,6 +116,8 @@ int main()
 			std::array<double, 60> values;
 			for (std::size_t i = 0; i < values.size(); ++i) values[i] = i+1;
 			AlgorithmCommand cmd{};
+			InterfaceReference ref{59, 2, 0, 123., true};
+			cmd.direct_refs = {&ref, 1};
 			cmd.values = {values.data(), values.size()};
 			if (n == 0) {
 				cmd.type = CommandType::kJointPlan;
@@ -123,6 +126,7 @@ int main()
 			auto ticket = runtime.submitAsync(cmd);
 			assert(ticket);
 			values.fill(-1);
+			ref.value = -1;
 			AdmissionMailbox result;
 			assert(runtime.waitAdmission(ticket, 2000, result));
 			assert(result.admission.kind == AdmissionKind::kAccepted);

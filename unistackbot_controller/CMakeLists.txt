@@ -15,6 +15,7 @@ find_package(unistackbot_common REQUIRED)
 find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(Eigen3 REQUIRED)
+find_package(std_msgs REQUIRED)
 find_package(controller_interface REQUIRED)
 find_package(realtime_tools REQUIRED)
 find_package(pluginlib REQUIRED)
@@ -181,6 +182,7 @@ target_include_directories(algorithm_host PRIVATE
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
 )
 ament_target_dependencies(algorithm_host
+  std_msgs
   rclcpp controller_interface realtime_tools pluginlib ament_index_cpp
   geometry_msgs unistackbot_algorithm unistackbot_interface
 )

@@ -24,6 +24,8 @@
  * recover = 唯一清保护 + kResume 入口 (普通恢复不越过宿主 Recover)。
  */
 #include <memory>
+#include "std_msgs/msg/bool.hpp"
+#include "unistackbot_interface/srv/emergency_stop.hpp"
 #include <string>
 #include <vector>
 
@@ -109,6 +111,16 @@ private:
 	// ── 内部 ──
 	controller_interface::CallbackReturn configureRuntime();
 	void setupIo();
+	using EmergencyStop = unistackbot_interface::srv::EmergencyStop;
+	rclcpp::Service<EmergencyStop>::SharedPtr estop_service_;
+	rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr estop_subscription_;
+	std::string estop_topic_;
+	std::vector<std::string> estop_policies_;
+	bool estop_requested_ = false;
+	double state_publish_rate_hz_ = 50;
+	std::uint64_t stream_ttl_ns_ = 500000000;
+	void handleEmergencyStop(bool enable, std::string & message);
+	void onEmergencyStopTopic(bool active);
 	void handleCommand(const unistackbot_interface::msg::Command::SharedPtr msg);
 	bool handleSubmit(const unistackbot_interface::msg::Command & cmd,
 		unistackbot_interface::srv::SubmitCommand::Response & res);

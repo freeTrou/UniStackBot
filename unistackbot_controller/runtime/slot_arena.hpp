@@ -80,6 +80,7 @@ struct CommandSlot
 	std::uint64_t ticket = 0;
 	std::unique_ptr<unistackbot_algorithm::ResourceName[]> names;
 	std::vector<double> values;
+	std::vector<unistackbot_algorithm::InterfaceReference> direct_refs;
 	std::vector<unistackbot_algorithm::EndEffectorTarget> targets;
 	std::vector<unistackbot_algorithm::EndEffectorOffset> offsets;
 	template<class T> static void copy(unistackbot_algorithm::Span<T> & span, T * dest)
@@ -92,6 +93,7 @@ struct CommandSlot
 		cmd = input;
 		copy(cmd.joint_targets, names.get());
 		copy(cmd.values, values.data());
+		copy(cmd.direct_refs, direct_refs.data());
 		copy(cmd.ee_targets, targets.data());
 		copy(cmd.ee_offsets, offsets.data());
 	}

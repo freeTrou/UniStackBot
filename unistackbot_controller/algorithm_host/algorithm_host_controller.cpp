@@ -65,6 +65,18 @@ controller_interface::CallbackReturn AlgorithmHost::on_init()
 		RCLCPP_ERROR(node->get_logger(), "algorithm_host: 缺 private_config_path");
 		return controller_interface::CallbackReturn::ERROR;
 	}
+	state_publish_rate_hz_ = get_double("state_publish_rate_hz", 50.);
+	if (!(state_publish_rate_hz_ > 0 && state_publish_rate_hz_ <= 500) ||
+		1e9 / state_publish_rate_hz_ >= static_cast<double>(INT64_MAX))
+		return controller_interface::CallbackReturn::ERROR;
+	const auto ttl = node->has_parameter("stream_default_ttl_ms")
+		? node->get_parameter("stream_default_ttl_ms").as_int() : 500;
+	if (ttl <= 0 || static_cast<uint64_t>(ttl) > UINT64_MAX / 1000000)
+		return controller_interface::CallbackReturn::ERROR;
+	stream_ttl_ns_ = static_cast<uint64_t>(ttl) * 1000000;
+	if (!get_str("estop_topic", estop_topic_, "/robot/emergency_stop"))
+		return controller_interface::CallbackReturn::ERROR;
+	estop_policies_ = get_vec("estop_policies");
 	dt_s_ = get_double("dt_s", 0.002);
 	get_str("command_interface", command_iface_, "position");
 	joints_ = get_vec("command_resources");
@@ -101,6 +113,11 @@ controller_interface::CallbackReturn AlgorithmHost::on_init()
 			return controller_interface::CallbackReturn::ERROR;
 		if (obs_interfaces_[i].empty()) obs_interfaces_[i] = obs_kind_[i];
 	}
+	if (!estop_policies_.empty() && estop_policies_.size() != joints_.size())
+		return controller_interface::CallbackReturn::ERROR;
+	for (const auto & policy : estop_policies_)
+		if (policy != "hold_position" && policy != "zero_velocity" && policy != "zero_effort" &&
+			policy != "delegate_to_algorithm") return controller_interface::CallbackReturn::ERROR;
 	obs_names_ = obs_res_;
 	return controller_interface::CallbackReturn::SUCCESS;
 }
@@ -179,6 +196,7 @@ controller_interface::CallbackReturn AlgorithmHost::configureRuntime()
 	cfg.end_effectors = {frames.data(), frames.size()};
 	cfg.observation_bindings = {bindings.data(), bindings.size()};
 	io_storage_.names.reset(new unistackbot_algorithm::ResourceName[joints_.size()]);
+	io_storage_.direct_refs.resize(capacity_.interface_ref_capacity);
 	io_storage_.targets.resize(frames.size());
 	io_storage_.offsets.resize(frames.size());
 	for (std::size_t i = 0; i < cfg.command_resources.count; ++i)
@@ -236,6 +254,13 @@ controller_interface::CallbackReturn AlgorithmHost::configureRuntime()
 void AlgorithmHost::setupIo()
 {
 	auto node = get_node();
+	estop_service_ = node->create_service<EmergencyStop>("~/emergency_stop",
+		[this](EmergencyStop::Request::SharedPtr req, EmergencyStop::Response::SharedPtr res) {
+			handleEmergencyStop(req->enable, res->message);
+			res->success = false;  // No physical stop has been executed.
+		});
+	estop_subscription_ = node->create_subscription<std_msgs::msg::Bool>(estop_topic_, 10,
+		[this](std_msgs::msg::Bool::SharedPtr msg) { onEmergencyStopTopic(msg->data); });
 	// ~/command 点流 (reliable+KeepLast(1) 由 QoS override 预留给部署; 默认即可靠)
 	cmd_sub_ = node->create_subscription<Command>(
 		"~/command", rclcpp::QoS(1).reliable(),
@@ -244,6 +269,16 @@ void AlgorithmHost::setupIo()
 	submit_srv_ = node->create_service<SubmitCommand>(
 		"~/submit_command",
 		[this](const SubmitCommand::Request::SharedPtr req, SubmitCommand::Response::SharedPtr res) {
+			auto empty_id = [](const auto & id) {
+				return std::all_of(id.begin(), id.end(), [](auto b) { return b == 0; });
+			};
+			const auto & id = req->command.identity;
+			if (empty_id(id.request_id) || empty_id(id.session_id) || !id.source_sequence) {
+				res->admission = 2;
+				res->reason_code = static_cast<uint8_t>(unistackbot_algorithm::AdmissionReason::kInputInvalid);
+				res->detail = "explicit request_id, session_id and source_sequence required";
+				return;
+			}
 			handleSubmit(req->command, *res);
 		});
 	// ~/command_receipt (账本查询)
@@ -320,15 +355,37 @@ void AlgorithmHost::setupIo()
 			res->mode_epoch = runtime_->lastEpoch();
 			res->checklist_mask = 1;   // bit0 = 有效反馈 (本批简化位)
 		});
-	// ~/state @20Hz (非 RT 发布, 取 runtime 缓存 + 最近参考帧)
+	// ~/state (非 RT 发布, 取 runtime 缓存 + 最近参考帧)
 	state_pub_ = std::make_shared<StatePublisher>(node->create_publisher<ControlState>(
 		"~/state", rclcpp::QoS(1).reliable()));
-	state_timer_ = node->create_wall_timer(std::chrono::milliseconds(50),
+	state_timer_ = node->create_wall_timer(std::chrono::nanoseconds(static_cast<int64_t>(1e9 / state_publish_rate_hz_)),
 		[this]() { publishState(); });
+}
+
+// Reserved hook. Future per-resource policies must preserve drive enable.
+void AlgorithmHost::handleEmergencyStop(bool enable, std::string & message)
+{
+	const bool previously_requested = estop_requested_;
+	estop_requested_ = enable;
+	message = enable ? "reserved: stop request recorded; no motion action implemented"
+	                 : previously_requested ? "reserved: request flag cleared; no recovery performed"
+	                                        : "reserved: no pending request";
+	RCLCPP_WARN(get_node()->get_logger(), "%s", message.c_str());
+}
+
+void AlgorithmHost::onEmergencyStopTopic(bool active)
+{
+	if (!active) return;  // A broadcast false never releases a stop.
+	std::string message;
+	handleEmergencyStop(true, message);
 }
 
 void AlgorithmHost::handleCommand(const Command::SharedPtr msg)
 {
+	if (!msg->identity.valid_for_ns) msg->identity.valid_for_ns = stream_ttl_ns_;
+	if (!msg->identity.generated_ns)
+		msg->identity.generated_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+			std::chrono::steady_clock::now().time_since_epoch()).count();
 	SubmitCommand::Response res;
 	if (!handleSubmit(*msg, res))
 	{
@@ -355,8 +412,19 @@ bool AlgorithmHost::handleSubmit(const Command & cmd, SubmitCommand::Response & 
 		res.detail = "protection latched";
 		return false;
 	}
+	const auto now_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+		std::chrono::steady_clock::now().time_since_epoch()).count();
+	const auto stamp = cmd.identity.generated_ns;
+	if (stamp <= 0 || stamp > now_ns || !cmd.identity.valid_for_ns ||
+		static_cast<uint64_t>(now_ns - stamp) >= cmd.identity.valid_for_ns) {
+		res.admission = 2;
+		res.reason_code = static_cast<uint8_t>(unistackbot_algorithm::AdmissionReason::kExpired);
+		res.detail = "invalid or expired monotonic timestamp/TTL";
+		return false;
+	}
 	AlgorithmCommand out{};
 	if (!buildAlgorithmCommand(cmd, out)) {
+		res.detail = "invalid command shape, resource name or unclaimed channel";
 		res.admission = 2;
 		res.reason_code = static_cast<uint8_t>(unistackbot_algorithm::AdmissionReason::kInputInvalid);
 		return false;
@@ -382,6 +450,17 @@ bool AlgorithmHost::handleSubmit(const Command & cmd, SubmitCommand::Response & 
 
 bool AlgorithmHost::buildAlgorithmCommand(const Command & msg, AlgorithmCommand & out)
 {
+	if (msg.cmd_type >= unistackbot_algorithm::kCommandTypeCount ||
+		msg.direct_refs.size() > io_storage_.direct_refs.size()) return false;
+	for (size_t i = 0; i < msg.direct_refs.size(); ++i) {
+		const auto & ref = msg.direct_refs[i];
+		const auto it = std::find(joints_.begin(), joints_.end(), ref.resource);
+		const auto j = static_cast<size_t>(it - joints_.begin());
+		if (it == joints_.end() || ref.channel >= 3 || ref.element || routes_[j][ref.channel] < 0)
+			return false;
+		io_storage_.direct_refs[i] = {j, ref.channel, ref.element, ref.value, ref.feedforward};
+	}
+	out.direct_refs = {io_storage_.direct_refs.data(), msg.direct_refs.size()};
 	out.type = static_cast<unistackbot_algorithm::CommandType>(msg.cmd_type);
 	uuidFromMsg(msg.identity.request_id, out.request_id);
 	uuidFromMsg(msg.identity.session_id, out.session_id);
@@ -393,6 +472,10 @@ bool AlgorithmHost::buildAlgorithmCommand(const Command & msg, AlgorithmCommand 
 	if (msg.joint_targets.size() > joints_.size() || msg.values.size() > joints_.size() ||
 		msg.ee_targets.size() > ee_frames_.size() || msg.ee_offsets.size() > ee_frames_.size()) return false;
 	for (std::size_t i = 0; i < msg.joint_targets.size(); ++i) {
+		if (out.type == unistackbot_algorithm::CommandType::kJointServo) {
+			const auto it = std::find(joints_.begin(), joints_.end(), msg.joint_targets[i]);
+			if (it == joints_.end() || routes_[it - joints_.begin()][0] < 0) return false;
+		}
 		if (msg.joint_targets[i].size() >= unistackbot_algorithm::kMaxResourceName) return false;
 		std::strcpy(io_storage_.names[i], msg.joint_targets[i].c_str());
 	}
@@ -653,6 +736,7 @@ void AlgorithmHost::publishState()
 	s.mode_epoch = runtime_ != nullptr ? runtime_->lastEpoch() : 0;
 	s.reference_sequence = 0;   // 随参考帧更新 (本批简化: 账本/状态发布不含参考序细节)
 	s.observation_names = obs_names_;
+	s.observation_values.resize(obs_names_.size());
 	// 观测快照 (最近一拍 RT 侧值经缓存; 本批以当前接口值填充)
 	s.observation_valid.assign(obs_names_.size(), true);
 	s.observation_stamps_ns.assign(obs_names_.size(), 0);
@@ -663,6 +747,7 @@ void AlgorithmHost::publishState()
 		s.observation_valid[i] = telemetry_[i].valid.load();
 		s.observation_stamps_ns[i] = telemetry_[i].stamp.load();
 		const auto value = telemetry_[i].value.load();
+		s.observation_values[i] = value;
 		if (obs_interfaces_[i] == "position") s.joint_positions.push_back(value);
 		if (obs_interfaces_[i] == "velocity") s.joint_velocities.push_back(value);
 		if (obs_interfaces_[i] == "effort") s.joint_efforts.push_back(value);

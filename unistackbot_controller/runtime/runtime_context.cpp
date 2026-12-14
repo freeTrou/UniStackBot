@@ -80,6 +80,7 @@ bool AlgorithmRuntime::configureCommon(const AlgorithmConfig & config, std::stri
 		c.values.resize(resource_capacity_);
 		c.targets.resize(ee_capacity_);
 		c.offsets.resize(ee_capacity_);
+		c.direct_refs.resize(capacity.interface_ref_capacity);
 	}
 	ledger_.clear();
 	ledger_.reserve(capacity.safety_resource_guard);
@@ -209,6 +210,7 @@ std::uint64_t AlgorithmRuntime::submitAsync(const AlgorithmCommand & cmd)
 	const auto tail = tail_.load(std::memory_order_relaxed);
 	if (!running_.load() || tail - head_.load(std::memory_order_acquire) >= commands_.size() ||
 		cmd.joint_targets.count > resource_capacity_ || cmd.values.count > resource_capacity_ ||
+		cmd.direct_refs.count > commands_.front().direct_refs.size() || (cmd.direct_refs.count && !cmd.direct_refs.data) ||
 		cmd.ee_targets.count > ee_capacity_ || cmd.ee_offsets.count > ee_capacity_ ||
 		(cmd.joint_targets.count && !cmd.joint_targets.data) || (cmd.values.count && !cmd.values.data) ||
 		(cmd.ee_targets.count && !cmd.ee_targets.data) || (cmd.ee_offsets.count && !cmd.ee_offsets.data)) return 0;
@@ -349,6 +351,12 @@ void AlgorithmRuntime::workerMain()
 Admission AlgorithmRuntime::submitCommand(const AlgorithmCommand & command, const ObservationView & observation)
 {
 	using unistackbot_algorithm::CommandType;
+	if (command.generated_ns > 0) {
+		const auto now = std::chrono::duration_cast<std::chrono::nanoseconds>(
+			std::chrono::steady_clock::now().time_since_epoch()).count();
+		if (command.generated_ns > now || static_cast<std::uint64_t>(now - command.generated_ns) >= command.valid_for_ns)
+			return {AdmissionKind::kRejected, unistackbot_algorithm::AdmissionReason::kExpired, 0, false};
+	}
 	const bool plan = command.type == CommandType::kJointPlan || command.type == CommandType::kCartesianPlan ||
 		command.type == CommandType::kCartesianPlanOffset;
 	if (!plan) return plugin_raw_->submit(command, observation);

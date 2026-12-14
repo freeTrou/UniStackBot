@@ -27,6 +27,7 @@ void exercise(const std::string & mode, bool provide_health = false)
 	options.parameter_overrides({
 		rclcpp::Parameter("algorithm", "host_probe"), rclcpp::Parameter("private_config_path", "probe"),
 		rclcpp::Parameter("health_source_mode", mode),
+		rclcpp::Parameter("state_publish_rate_hz", 200.),
 		rclcpp::Parameter("command_bindings.resource", Names{"axis","axis","axis"}),
 		rclcpp::Parameter("command_bindings.channel", Names{"position","velocity","effort"}),
 		rclcpp::Parameter("observation_bindings.resource", Names{"axis","imu"}),
@@ -63,11 +64,39 @@ void exercise(const std::string & mode, bool provide_health = false)
 	};
 	while (commands[2] != 9) assert(update() == return_type::OK);
 	assert(commands[0] == 7 && commands[1] == 8);
+	// Observe the public state on a non-joint interface at the configured rate.
+	auto observer = std::make_shared<rclcpp::Node>("binding_observer");
+	std::size_t samples = 0;
+	using State = unistackbot_interface::msg::ControlState;
+	auto sub = observer->create_subscription<State>("/binding_probe/state", 1,
+		[&](State::SharedPtr msg) {
+			assert((msg->observation_values == std::vector<double>{position, imu}));
+			assert(msg->observation_names == Names({"axis","imu"}) && msg->observation_valid[1]);
+			++samples;
+		});
+	rclcpp::executors::SingleThreadedExecutor executor;
+	executor.add_node(observer);
+	executor.add_node(host.get_node()->get_node_base_interface());
+	while (samples < 1) { update(); executor.spin_some(); }
+	const auto start = std::chrono::steady_clock::now();
+	while (samples < 11) { update(); executor.spin_some(); }
+	assert(std::chrono::steady_clock::now() - start < std::chrono::milliseconds(180));
 	if (provide_health) valid = 0;
 	else imu = std::numeric_limits<double>::quiet_NaN();
 	while (update() == return_type::OK) {}
 	assert(commands[0] == 7 && commands[1] == 8 && commands[2] == 9);
 	assert(host.on_deactivate(state) == CallbackReturn::SUCCESS);
+}
+void checkPolicyAndRate(double hz, Names policies, bool valid)
+{
+	unistackbot_controller::AlgorithmHost host;
+	rclcpp::NodeOptions options;
+	options.automatically_declare_parameters_from_overrides(true);
+	options.parameter_overrides({
+		rclcpp::Parameter("algorithm", "host_probe"), rclcpp::Parameter("private_config_path", "probe"),
+		rclcpp::Parameter("command_resources", Names{"arm", "wheel", "wrist", "hand"}),
+		rclcpp::Parameter("estop_policies", policies), rclcpp::Parameter("state_publish_rate_hz", hz)});
+	assert((host.init("policy_probe", "", options) == return_type::OK) == valid);
 }
 void checkLegacyClaims()
 {
@@ -90,6 +119,11 @@ int main(int argc, char ** argv)
 {
 	rclcpp::init(argc, argv);
 	checkLegacyClaims();
+	checkPolicyAndRate(500, {"hold_position","zero_velocity","zero_effort","delegate_to_algorithm"}, true);
+	checkPolicyAndRate(0, {}, false);
+	checkPolicyAndRate(501, {}, false);
+	checkPolicyAndRate(50, {"hold_position"}, false);
+	checkPolicyAndRate(50, {"hold_position","zero_velocity","zero_effort","disable"}, false);
 	for (auto mode : {"unknown", "strict", "derived_from_host_clock"}) exercise(mode);
 	exercise("strict", true);
 	rclcpp::shutdown();
