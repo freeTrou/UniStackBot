@@ -14,6 +14,7 @@ class RobotConfig:
     controllers: dict
     active: list
     inactive: list
+    use_supervisor: bool = False
 
 
 def mapping(value, field):
@@ -43,7 +44,7 @@ def resolve_file(value, directory, share):
 
 
 def load_robot(share, *, robot='', config='', backend='', mode='single', algorithm_mode='internal',
-              algorithm='', state_publish_rate_hz='', real_description=''):
+              algorithm='', state_publish_rate_hz='', real_description='', use_supervisor=''):
     root = Path(share('unistackbot_bringup')) / 'config/robots'
     try:
         if config:
@@ -63,6 +64,13 @@ def load_robot(share, *, robot='', config='', backend='', mode='single', algorit
     if not isinstance(name, str) or not name.strip():
         raise ValueError(f'{path}: missing robot name')
     runtime = mapping(spec.get('runtime', {}), 'runtime')
+    supervisor = runtime.get('supervisor', False)
+    if not isinstance(supervisor, bool):
+        raise ValueError('runtime.supervisor must be a boolean')
+    if use_supervisor not in ('', 'true', 'false'):
+        raise ValueError('use_supervisor must be true or false')
+    if use_supervisor:
+        supervisor = use_supervisor == 'true'
     backend = backend or runtime.get('default_backend', 'mock')
     if backend not in ('mock', 'mujoco', 'gz', 'real'):
         raise ValueError(f'unsupported backend: {backend}')
@@ -126,4 +134,4 @@ def load_robot(share, *, robot='', config='', backend='', mode='single', algorit
                 raise ValueError(f'{host}: expected 0 < state_publish_rate_hz <= 500')
             params['state_publish_rate_hz'] = float(rate)
         params['private_config_path'] = str(resolve_file(params.get('private_config_path'), path.parent, share))
-    return RobotConfig(name, backend, model, controllers, active, inactive)
+    return RobotConfig(name, backend, model, controllers, active, inactive, supervisor)

@@ -24,7 +24,8 @@
   <exec_depend>launch_ros</exec_depend>
   <exec_depend>rclpy</exec_depend>
   <exec_depend>tf2_ros</exec_depend>
-  <exec_depend>control_msgs</exec_depend>
+  <depend>control_msgs</depend>
+  <depend>unistackbot_statemachine</depend>
   <exec_depend>trajectory_msgs</exec_depend>
   <exec_depend>robot_state_publisher</exec_depend>
   <exec_depend>xacro</exec_depend>

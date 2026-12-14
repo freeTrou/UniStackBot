@@ -31,7 +31,7 @@ def setup(context):
 
     selected = load_robot(share, **{key: arg(key) for key in (
         'config', 'robot', 'backend', 'mode', 'algorithm_mode', 'algorithm',
-        'state_publish_rate_hz', 'real_description')})
+        'state_publish_rate_hz', 'real_description', 'use_supervisor')})
     backend = selected.backend
     tmp = tempfile.TemporaryDirectory(prefix='unistackbot_host_')
     params_file = Path(tmp.name) / 'controllers.yaml'
@@ -73,6 +73,10 @@ def setup(context):
         if group:
             nodes.append(Node(package='controller_manager', executable='spawner',
                               arguments=group + flags + ['--controller-manager-timeout', '60'], output='screen'))
+    if selected.use_supervisor:
+        nodes.append(Node(package='unistackbot_bringup', executable='supervisor_node',
+                          parameters=[{'use_sim_time': common['use_sim_time'],
+                                       'hosts': selected.active + selected.inactive}]))
     if arg('use_rviz') == 'true':
         nodes.append(Node(package='rviz2', executable='rviz2', parameters=[{'use_sim_time': common['use_sim_time']}]))
     return nodes
@@ -88,5 +92,6 @@ def generate_launch_description():
         DeclareLaunchArgument('state_publish_rate_hz', default_value=''),
         DeclareLaunchArgument('mode', default_value='single', choices=['single','split']),
         DeclareLaunchArgument('real_description', default_value=''),
+        DeclareLaunchArgument('use_supervisor', default_value='', choices=['', 'true', 'false']),
         DeclareLaunchArgument('use_rviz', default_value='false', choices=['true','false']),
         OpaqueFunction(function=setup)])

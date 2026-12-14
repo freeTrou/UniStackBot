@@ -1,191 +1,224 @@
 #ifndef UNISTACKBOT_BRINGUP__SUPERVISOR_NODE_HPP_
 #define UNISTACKBOT_BRINGUP__SUPERVISOR_NODE_HPP_
-/*
- * SupervisorRunner —— 编排层诊断观察窗 (2026-11-02 类化: machine_main 单进程组合消费;
- * 语义零变化, 原 supervisor_node.cpp main 体平移, lambda 捕获 → 成员)。
- * 完整档案见 src/supervisor_node.cpp 头注 (三错误域/worst-of/操作态挂起)。
- */
+
 #include <algorithm>
 #include <chrono>
-#include <memory>
+#include <cmath>
+#include <map>
+#include <set>
+#include <stdexcept>
+#include <string>
+#include <vector>
 
+#include "control_msgs/msg/dynamic_joint_state.hpp"
 #include "geometry_msgs/msg/pose_stamped.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "sensor_msgs/msg/joint_state.hpp"
 #include "std_msgs/msg/bool.hpp"
 #include "ulog/ulog.hpp"
-
 #include "unistackbot_interface/error_codes.hpp"
 #include "unistackbot_interface/msg/cartesian_motion_status.hpp"
+#include "unistackbot_interface/msg/control_state.hpp"
 #include "unistackbot_interface/msg/system_alert.hpp"
 #include "unistackbot_sim_control/sim_control_contract.hpp"
+#include "unistackbot_statemachine/neutral_state.hpp"
 
 namespace unistackbot_bringup
 {
 using unistackbot_interface::ErrCode;
 using unistackbot_interface::msg::CartesianMotionStatus;
+using unistackbot_interface::msg::ControlState;
 using unistackbot_interface::msg::SystemAlert;
-
-inline constexpr std::chrono::milliseconds kPublishPeriod{20};   // 50Hz 心跳
-inline constexpr double kCmSilentS = 2.0;    // cm status 静默阈值 (active 后)
-inline constexpr double kJsDropS = 1.0;      // /joint_states 断流阈值 (核心反馈)
-inline constexpr double kEeDropS = 1.0;      // /ee_state 断流阈值
-inline constexpr double kPausedStaleS = 1.0;   // 暂停心跳静默阈值 (@10Hz 流, 10 拍余量)
 
 class SupervisorRunner
 {
+	using Dynamic = control_msgs::msg::DynamicJointState;
+	// Wall timer and monotonic receipt times keep silence detectable if /clock stalls.
+	using Clock = std::chrono::steady_clock;
+	struct Source
+	{
+		Clock::time_point last{};
+		bool seen{false};
+		void touch() { last = Clock::now(); seen = true; }
+		bool silent(Clock::time_point now, double seconds) const
+		{
+			return seen && std::chrono::duration<double>(now - last).count() > seconds;
+		}
+	};
+	struct Host
+	{
+		Source source;
+		ControlState::ConstSharedPtr frame;
+		rclcpp::Subscription<ControlState>::SharedPtr subscription;
+	};
+
 public:
 	SupervisorRunner() : node_(rclcpp::Node::make_shared("supervisor"))
 	{
-		unistackbot_common::ulog_init_console();   // 幂等 + 引用计数, 首配生效
-		cm_last_stamp_ = node_->now();
-		js_last_time_ = node_->now();
-		ee_last_time_ = node_->now();
-		paused_last_time_ = node_->now();
+		unistackbot_common::ulog_init_console();
+		host_timeout_ = positive("host_silent_timeout_s", 1.0);
+		js_timeout_ = positive("js_dropout_timeout_s", 1.0);
+		const double hz = positive("publish_hz", 50.0);
+		const double period_ns = 1e9 / hz;
+		if (period_ns < 1 || period_ns >= 9.22e18) throw std::invalid_argument("invalid publish_hz");
 
+		names_ = node_->declare_parameter<std::vector<std::string>>("hosts", std::vector<std::string>{});
+		const auto qos = rclcpp::QoS(1).reliable();
+		for (const auto & name : names_) {
+			if (name.empty() || !hosts_.try_emplace(name).second)
+				throw std::invalid_argument("hosts must contain unique non-empty names");
+			auto & host = hosts_.at(name);
+			host.subscription = node_->create_subscription<ControlState>("/" + name + "/state", qos,
+				[&host](ControlState::ConstSharedPtr frame) {
+					host.frame = frame;
+					host.source.touch();
+				});
+		}
+		if (!names_.empty()) {
+			sub_dynamic_ = node_->create_subscription<Dynamic>("/dynamic_joint_states", qos,
+				[this](Dynamic::ConstSharedPtr frame) { updateBuses(*frame); });
+		}
 		sub_cm_ = node_->create_subscription<CartesianMotionStatus>(
-			"/cartesian_motion_controller/status", 10,
-			[this](const CartesianMotionStatus::SharedPtr m)
-			{
-				cm_last_ = *m;
-				cm_seen_ = true;
-				// "当前 active" 闩锁随帧翻转 (CM on_deactivate 末帧 INACTIVE 即清, 见 cpp 档案)
-				cm_was_active_ = m->mode != CartesianMotionStatus::INACTIVE;
-				cm_last_stamp_ = node_->now();
+			"/cartesian_motion_controller/status", 10, [this](CartesianMotionStatus::ConstSharedPtr m) {
+				cm_mode_ = m->mode;
+				cm_.touch();
 			});
 		sub_js_ = node_->create_subscription<sensor_msgs::msg::JointState>(
-			"/joint_states", 10, [this](const sensor_msgs::msg::JointState::SharedPtr)
-			{
-				js_last_time_ = node_->now();
-				js_seen_ = true;
-			});
+			"/joint_states", 10, [this](sensor_msgs::msg::JointState::ConstSharedPtr) { js_.touch(); });
 		sub_ee_ = node_->create_subscription<geometry_msgs::msg::PoseStamped>(
-			"/ee_state", 10, [this](const geometry_msgs::msg::PoseStamped::SharedPtr)
-			{
-				ee_last_time_ = node_->now();
-				ee_seen_ = true;
+			"/ee_state", 10, [this](geometry_msgs::msg::PoseStamped::ConstSharedPtr) { ee_.touch(); });
+		paused_sub_ = node_->create_subscription<std_msgs::msg::Bool>(
+			unistackbot_sim_control::kPausedTopic, 10, [this](std_msgs::msg::Bool::ConstSharedPtr m) {
+				paused_value_ = m->data;
+				pause_.touch();
 			});
 		alerts_ = node_->create_publisher<SystemAlert>("/supervisor/alerts", 10);
-		// 操作态输入: 暂停心跳 (契约住 sim_control; mock 缺席=默认运行)
-		paused_sub_ = node_->create_subscription<std_msgs::msg::Bool>(
-			unistackbot_sim_control::kPausedTopic, 10,
-			[this](const std_msgs::msg::Bool::SharedPtr m)
-			{
-				paused_value_ = m->data;
-				paused_seen_ = true;
-				paused_last_time_ = node_->now();
-			});
-		timer_ = node_->create_wall_timer(kPublishPeriod, [this]() { publish(); });
-		ULOG_INFO("supervisor 就绪: 监控 cm/joint_states/ee_state → /supervisor/alerts "
-			"@50Hz (SystemAlert 单板: DEVICE/BUS 真机批次接入, SYSTEM=cm/js/ee)");
+		timer_ = node_->create_wall_timer(std::chrono::nanoseconds(static_cast<int64_t>(period_ns)),
+			[this]() { publish(); });
+		ULOG_INFO("supervisor: %zu hosts, /supervisor/alerts @ %.2f Hz", names_.size(), hz);
 	}
 
 	[[nodiscard]] rclcpp::Node::SharedPtr node() const { return node_; }
 
 private:
+	double positive(const char * name, double fallback)
+	{
+		const double value = node_->declare_parameter<double>(name, fallback);
+		if (!std::isfinite(value) || value <= 0) throw std::invalid_argument(name);
+		return value;
+	}
+
+	void updateBuses(const Dynamic & frame)
+	{
+		using unistackbot_statemachine::NeutralState;
+		buses_.clear();
+		for (std::size_t i = 0; i < std::min(frame.joint_names.size(), frame.interface_values.size()); ++i) {
+			const auto & row = frame.interface_values[i];
+			for (std::size_t j = 0; j < std::min(row.interface_names.size(), row.values.size()); ++j) {
+				if (row.interface_names[j] != "bus_state") continue;
+				const auto & name = frame.joint_names[i];
+				const double value = row.values[j];
+				if (value == static_cast<double>(NeutralState::kReady) ||
+					value == static_cast<double>(NeutralState::kEnabled)) ready_.insert(name);
+				ErrCode code = ErrCode::NONE;
+				if (value == static_cast<double>(NeutralState::kFault)) code = ErrCode::BUS_LINK_DOWN;
+				else if (value == static_cast<double>(NeutralState::kUnknown) && ready_.count(name))
+					code = ErrCode::BUS_TIMEOUT;
+				buses_[name] = code;
+			}
+		}
+	}
+
+	ErrCode hostCode(const Host & host, Clock::time_point now) const
+	{
+		// Standby also receives broadcast stops. Its latch applies as soon as it takes ownership.
+		if (!host.frame || !host.frame->anchored) return ErrCode::NONE;
+		const auto & s = *host.frame;
+		if (host.source.silent(now, host_timeout_)) return ErrCode::HOST_SILENT;
+		if (s.protection_reason == "emergency_stop_active" || s.protection_reason == "emergency_stop_latched")
+			return ErrCode::HOST_ESTOP;
+		if (s.controller_state == 4) return ErrCode::HOST_FAULT;
+		return s.protection_latched ? ErrCode::HOST_PROTECTION : ErrCode::NONE;
+	}
+
 	void publish()
 	{
-		const auto now = node_->now();
+		const auto now = Clock::now();
 		SystemAlert msg;
-		msg.header.stamp = now;
-
-		// 操作态挂起: 暂停心跳有效 = 故意停 —— 静默类裁决整体挂起, state=PAUSED
-		const bool paused = paused_seen_ && paused_value_ &&
-			(now - paused_last_time_).seconds() <= kPausedStaleS;
-		if (paused)
-		{
-			was_paused_ = true;
-			const uint64_t frozen[3] = {cm_count_, js_count_, ee_count_};
-			const char * const loc[3] = {"cm", "joint_states", "ee_state"};
-			for (int i = 0; i < 3; ++i)
-			{
-				msg.system_locations.emplace_back(loc[i]);
-				msg.system_codes.push_back(static_cast<uint16_t>(ErrCode::NONE));
-				msg.system_counts.push_back(frozen[i]);
-			}
-			msg.state = SystemAlert::STATE_PAUSED;
-			alerts_->publish(msg);
-			return;
+		msg.header.stamp = node_->now();
+		const bool paused = paused_value_ && !pause_.silent(now, 1.0);
+		if (was_paused_ && !paused) {
+			cm_.last = js_.last = ee_.last = now;
+			for (auto & entry : hosts_) entry.second.source.last = now;
 		}
+		was_paused_ = paused;
 
-		// 暂停→运行沿: 三源时基重锚 (恢复瞬间首帧未到时不闪假断流)
-		if (was_paused_)
-		{
-			was_paused_ = false;
-			cm_last_stamp_ = now;
-			js_last_time_ = now;
-			ee_last_time_ = now;
-		}
-
-		uint8_t worst = 0;   // worst-of severity: 0=无 1=DEGRADED 3=FAULT
-		const auto pushSystem = [&](const char * loc, ErrCode code, uint64_t & count)
-		{
-			msg.system_locations.emplace_back(loc);
-			msg.system_codes.push_back(static_cast<uint16_t>(code));
-			if (code != ErrCode::NONE) {++count;}
-			msg.system_counts.push_back(count);
+		uint8_t worst = 0;
+		const auto append = [&](auto & locations, auto & codes, auto & counts,
+			const std::string & name, ErrCode code, uint64_t & count) {
+			if (paused) code = ErrCode::NONE;
+			if (code != ErrCode::NONE) ++count;
+			locations.push_back(name);
+			codes.push_back(static_cast<uint16_t>(code));
+			counts.push_back(count);
 			worst = std::max(worst, unistackbot_interface::err_code_severity(code));
 		};
+		const auto system = [&](const std::string & name, ErrCode code) {
+			append(msg.system_locations, msg.system_codes, msg.system_counts, name, code, system_counts_[name]);
+		};
+		if (names_.empty() || cm_.seen) {
+			ErrCode code = ErrCode::NONE;
+			if (cm_mode_ != CartesianMotionStatus::INACTIVE && cm_.silent(now, 2.0)) code = ErrCode::CM_SILENT;
+			else if (cm_mode_ == CartesianMotionStatus::DEGRADED) code = ErrCode::CM_DEGRADED;
+			system("cm", code);
+		}
+		system("joint_states", js_.silent(now, js_timeout_) ? ErrCode::JS_DROPOUT : ErrCode::NONE);
+		if (names_.empty() || ee_.seen)
+			system("ee_state", ee_.silent(now, 1.0) ? ErrCode::EE_DROPOUT : ErrCode::NONE);
 
-		ErrCode cm_code = ErrCode::NONE;
-		if (cm_seen_ && cm_was_active_ && (now - cm_last_stamp_).seconds() > kCmSilentS)
-		{
-			cm_code = ErrCode::CM_SILENT;
+		bool seen = js_.seen;
+		std::map<std::string, bool> devices;
+		auto buses = buses_;
+		for (const auto & name : names_) {
+			const auto & host = hosts_.at(name);
+			system(name, hostCode(host, now));
+			seen |= host.source.seen;
+			if (!host.frame || !host.frame->anchored) continue;
+			const auto & frame = *host.frame;
+			bool all_invalid = !frame.observation_names.empty() &&
+				frame.observation_names.size() == frame.observation_valid.size();
+			for (std::size_t i = 0; i < frame.observation_names.size(); ++i) {
+				const bool valid = i < frame.observation_valid.size() && frame.observation_valid[i];
+				devices.try_emplace(frame.observation_names[i], true).first->second &= valid;
+				all_invalid &= !valid;
+			}
+			if (buses_.empty() && all_invalid) buses[name + ":bus"] = ErrCode::BUS_TIMEOUT;
 		}
-		else if (cm_last_.mode == CartesianMotionStatus::DEGRADED)
-		{
-			cm_code = ErrCode::CM_DEGRADED;
-		}
-		pushSystem("cm", cm_code, cm_count_);
+		for (const auto & [name, valid] : devices)
+			append(msg.device_locations, msg.device_codes, msg.device_counts, name,
+				valid ? ErrCode::NONE : ErrCode::FEEDBACK_INVALID, device_counts_[name]);
+		for (const auto & [name, code] : buses)
+			append(msg.bus_locations, msg.bus_codes, msg.bus_counts, name, code, bus_counts_[name]);
 
-		ErrCode js_code = ErrCode::NONE;
-		if (js_seen_ && (now - js_last_time_).seconds() > kJsDropS)
-		{
-			js_code = ErrCode::JS_DROPOUT;
-		}
-		pushSystem("joint_states", js_code, js_count_);
-
-		ErrCode ee_code = ErrCode::NONE;
-		if (ee_seen_ && (now - ee_last_time_).seconds() > kEeDropS)
-		{
-			ee_code = ErrCode::EE_DROPOUT;
-		}
-		pushSystem("ee_state", ee_code, ee_count_);
-
-		if (!js_seen_)
-		{
-			msg.state = SystemAlert::STATE_UNKNOWN;
-		}
-		else if (worst >= 3)
-		{
-			msg.state = SystemAlert::STATE_FAULT;
-		}
-		else if (worst >= 1)
-		{
-			msg.state = SystemAlert::STATE_DEGRADED;
-		}
-		else
-		{
-			msg.state = SystemAlert::STATE_OK;
-		}
-
+		if (paused) msg.state = SystemAlert::STATE_PAUSED;
+		else if (!seen) msg.state = SystemAlert::STATE_UNKNOWN;
+		else if (worst >= 3) msg.state = SystemAlert::STATE_FAULT;
+		else if (worst) msg.state = SystemAlert::STATE_DEGRADED;
+		else msg.state = SystemAlert::STATE_OK;
 		alerts_->publish(msg);
 	}
 
 	rclcpp::Node::SharedPtr node_;
-	CartesianMotionStatus cm_last_;
-	bool cm_seen_{false};
-	bool cm_was_active_{false};
-	rclcpp::Time cm_last_stamp_;
-	rclcpp::Time js_last_time_;
-	bool js_seen_{false};
-	rclcpp::Time ee_last_time_;
-	bool ee_seen_{false};
-	uint64_t cm_count_{0}, js_count_{0}, ee_count_{0};
-	bool paused_value_{false};
-	bool paused_seen_{false};
-	rclcpp::Time paused_last_time_;
-	bool was_paused_{false};
+	double host_timeout_, js_timeout_;
+	std::vector<std::string> names_;
+	std::map<std::string, Host> hosts_;
+	std::map<std::string, ErrCode> buses_;
+	std::set<std::string> ready_;
+	std::map<std::string, uint64_t> system_counts_, device_counts_, bus_counts_;
+	Source cm_, js_, ee_, pause_;
+	uint8_t cm_mode_{CartesianMotionStatus::INACTIVE};
+	bool paused_value_{false}, was_paused_{false};
+	rclcpp::Subscription<Dynamic>::SharedPtr sub_dynamic_;
 	rclcpp::Subscription<CartesianMotionStatus>::SharedPtr sub_cm_;
 	rclcpp::Subscription<sensor_msgs::msg::JointState>::SharedPtr sub_js_;
 	rclcpp::Subscription<geometry_msgs::msg::PoseStamped>::SharedPtr sub_ee_;
@@ -193,7 +226,5 @@ private:
 	rclcpp::Publisher<SystemAlert>::SharedPtr alerts_;
 	rclcpp::TimerBase::SharedPtr timer_;
 };
-
 }  // namespace unistackbot_bringup
-
 #endif  // UNISTACKBOT_BRINGUP__SUPERVISOR_NODE_HPP_

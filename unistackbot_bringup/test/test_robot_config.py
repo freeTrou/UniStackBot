@@ -72,6 +72,19 @@ class RobotConfigTest(unittest.TestCase):
         self.assertEqual(cfg.model, model)
         self.assertEqual(cfg.backend, 'mock')
 
+    def test_supervisor(self):
+        self.assertFalse(self.external().use_supervisor)
+        self.assertTrue(self.external(use_supervisor='true').use_supervisor)
+        self.spec['runtime']['supervisor'] = True
+        self.assertTrue(self.external().use_supervisor)
+        self.assertFalse(self.external(use_supervisor='false').use_supervisor)
+        with self.assertRaisesRegex(ValueError, 'use_supervisor'):
+            self.external(use_supervisor='yes')
+        for invalid in ('false', 1, None, {}):
+            self.spec['runtime']['supervisor'] = invalid
+            with self.assertRaisesRegex(ValueError, 'runtime.supervisor'):
+                self.external()
+
     def test_flight_recorder(self):
         self.spec['runtime']['flight_recorder'] = dict(enabled=True, capacity=2048, post_trigger_frames=150)
         self.spec['modes']['single']['internal']['overrides'] = {

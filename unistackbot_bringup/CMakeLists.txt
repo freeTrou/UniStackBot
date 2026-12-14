@@ -10,6 +10,8 @@ find_package(ament_cmake REQUIRED)
 find_package(ament_cmake_python REQUIRED)   # 配方解析模块 (recipe_assembly; launch 与 deploy_assemble 同源消费)
 find_package(rclcpp REQUIRED)
 find_package(diagnostic_msgs REQUIRED)
+find_package(control_msgs REQUIRED)
+find_package(unistackbot_statemachine REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(unistackbot_interface REQUIRED)
@@ -32,7 +34,7 @@ target_include_directories(supervisor_node PRIVATE
 	${CMAKE_CURRENT_SOURCE_DIR}/include
 )
 ament_target_dependencies(supervisor_node
-  rclcpp diagnostic_msgs sensor_msgs geometry_msgs unistackbot_interface
+  rclcpp diagnostic_msgs control_msgs unistackbot_statemachine sensor_msgs geometry_msgs unistackbot_interface
   unistackbot_sim_control
 )
 install(TARGETS supervisor_node
@@ -52,5 +54,5 @@ if(BUILD_TESTING)
 endif()
 
 ament_export_include_directories(include)
-ament_export_dependencies(unistackbot_common unistackbot_interface unistackbot_sim_control)
+ament_export_dependencies(control_msgs unistackbot_statemachine unistackbot_common unistackbot_interface unistackbot_sim_control)
 ament_package()
