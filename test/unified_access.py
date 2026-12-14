@@ -41,16 +41,26 @@ def run(check):
         setattr(cmd.identity, missing, 0)
         assert client.call(client.submitter, SubmitCommand.Request(command=cmd)).admission == 2
     response = client.call(client.estop, EmergencyStop.Request(enable=True))
-    assert not response.success and 'reserved' in response.message
+    assert response.success
+    check.wait(lambda: client.state.protection_latched and client.state.stop_phase_state == 2 and
+               client.state.protection_reason == 'emergency_stop_active', 'emergency hold')
+    assert client.submit(12).reason_code == 13
     pub = check.node.create_publisher(Bool, '/robot/emergency_stop', 1)
     check.wait(lambda: pub.get_subscription_count() >= 2, 'broadcast emergency stop subscribers')
     for active in (True, False):
         pub.publish(Bool(data=active))
         assert pub.wait_for_all_acked(rclpy.duration.Duration(seconds=1))
+    assert not client.recover().accepted
     cleared = client.call(client.estop, EmergencyStop.Request(enable=False))
-    assert not cleared.success and 'flag cleared' in cleared.message
-    print('PASS emergency stop reserved response and broadcast')
+    assert cleared.success
+    check.wait(lambda: client.state.protection_reason == 'emergency_stop_latched', 'still latched')
+    assert client.submit(7).reason_code == 13
+    assert client.recover().accepted
+    check.wait(lambda: not client.state.protection_latched and client.state.stop_phase_state == 0,
+               'two-step recovery')
     other = check.host(internal, False)
+    # The broadcast reached the standby host as well.
+    assert other.call(other.estop, EmergencyStop.Request(enable=False)).success
     for old, new in [(ext,internal),(internal,ext)]:
         before = check.positions.copy()
         check.max_jump = 0.
@@ -68,6 +78,8 @@ def run(check):
         assert check.max_jump < .005 and check.matches(before,before.values(),.005)
         print(f'PASS {old} -> {new}, 7 unique claims, max jump {check.max_jump:.6f}')
         if new == internal:
+            check.wait(lambda: other.state.stop_phase_state == 2, 'standby inherited broadcast')
+            assert other.recover().accepted
             names = [f'joint{i}' for i in range(1,7)] + ['gripper']
             check.track(other,names,[.08]+[before[n] for n in names[1:]],.003)
         else:

@@ -1,0 +1,24 @@
+schema: unistackbot.robot/1
+robot: loopback
+description:
+  real: arm.urdf
+  sim: ''
+controllers_file: controllers.yaml
+modes:
+  single:
+    internal:
+      active:
+      - arm_host
+      inactive: []
+    external:
+      active:
+      - arm_host
+      inactive: []
+      overrides:
+        arm_host:
+          algorithm: external_algorithm_adapter
+          private_config_path: external_algorithm.yaml
+runtime:
+  default_backend: real
+  update_rate_hz: 500
+  state_publish_rate_hz: 100.0

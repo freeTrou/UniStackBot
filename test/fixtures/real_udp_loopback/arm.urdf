@@ -1,0 +1,130 @@
+<robot name="loopback">
+  <link name="link0"/>
+  <link name="link1"/>
+  <joint name="joint1" type="revolute">
+    <parent link="link0"/><child link="link1"/>
+    <origin xyz="0 0 0.1"/><axis xyz="0 0 1"/>
+    <limit lower="-1" upper="1" effort="10" velocity="1"/>
+  </joint>
+  <link name="link2"/>
+  <joint name="joint2" type="revolute">
+    <parent link="link1"/><child link="link2"/>
+    <origin xyz="0 0 0.1"/><axis xyz="0 0 1"/>
+    <limit lower="-1" upper="1" effort="10" velocity="1"/>
+  </joint>
+  <link name="link3"/>
+  <joint name="joint3" type="revolute">
+    <parent link="link2"/><child link="link3"/>
+    <origin xyz="0 0 0.1"/><axis xyz="0 0 1"/>
+    <limit lower="-1" upper="1" effort="10" velocity="1"/>
+  </joint>
+  <link name="link4"/>
+  <joint name="joint4" type="revolute">
+    <parent link="link3"/><child link="link4"/>
+    <origin xyz="0 0 0.1"/><axis xyz="0 0 1"/>
+    <limit lower="-1" upper="1" effort="10" velocity="1"/>
+  </joint>
+  <link name="link5"/>
+  <joint name="joint5" type="revolute">
+    <parent link="link4"/><child link="link5"/>
+    <origin xyz="0 0 0.1"/><axis xyz="0 0 1"/>
+    <limit lower="-1" upper="1" effort="10" velocity="1"/>
+  </joint>
+  <link name="link6"/>
+  <joint name="joint6" type="revolute">
+    <parent link="link5"/><child link="link6"/>
+    <origin xyz="0 0 0.1"/><axis xyz="0 0 1"/>
+    <limit lower="-1" upper="1" effort="10" velocity="1"/>
+  </joint>
+  <ros2_control name="loopback" type="system">
+    <hardware>
+      <plugin>unistackbot_robot_system/RobotSystem</plugin>
+      <param name="bus">udp</param>
+      <param name="protocol">udp_board</param>
+      <param name="statemachine">udp_board</param>
+      <param name="endpoint">127.0.0.1:39001:39002</param>
+      <param name="board_ctrl_words">0x04,0x00,0x00,0x00</param>
+      <param name="rate_hz">500</param>
+      <param name="wait_ready_s">3.0</param>
+      <param name="allow_legacy_motion_params">true</param>
+    </hardware>
+    <joint name="joint1">
+      <command_interface name="position"/>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+      <state_interface name="feedback_valid"/>
+      <state_interface name="feedback_stamp"/>
+      <param name="slot_kind">arm_head</param>
+      <param name="slot_bus">0</param>
+      <param name="slot_motor">0</param>
+      <param name="motion">true</param>
+      <param name="max_velocity">1.0</param>
+    </joint>
+    <joint name="joint2">
+      <command_interface name="position"/>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+      <state_interface name="feedback_valid"/>
+      <state_interface name="feedback_stamp"/>
+      <param name="slot_kind">arm_head</param>
+      <param name="slot_bus">0</param>
+      <param name="slot_motor">1</param>
+      <param name="motion">true</param>
+      <param name="max_velocity">1.0</param>
+    </joint>
+    <joint name="joint3">
+      <command_interface name="position"/>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+      <state_interface name="feedback_valid"/>
+      <state_interface name="feedback_stamp"/>
+      <param name="slot_kind">arm_head</param>
+      <param name="slot_bus">0</param>
+      <param name="slot_motor">2</param>
+      <param name="motion">true</param>
+      <param name="max_velocity">1.0</param>
+    </joint>
+    <joint name="joint4">
+      <command_interface name="position"/>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+      <state_interface name="feedback_valid"/>
+      <state_interface name="feedback_stamp"/>
+      <param name="slot_kind">arm_head</param>
+      <param name="slot_bus">0</param>
+      <param name="slot_motor">3</param>
+      <param name="motion">true</param>
+      <param name="max_velocity">1.0</param>
+    </joint>
+    <joint name="joint5">
+      <command_interface name="position"/>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+      <state_interface name="feedback_valid"/>
+      <state_interface name="feedback_stamp"/>
+      <param name="slot_kind">arm_head</param>
+      <param name="slot_bus">0</param>
+      <param name="slot_motor">4</param>
+      <param name="motion">true</param>
+      <param name="max_velocity">1.0</param>
+    </joint>
+    <joint name="joint6">
+      <command_interface name="position"/>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+      <state_interface name="feedback_valid"/>
+      <state_interface name="feedback_stamp"/>
+      <param name="slot_kind">arm_head</param>
+      <param name="slot_bus">0</param>
+      <param name="slot_motor">5</param>
+      <param name="motion">true</param>
+      <param name="max_velocity">1.0</param>
+    </joint>
+  </ros2_control>
+</robot>

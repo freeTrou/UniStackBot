@@ -1,0 +1,38 @@
+cmd_timeout_s: 0.25
+joints:
+  joint1:
+    min_pos: -1.0
+    max_pos: 1.0
+    max_vel: 1.0
+    max_effort: 0.0
+    max_step_delta: 0.002
+  joint2:
+    min_pos: -1.0
+    max_pos: 1.0
+    max_vel: 1.0
+    max_effort: 0.0
+    max_step_delta: 0.002
+  joint3:
+    min_pos: -1.0
+    max_pos: 1.0
+    max_vel: 1.0
+    max_effort: 0.0
+    max_step_delta: 0.002
+  joint4:
+    min_pos: -1.0
+    max_pos: 1.0
+    max_vel: 1.0
+    max_effort: 0.0
+    max_step_delta: 0.002
+  joint5:
+    min_pos: -1.0
+    max_pos: 1.0
+    max_vel: 1.0
+    max_effort: 0.0
+    max_step_delta: 0.002
+  joint6:
+    min_pos: -1.0
+    max_pos: 1.0
+    max_vel: 1.0
+    max_effort: 0.0
+    max_step_delta: 0.002
