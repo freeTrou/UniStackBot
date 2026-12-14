@@ -121,4 +121,4 @@ bash test/smoke_sim_control.sh                 # /sim_control 冒烟回归
 
 ### 宿主入口和急停扩展
 
-`robot.launch.py` 用 `algorithm_mode:=internal|external` 选择首个激活的宿主。ABI v4 的 `direct_refs` 由队列槽持有。流式 TTL 缺省仅用于 command 话题。单宿主 emergency_stop 服务与整机广播均为预留接口，服务须明确报告尚未执行停机。广播 false 不解闩。扩展钩子必须保持驱动使能，按命令资源装配 `hold_position`、`zero_velocity`、`zero_effort` 或 `delegate_to_algorithm`。
+`robot.launch.py` 用 `algorithm_mode:=internal|external` 选择首个激活的宿主。ABI v4 的 `direct_refs` 由队列槽持有。流式 TTL 缺省仅用于 command 话题。单宿主 emergency_stop(true) 与广播 true 触发急停，RT 首拍捕获，锁存期间拒收所有控制命令（原因码 13）。广播 false 不解闩，必须逐宿主 emergency_stop(false) 后再 recover。急停必须保持驱动使能，按命令资源装配 `hold_position`、`zero_velocity`、`zero_effort` 或 `delegate_to_algorithm`。

@@ -24,7 +24,7 @@
 |---|---|---|---|
 | `/<host>/command` | `unistackbot_interface/msg/Command` | 外部算法 → 宿主 | R/V 1；按命令到达。点流无同步回执。 |
 | `/<host>/state` | `unistackbot_interface/msg/ControlState` | 宿主 → 客户端 | R/V 1；墙钟定时器默认 50 Hz，提供最近观测与保护状态。 |
-| `/robot/emergency_stop` | `std_msgs/msg/Bool` | 广播方 → 各订阅宿主 | R/V 10；事件触发，名称由 estop_topic 配置。true 记录请求，false 保留现有标志。 |
+| `/robot/emergency_stop` | `std_msgs/msg/Bool` | 广播方 → 各订阅宿主 | R/V 10；事件触发，名称由 estop_topic 配置。true 触发各宿主急停，false 不撤除、不解闩。 |
 | `/joint_states` | `sensor_msgs/msg/JointState` | joint_state_broadcaster → 客户端、robot_state_publisher | 本机 Humble 标准广播器 R/V 1，随控制更新，仓内 mock 目标 500 Hz；根命名空间下发布关节实测值。 |
 | `/dynamic_joint_states` | `control_msgs/msg/DynamicJointState` | 同一广播器 → 接口监视器 | 本机 R/V 1，与 joint_states 同一更新源；按关节列出接口名和值。两条话题的 QoS 由安装的广播器提供。 |
 | `/ee_state` | `geometry_msgs/msg/PoseStamped` | 可选 EeStateBroadcaster → 末端状态消费者 | R/V 10；publish_hz 默认 50，输出基座到末端的位姿。需装配并激活该广播器。 |
@@ -43,8 +43,8 @@
 |---|---|---|
 | `/<host>/submit_command` | `unistackbot_interface/srv/SubmitCommand` | 客户端 → 宿主；检查身份和 TTL，同步返回准入。 |
 | `/<host>/command_receipt` | `unistackbot_interface/srv/CommandReceipt` | 客户端 → 宿主计划账本；按 request_id 查询。流式伺服一般没有计划回执。 |
-| `/<host>/recover` | `unistackbot_interface/srv/Recover` | 客户端 → 宿主；检查有效反馈，插件受理 Resume 后清保护。运动须发送新目标。 |
-| `/<host>/emergency_stop` | `unistackbot_interface/srv/EmergencyStop` | **预留接口**。enable 记录或清除本宿主请求标志，返回 success=false 及说明。当前不执行制动、驱动 disable 或运动恢复。 |
+| `/<host>/recover` | `unistackbot_interface/srv/Recover` | 客户端 → 宿主；急停仍激活或停位未完成时拒绝。检查有效反馈，插件受理 Resume 并完成急停后重新锚定才清保护。运动须发送新目标。 |
+| `/<host>/emergency_stop` | `unistackbot_interface/srv/EmergencyStop` | enable=true 触发本宿主急停，保持驱动使能。false 仅撤除激活态，仍须 recover。 |
 | `/controller_manager/list_controllers` | `controller_manager_msgs/srv/ListControllers` | 客户端 → CM；查询实例、生命周期状态和 claimed_interfaces。 |
 | `/controller_manager/switch_controllers` | `controller_manager_msgs/srv/SwitchController` | 客户端 → CM；一次请求传 activate_controllers、deactivate_controllers；交接使用 STRICT=2，检查 ok 并复查认领。 |
 | `/sim_control/reset` | `std_srvs/srv/Trigger` | 仿真适配器；重置仿真状态。 |
@@ -118,12 +118,12 @@ Trigger 请求为空，响应含 success、message。mock 自带上述仿真服�
 | mode_epoch | uint64 | 运行时最近输出代次。 |
 | policy_revision、config_digest | uint64、string | 策略版本与配置摘要，当前保留。 |
 | reference_sequence、observation_snapshot_id | 各 uint64 | 参考序号、观测快照编号；当前话题不提供递增计数。 |
-| stop_phase、stop_phase_state | 各 uint8 | 停止阶段及其状态；当前发布器未填充，不能作为急停确认。 |
+| stop_phase、stop_phase_state | 各 uint8 | stop_phase 未填充。stop_phase_state 为 0 未触发、1 捕获中或托管制动中、2 已捕获或托管已保持。 |
 | observation_names、observation_values | string[]、float64[] | 按观测绑定行排列，可有同名多行；单位取该行的 unit。包含非关节传感器。 |
 | observation_valid、observation_stamps_ns | bool[]、uint64[] | 与上述两数组同序；有效位与采样时间 ns。strict 取硬件健康接口，derived_from_host_clock 使用宿主单调时钟。 |
 | joint_positions、joint_velocities、joint_efforts | 各 float64[] | 分别收集 position、velocity、effort 接口行。长度各自由绑定决定；不要用全观测数组下标访问这三组。 |
 | module_telemetry_mask | uint8 | 模块遥测位图，当前保留。 |
-| protection_latched、protection_reason | bool、string | 宿主保护闩及说明；反馈有效后通过 recover 申请恢复。 |
+| protection_latched、protection_reason | bool、string | 运行时保护或急停锁存。原因依次优先报告 emergency_stop_active、emergency_stop_latched、algorithm host protection，无保护时为空。 |
 
 ### PlanFinalState 与 SystemAlert
 
@@ -154,7 +154,7 @@ Trigger 请求为空，响应含 success、message。mock 自带上述仿真服�
 | SubmitCommand | `Command command`，含唯一身份信封 | `uint8 admission` 准入结果；`uint8 reason_code` 拒因；`uint64 module_sequence` 计划模块序号；`bool clears_receipt` 当前保留默认；`uint64 mode_epoch` 代次；`string detail` 说明。 |
 | CommandReceipt | `uint8[16] backend_epoch`，`uint8[16] request_id`；当前查账键为 request_id | `uint8 state` 账本状态；`uint8 admission_reason` 准入拒因；`PlanFinalState final_state` 终态；`string detail` 说明；`builtin_interfaces/Duration completed_age` 完成后经过的时间。当前未填 admission_reason、completed_age；未命中返回 state=6。 |
 | Recover | `uint8[16] session_id`、`uint8[16] request_id`、`string intent`（约定 recover_from_stop、recover_from_fault）；当前服务按运行态与反馈处理 | `bool accepted`、`string reason`；`uint64 mode_epoch` 返回代次；`uint8 checklist_mask`，当前成功时为 1，bit 0 表示有效反馈。 |
-| EmergencyStop | `bool enable` | `bool success` 当前恒 false；`string message` 说明请求已记录、已清除或无待处理请求。 |
+| EmergencyStop | `bool enable` | `bool success` 为 true 表示请求已处理。查看 `string message` 获取激活、撤除或重复撤除说明。停位进度见 state。 |
 | SetJointState | `string[] joint_names` 非空，`float64[] positions` 等长，`float64[] velocities` 等长或为空。位置和速度按关节 SI 单位；空速度按零处理。 | `bool success`、`string message`。mock 拒绝未知、mimic 关节及越界位置。 |
 | SetFeedbackValid | `string[] joint_names`、`bool[] valid` 非空等长，关节名有效且唯一。 | `bool success`、`string message`。mock 将有效位修改送入命令队列。 |
 
@@ -171,7 +171,26 @@ Trigger 请求为空，响应含 success、message。mock 自带上述仿真服�
 | CommandReceipt.state | 0 Pending，1 Queued，2 Accepted-Active，3 Rejected，4 Completed，5 Expired，6 UnknownEpoch |
 | PlanFinalState.error_code | 0 None，1 Planner，2 Controller，3 Stopped，4 Superseded，5 Shutdown |
 
-外部适配器受理 0、6、7、12；内部关节位置适配器受理 0、6、7，单轴 metre 配置额外受理 2。急停预留服务独立于插件 kStop。可选 estop_policies 按去重后的命令资源顺序逐一对齐，词表为 hold_position（保持位置）、zero_velocity（速度归零）、zero_effort（力矩归零）、delegate_to_algorithm（部位专属策略）。这些策略预留供后续实现；宿主当前仅校验配置、记录请求。设计要求保持驱动使能。[契约枚举](../../../unistackbot_algorithm/control/contract_version.hpp) · [宿主转换](../../../unistackbot_controller/algorithm_host/algorithm_host_controller.cpp)
+外部适配器受理 0、6、7、12；内部关节位置适配器受理 0、6、7，单轴 metre 配置额外受理 2。
+
+### 急停与恢复
+
+1. 调用 `/<host>/emergency_stop(enable=true)` 或广播 `/robot/emergency_stop=true`。服务确认请求后，监测 `protection_latched=true`、`protection_reason=emergency_stop_active` 和 `stop_phase_state=2`。阶段 2 表示宿主已锁定参考或插件进入保持态，不能单凭它判断机械运动已完全停止。
+2. 锁存期间，重复触发不会移动停点。宿主丢弃 command 流，submit_command 对所有类型（含 Resume）均返回 `admission=2`、`reason_code=13`、`detail="emergency stop latched"`。广播 false 无效，直接 recover 返回 accepted=false。
+3. 确认允许恢复后，逐宿主调用 `emergency_stop(enable=false)`。原因变为 `emergency_stop_latched`，保持和拒收继续生效。待反馈有效且停位完成，调用 `/<host>/recover`。插件受理 Resume 并重新锚定后，确认 `accepted=true`、保护解除、阶段回到 0，再发送新目标。待机宿主也会收到广播，激活时重新捕获当前位，未恢复前继续拒收命令。
+
+可选 `estop_policies` 按去重后的命令资源顺序配置，每资源一项。省略时按 position、velocity、effort 的优先级选择前三种策略。长度、名称或所需通道不匹配会导致初始化失败。
+
+| 策略 | 所需通道 | 急停输出 |
+| --- | --- | --- |
+| hold_position | position | 首拍锁定实测位，反馈无效时保持上次有限参考 |
+| zero_velocity | velocity | 速度归零 |
+| zero_effort | effort | 力矩归零 |
+| delegate_to_algorithm | 任一 | 保留最后参考，随后仅采用本次 Stop 的制动或保持输出，等待插件进入 Holding |
+
+前三种策略均保持已认领的位置通道，速度和力矩通道全部归零。宿主持续写参考，不调用驱动 disable。
+
+[契约枚举](../../../unistackbot_algorithm/control/contract_version.hpp) · [宿主转换](../../../unistackbot_controller/algorithm_host/algorithm_host_controller.cpp)
 
 ## 机型清单 unistackbot.robot/1
 
@@ -219,4 +238,4 @@ ros2 launch unistackbot_bringup robot.launch.py config:=/tmp/lab_robot.yaml
 
 旧关节控制链使用 JointCommand；笛卡尔链使用 CartesianControl、CartesianMotionStatus。RobotStatus、MotorStatus、CollisionStatus、WrenchStatus、WheelTwist、PlanStatus 和 MotorInhibitPolicy 属于旧链或产品兼容消息。规划 Action 为 JointPlan、CartesianPlan、CartesianPlanOffset。接入统一宿主请使用上文的 Command、ControlState 和计划回执。[消息目录](../../../unistackbot_interface/msg) · [Action 定义](../../../unistackbot_interface/action)
 
-mos_compat 的 SDK 服务有 `/sdk/set_control_mode`、`/sdk/emergency_stop`、`/sdk/set_tcp_offset`、`/sdk/lookup_transform`、`/sdk/lookup_current_transform`、`/sdk/transform_pose`、`/sdk/transform_current_pose`、`/sdk/set_motor_inhibit_policy`、`/sdk/get_motor_inhibit_policy`。同前缀下还有 status 和各部位命令话题；这些端点由兼容节点装配，宿主自己的 emergency_stop 保留本文所述预留语义。[兼容节点注册](../../../unistackbot_products/mos_compat/include/mos_compat/mos_compat_node.hpp)
+mos_compat 的 SDK 服务有 `/sdk/set_control_mode`、`/sdk/emergency_stop`、`/sdk/set_tcp_offset`、`/sdk/lookup_transform`、`/sdk/lookup_current_transform`、`/sdk/transform_pose`、`/sdk/transform_current_pose`、`/sdk/set_motor_inhibit_policy`、`/sdk/get_motor_inhibit_policy`。同前缀下还有 status 和各部位命令话题；这些端点由兼容节点装配，宿主自己的 emergency_stop 按本文的两步恢复流程处理。[兼容节点注册](../../../unistackbot_products/mos_compat/include/mos_compat/mos_compat_node.hpp)

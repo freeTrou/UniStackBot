@@ -163,10 +163,12 @@ ros2 run unistackbot_demo demo_external_algorithm.py --host piper_external_host 
 | `/<host>/state` | `observation_values` 与名称、有效位和时间戳按绑定行对齐，发布频率默认 50 Hz，最高 500 Hz |
 | `/<host>/command` | 外部适配器受理 `cmd_type=12` 及命名 `direct_refs`。断流默认 0.25 秒后保持最后位置参考，速度、力矩参考归零 |
 | `/<host>/submit_command` | 事务请求须携带身份、单调时间戳及有效期 |
-| `/<host>/emergency_stop` 服务 | 预留钩子仅记录请求，返回 `success=false` 及预留说明。调用不会制动，也不会切断驱动使能 |
-| `/robot/emergency_stop` 话题 | `true` 记录整机请求，`false` 不解闩。逐资源策略为后续实现预留 |
+| `/<host>/emergency_stop` 服务 | `enable=true` 触发逐资源急停，保持驱动使能。手臂默认在下一控制周期锁定实测位 |
+| `/robot/emergency_stop` 话题 | `true` 触发各订阅宿主急停，`false` 不解闩 |
 
-`bash test/verify_unified_access.sh` 可复测外部断流、预留接口和 Piper 内外宿主的双向热切。
+锁存期间宿主拒收全部控制命令（原因码 13）。确认现场允许恢复后，逐宿主调用 `emergency_stop(enable=false)`，再调用 `recover`。只有恢复成功后才能发送新目标。详见[急停与恢复](docs/architecture/interfaces/external_ros_api.md#急停与恢复)。
+
+`bash test/verify_unified_access.sh` 可复测外部断流、急停恢复和 Piper 内外宿主的双向热切。`bash test/verify_real_estop_loopback.sh` 使用本机 UDP 模拟板检查六轴使能位及停位。
 
 ## 包导航
 

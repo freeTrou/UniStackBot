@@ -11,6 +11,7 @@
 | P2-A2 Sim2Real 同构与双闭环 | [Codex P2-A2 任务单](codex_p2a2_sim2real_parity_and_demos_task.md) | 升级 `SimControlHardware` 健康/多通道/延迟失鲜注入，落地 `robot.launch.py` 与 `piper` Sim2Real + `stationlite` 分开/合一热切闭环（已通过审核） |
 | P2-B + P3 最终收口 | [Codex P2-B + P3 任务单](codex_p2b_p3_final_convergence_task.md) | 补齐 `RobotSystem` 三主站注册与硬件单测、增强 `rt_tune`/`ulog` 并新增 `rt_stats`/`rt_filter`、升级 MCAP 录制与开发者主文档（已通过审核） |
 | P4 统一入口与内外算法接入 | [Codex P4 任务单](codex_p4_unified_entrypoint_and_algorithm_access_task.md) | 唯一入口 `robot.launch.py`、ABI v4 + `InterfaceReference.msg` + `observation_values`、`external_algorithm_adapter`、整机/单宿主急停预留接口与内外热切（已通过审核） |
-| P5 配置标准化与对外接口总文档 | [Codex P5 任务单](codex_p5_config_schema_and_external_api_doc_task.md) | 落地 `robots/<robot>/robot.yaml` 分层配置（覆盖 piper/stationlite/arm7_test 与外部 `config:=`）、消除 `robot.launch.py` 机型硬编码，并整理权威 [对外 ROS 接口手册](../interfaces/external_ros_api.md)（待审核） |
+| P5 配置标准化与对外接口总文档 | [Codex P5 任务单](codex_p5_config_schema_and_external_api_doc_task.md) | 落地 `robots/<robot>/robot.yaml` 分层配置（覆盖 piper/stationlite/arm7_test 与外部 `config:=`）、消除 `robot.launch.py` 机型硬编码，并整理权威 [对外 ROS 接口手册](../interfaces/external_ros_api.md)（已通过审核） |
+| P6 急停执行与真机环回闭环 | [Codex P6 任务单](codex_p6_estop_execution_and_real_loopback_task.md) | 落地 `AlgorithmHost` 逐资源不断使能急停执行（手臂停当前位拒收新控 + 两步恢复）与 `RobotSystem` UDP 环回 `backend:=real` 端到端闭环验收（待独立审核） |
 
 旧迁仓方案、执行状态及双终端任务单见 [RC-00R 历史归档](../history/2026-11-06_rc00r_migration_plans/)。
