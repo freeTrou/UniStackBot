@@ -1,0 +1,58 @@
+schema: unistackbot.robot/1
+robot: stationlite
+description:
+  sim: package://unistackbot_description/arms/stationlite/urdf/stationlite.urdf.xacro
+  real: ''
+controllers_file: controllers.yaml
+modes:
+  single:
+    internal:
+      active:
+      - dual_arm_host
+      inactive:
+      - left_arm_host
+      - right_arm_host
+    external:
+      active:
+      - dual_arm_host
+      inactive:
+      - left_arm_host
+      - right_arm_host
+      overrides:
+        dual_arm_host:
+          algorithm: external_algorithm_adapter
+          private_config_path: external_algorithm.yaml
+        left_arm_host:
+          algorithm: external_algorithm_adapter
+          private_config_path: external_algorithm.yaml
+        right_arm_host:
+          algorithm: external_algorithm_adapter
+          private_config_path: external_algorithm.yaml
+  split:
+    internal:
+      active:
+      - left_arm_host
+      - right_arm_host
+      inactive:
+      - dual_arm_host
+    external:
+      active:
+      - left_arm_host
+      - right_arm_host
+      inactive:
+      - dual_arm_host
+      overrides:
+        left_arm_host:
+          algorithm: external_algorithm_adapter
+          private_config_path: external_algorithm.yaml
+        right_arm_host:
+          algorithm: external_algorithm_adapter
+          private_config_path: external_algorithm.yaml
+        dual_arm_host:
+          algorithm: external_algorithm_adapter
+          private_config_path: external_algorithm.yaml
+runtime:
+  default_backend: mock
+  update_rate_hz: 500
+  state_publish_rate_hz: 50.0
+  estop_topic: /robot/emergency_stop

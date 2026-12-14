@@ -12,7 +12,7 @@ controller_manager:
 piper_host:
   ros__parameters:
     algorithm: joint_position_adapter
-    private_config_path: piper_joint_algorithm.yaml
+    private_config_path: joint_algorithm.yaml
     dt_s: 0.002
     command_resources:
     - joint1
@@ -71,7 +71,7 @@ piper_host:
 piper_external_host:
   ros__parameters:
     algorithm: external_algorithm_adapter
-    private_config_path: piper_external_algorithm.yaml
+    private_config_path: external_algorithm.yaml
     dt_s: 0.002
     command_resources:
     - joint1

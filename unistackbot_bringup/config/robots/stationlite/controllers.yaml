@@ -14,7 +14,7 @@ controller_manager:
 left_arm_host:
   ros__parameters:
     algorithm: joint_position_adapter
-    private_config_path: stationlite_left_algorithm.yaml
+    private_config_path: left_algorithm.yaml
     dt_s: 0.002
     command_resources:
     - left_joint1
@@ -66,7 +66,7 @@ left_arm_host:
 right_arm_host:
   ros__parameters:
     algorithm: joint_position_adapter
-    private_config_path: stationlite_right_algorithm.yaml
+    private_config_path: right_algorithm.yaml
     dt_s: 0.002
     command_resources:
     - right_joint1
@@ -118,7 +118,7 @@ right_arm_host:
 dual_arm_host:
   ros__parameters:
     algorithm: joint_position_adapter
-    private_config_path: stationlite_dual_algorithm.yaml
+    private_config_path: dual_algorithm.yaml
     dt_s: 0.002
     command_resources:
     - left_joint1
