@@ -9,3 +9,6 @@
 
 PLUGINLIB_EXPORT_CLASS(unistackbot_algorithm::JointPositionAdapter,
 	unistackbot_algorithm::ControlAlgorithm)
+
+#include "external_algorithm_adapter.hpp"
+PLUGINLIB_EXPORT_CLASS(unistackbot_algorithm::ExternalAlgorithmAdapter, unistackbot_algorithm::ControlAlgorithm)
