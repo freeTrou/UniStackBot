@@ -35,6 +35,8 @@ int main(int argc, char ** argv) {
 	cfg.dt_s = .002;
 	cfg.abi_version = kAlgorithmAbiVersion;
 	cfg.command_resources = {names,60};
+	std::vector<std::uint8_t> masks(60, 7);
+	cfg.command_channel_masks = {masks.data(), masks.size()};
 	cfg.observation_bindings = {rows.data(),60};
 	std::snprintf(cfg.private_config_path,sizeof(cfg.private_config_path),"%s",argv[1]);
 	assert(plugin.configure(cfg).code == Status::kOk);
@@ -82,5 +84,11 @@ int main(int argc, char ** argv) {
 	assert(plugin.submit(resume,in.observation).kind == AdmissionKind::kAccepted);
 	assert(plugin.submit(cmd,in.observation).kind == AdmissionKind::kAccepted);
 	assert(allocations == before);
+	masks.back() = kChannelMaskPosition;
+	assert(plugin.configure(cfg).capabilities.rt_safe);
+	assert(plugin.activate(in.observation).module_initialized);
+	assert(plugin.submit(cmd, in.observation).kind == AdmissionKind::kRejected);
+	cmd.direct_refs.count = 178;
+	assert(plugin.submit(cmd, in.observation).kind == AdmissionKind::kAccepted);
 	std::puts("PASS 60 axes, 180 channels, allocation-free submit/step, finite inputs, clamps, watchdog, stale latch and recovery");
 }

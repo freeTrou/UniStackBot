@@ -9,6 +9,7 @@
 ```cpp
 #pragma once
 #include <cmath>
+#include <initializer_list>
 #include <cstring>
 #include "unistackbot_algorithm/control/algorithm.hpp"
 
@@ -19,12 +20,18 @@ public:
     api::ConfigureResult configure(const api::AlgorithmConfig &c) override {
         api::ConfigureResult result{};
         if (c.abi_version != api::kAlgorithmAbiVersion || c.command_resources.count != 1 ||
-            !c.command_resources.data || !c.observation_bindings.count || !c.observation_bindings.data ||
+            !c.command_resources.data || c.command_channel_masks.count != 1 ||
+            !c.command_channel_masks.data || !(c.command_channel_masks[0] & api::kChannelMaskPosition) ||
+            !c.observation_bindings.count || !c.observation_bindings.data ||
             c.observation_bindings[0].kind != api::FieldKind::kPosition ||
             std::strncmp(c.command_resources[0], c.observation_bindings[0].resource,
                          api::kMaxResourceName) != 0) {
             result.code = api::Status::kInvalid;
         }
+        result.capabilities.rt_safe = true;
+        result.capabilities.semantic_version = api::kAlgorithmAbiVersion;
+        for (auto cmd : {api::CommandType::kStop, api::CommandType::kResume})
+            result.capabilities.supports[static_cast<std::size_t>(cmd)] = true;
         return result;
     }
     api::ActivateResult activate(const api::ObservationView &v) override {
@@ -38,7 +45,9 @@ public:
         result.module_initialized = true;
         return result;
     }
-    api::Admission submit(const api::AlgorithmCommand &, const api::ObservationView &) override {
+    api::Admission submit(const api::AlgorithmCommand &cmd, const api::ObservationView &) override {
+        if (cmd.type == api::CommandType::kStop || cmd.type == api::CommandType::kResume)
+            return {api::AdmissionKind::kAccepted, api::AdmissionReason::kNone, 0, false};
         return {api::AdmissionKind::kRejected, api::AdmissionReason::kUnsupportedCmd, 0, false};
     }
     api::StepResult step(const api::CycleInput &in, api::CycleOutput &out) override {
@@ -60,7 +69,30 @@ private:
 }
 ```
 
-ABI v4 的 `Span<T>` 由指针和元素数构成；`MutableSpan<T>` 另有容量。输入缓冲只在本次调用内有效。周期输出由宿主预分配，先检查 capacity，再填元素并写实际 count。需要长期保存的配置在 configure 阶段复制。能力声明返回的视图须由插件持有至停用。step 中避免分配、扩容、阻塞和保存槽指针。
+ABI v5 的 `Span<T>` 由指针和元素数构成；`MutableSpan<T>` 另有容量。输入缓冲只在本次调用内有效。周期输出由宿主预分配，先检查 capacity，再填元素并写实际 count。需要长期保存的配置在 configure 阶段复制。能力声明返回的视图须由插件持有至停用。step 中避免分配、扩容、阻塞和保存槽指针。
+
+### ABI v5 的输入与实时承诺
+
+旧插件需要用 v5 头文件重新编译。基类位于内联命名空间 `abi_v5`。不要缓存宿主传入的临时视图，配置时复制所需字段。
+
+| 字段 | 含义 |
+|---|---|
+| `AlgorithmCapabilities::rt_safe` | 默认 false。声明 true 前须验证 activate、submit、step 的最坏路径，包括故障和恢复 |
+| `AlgorithmConfig::command_channel_masks` | 与去重后的 command_resources 等长。位置、速度、力矩分别占位 0、1、2，组合值 7 表示三通道 |
+| `ObservationBinding::interface_name` | 实际接口名，如 position、angular_velocity.x。与 resource 合成完整路径 |
+| `CycleInput::actual_dt_s` | 相邻两次执行起点的单调时钟间隔，首拍或间隔非正时回退到 dt_s |
+| `CycleInput::step_deadline_ns` | 周期起点加预算的绝对单调时间，单位 ns。0 表示无预算 |
+| `CycleInput::mode_epoch` | 上一有效输出的 output_epoch，初始为 0 |
+
+默认 `async_worker` 由工作线程串行调用插件。`inline_rt` 在控制更新线程中直接执行当前观测，返回的参考在同一次 update 写入。只有 configure 可动态分配。实时插件在 activate（含恢复重锚）、submit、step 中禁止堆分配、等待互斥锁、日志和阻塞 I/O。规划命令依赖带锁账本，内联模式拒绝此类请求。时限在调用返回后检查，不能抢占卡死的插件。
+
+| kStop 握手阶段 | state | output_class | 要求 |
+|---|---|---|---|
+| 正在制动 | kStopping | kBraking | 丢弃旧目标，逐拍输出制动参考 |
+| 已稳定 | kHolding | kHolding | 保持安全参考，已静止的算法可以直接进入此阶段 |
+| 恢复 | 由新锚点决定 | 按新状态填写 | 接受对应代次的 kResume 后，activate 从最新有效实测值重锚，不重放旧目标 |
+
+选择 `delegate_to_algorithm` 时，宿主只采纳匹配停止代次的非普通输出。上面的 Hold 示例只适合固定位置演示，不提供动态制动。预算、连续阈值、告警与锁存见[宿主执行模式](../architecture/interfaces/external_ros_api.md#执行模式与超时保护)。
 
 ## 2. 独立检查锚点和容量
 
@@ -75,10 +107,13 @@ int main() {
     ResourceName names[] = {"axis"};
     ObservationBinding binding{};
     std::strcpy(binding.resource, "axis");
+    std::strcpy(binding.interface_name, "position");
     binding.kind = FieldKind::kPosition;
     AlgorithmConfig config{};
     config.abi_version = kAlgorithmAbiVersion;
     config.command_resources = {names, 1};
+    const std::uint8_t mask = kChannelMaskPosition;
+    config.command_channel_masks = {&mask, 1};
     config.observation_bindings = {&binding, 1};
     assert(plugin.configure(config).code == Status::kOk);
     ObservationField field{0.25, true, true, 1, 1};
@@ -95,6 +130,8 @@ int main() {
     assert(plugin.deactivate({}).threads_stopped);
 }
 ```
+
+如需在纯 C++ 进程内测试运行时，将 common、algorithm 和 controller 的安装前缀加入 CMAKE_PREFIX_PATH。使用 `find_package(unistackbot_algorithm_runtime CONFIG REQUIRED)`，链接 `unistackbot_controller::unistackbot_algorithm_runtime` 并包含 `runtime/runtime_context.hpp`。通过 configureOwned 注入插件，或通过 configureDirect 移交裸指针所有权。内联调用返回的输出视图只在下次调用或停用前有效。参考[独立运行时测试](../../unistackbot_controller/algorithm_host/test/test_standalone.cpp)。
 
 ## 3. 注册并装配
 
@@ -158,7 +195,7 @@ axis_host:
 
 ## 通过外部进程提供参考
 
-`external_algorithm_adapter` 在宿主内将 ROS 名称解析后的参考交给 ABI v4。外部节点订阅 `/<host>/state`，按观测绑定行读取 `observation_values`、有效位和时间戳。一个资源可以有多行，须按配置辨别位置、速度及传感器分量。
+`external_algorithm_adapter` 在宿主内将 ROS 名称解析后的参考交给 ABI v5。外部节点订阅 `/<host>/state`，按观测绑定行读取 `observation_values`、有效位和时间戳。一个资源可以有多行，须按配置辨别位置、速度及传感器分量。
 
 向 `/<host>/command` 发布类型 12。每个 `direct_refs` 元素包含资源名、通道（0 位置、1 速度、2 力矩）、标量元素号 0、有限值及 `feedforward` 标志。同一帧每个接口只能出现一次。反馈和前馈参考都受相同的幅值与步长约束。配置在 `joints.<resource>` 下声明 `min_pos`、`max_pos`、`max_vel`、`max_effort` 和 `max_step_delta`。随仓 Piper 示例认领位置接口，力矩限值为零。
 

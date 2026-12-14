@@ -19,7 +19,9 @@ public:
 	~StressPlugin() override { probe_.destroyed.store(true); }
 	ConfigureResult configure(const AlgorithmConfig & config) override {
 		assert(config.command_resources.count == 60 && config.observation_bindings.count == 181);
-		return {};
+		ConfigureResult result{};
+		result.capabilities.rt_safe = true;
+		return result;
 	}
 	ActivateResult activate(const ObservationView & obs) override {
 		assert(obs.fields.count == 181);
@@ -86,6 +88,8 @@ int main()
 	AlgorithmConfig cfg{};
 	cfg.abi_version = kAlgorithmAbiVersion;
 	cfg.command_resources = {resources, 60};
+	static const std::vector<std::uint8_t> masks(60, 7);
+	cfg.command_channel_masks = {masks.data(), masks.size()};
 	cfg.observation_bindings = {bindings, 181};
 	cfg.dt_s = .0001;
 	RuntimeCapacityConfig cap;
@@ -164,5 +168,40 @@ int main()
 	probe.block.store(false);
 	stop.phase_deadline_ns = 1000000000;
 	assert(runtime.deactivate(stop, why) && probe.destroyed.load());
+	// Block the inline caller and drain concurrently. Timeout must preserve
+	// ownership, reject another caller and permit a later retry.
+	cap.execution_mode = ExecutionMode::kInlineRt;
+	cap.command_queue_depth = 1;
+	probe.entered = probe.destroyed = probe.overflow = false;
+	assert(runtime.configureDirect(new StressPlugin(probe), cfg, why, cap));
+	auto & initial = runtime.observationSlot();
+	initial.meta = {};
+	initial.meta.fields = {initial.fields.data(), initial.fields.size()};
+	std::fill(initial.fields.begin(), initial.fields.end(), ObservationField{});
+	assert(runtime.activate(initial.meta, why));
+	AlgorithmCommand expired{};
+	expired.generated_ns = 1;
+	AdmissionMailbox receipt;
+	const auto ticket = runtime.submitAsync(expired);
+	assert(ticket && !runtime.waitAdmission(ticket, 0, receipt));
+	assert(!runtime.submitAsync(expired));
+	assert(runtime.rtStepInline(initial.meta, discarded));
+	const auto next = runtime.submitAsync(expired);
+	assert(next && runtime.rtStepInline(initial.meta, discarded));
+	assert(runtime.waitAdmission(next, 1, receipt) && receipt.admission.reason == AdmissionReason::kExpired);
+	probe.block = true;
+	std::thread caller([&] {
+		CycleOutput result{};
+		assert(runtime.rtStepInline(initial.meta, result));
+	});
+	while (!probe.entered.load()) std::this_thread::yield();
+	stop.phase_deadline_ns = 0;
+	assert(!runtime.deactivate(stop, why) && !probe.destroyed.load());
+	assert(!runtime.rtStepInline(initial.meta, discarded));
+	probe.block = false;
+	caller.join();
+	stop.phase_deadline_ns = 1000000000;
+	assert(runtime.deactivate(stop, why) && probe.destroyed.load());
+	std::puts("PASS inline timeout, late receipt reuse and drain ownership");
 	std::printf("PASS 60 axes, 181 observations, 180 refs, 500 admissions, %zu frames, overflow and timeout ownership\n", frames);
 }

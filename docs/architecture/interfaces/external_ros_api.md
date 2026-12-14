@@ -10,6 +10,7 @@
 | `config` | 空。显式配置文件优先于 robot，支持本地路径及 package URI。两者都省略时列出可用机型。 |
 | `backend` | 空时读 runtime.default_backend，再缺省为 mock。可选 mock、mujoco、gz、real，具体能力取决于模型与已装硬件插件。 |
 | `mode` | single，可选 split。须在机型模式矩阵中定义。 |
+| `execution_mode` | 可选 async_worker 或 inline_rt。省略时沿用各宿主配置，显式传入时覆盖本次全部活跃和待命宿主。 |
 | `algorithm_mode` | internal，可选 external。与 mode 共同选择 active、inactive 及宿主参数。 |
 | `algorithm` | 空时保留配置值；显式值覆盖当前 active 宿主的 pluginlib 名。 |
 | `state_publish_rate_hz` | 空时取配置，宿主缺省 50 Hz。范围 (0, 500]，作用于选中模式的所有宿主。 |
@@ -125,7 +126,7 @@ Trigger 请求为空，响应含 success、message。mock 自带上述仿真服�
 | observation_valid、observation_stamps_ns | bool[]、uint64[] | 与上述两数组同序；有效位与采样时间 ns。strict 取硬件健康接口，derived_from_host_clock 使用宿主单调时钟。 |
 | joint_positions、joint_velocities、joint_efforts | 各 float64[] | 分别收集 position、velocity、effort 接口行。长度各自由绑定决定；不要用全观测数组下标访问这三组。 |
 | module_telemetry_mask | uint8 | 模块遥测位图，当前保留。 |
-| protection_latched、protection_reason | bool、string | 运行时保护或急停锁存。原因依次优先报告 emergency_stop_active、emergency_stop_latched、algorithm host protection，无保护时为空。 |
+| protection_latched、protection_reason | bool、string | 运行时保护或急停锁存。原因依次优先报告 emergency_stop_active、emergency_stop_latched、inline_rt_overrun、algorithm host protection，无保护时为空。 |
 
 ### PlanFinalState 与 SystemAlert
 
@@ -204,6 +205,32 @@ ros2 topic echo /supervisor/alerts --once
 
 外部适配器受理 0、6、7、12；内部关节位置适配器受理 0、6、7，单轴 metre 配置额外受理 2。
 
+### 执行模式与超时保护
+
+```bash
+ros2 launch unistackbot_bringup robot.launch.py robot:=piper backend:=mock execution_mode:=inline_rt use_supervisor:=true
+```
+
+下列字段可写在 controllers.yaml 的宿主参数、robot.yaml 的 runtime 或模式 overrides 中，后者优先。显式 execution_mode 启动参数优先级最高。algorithm_mode 决定插件组合，execution_mode 决定在哪个线程步进。
+
+| 参数 | 默认值 | 约束与行为 |
+|---|---|---|
+| execution_mode | async_worker | async_worker 用独立线程交换最新快照。inline_rt 在同一次 update 读取观测并写入参考，只接受 rt_safe 为真的插件 |
+| inline_rt_budget_us | 0 | 非负整数，0 关闭超时检查。正数设置单拍预算，单位 µs |
+| inline_rt_max_consecutive_overruns | 3 | 正整数。一次未超时即清空连续计数 |
+| inline_rt_overrun_policy | latch_hold | warn_only 仅计数告警。latch_hold 达阈值后锁存保护 |
+
+内联每拍测量命令消费和插件步进耗时。超时先累计次数，再由非实时状态发布回调限流告警。连续超限且策略为 latch_hold 时，当拍拦截迟到输出，按资源保持实测位置、归零速度和力矩，保持驱动使能。委托资源先执行静态保持，再接收匹配停止代次的制动输出。状态报告 `inline_rt_overrun`，启用飞行记录时自动触发 `protection_latched`。命令被拒，原因码 13。确认反馈有效、保持完成后调用 recover 清锁并重锚。若同时有急停，先按下文解除急停。超时检测依赖插件返回，不能中断未返回的调用。
+
+| ABI v5 字段 | 语义 |
+|---|---|
+| AlgorithmCapabilities.rt_safe | 默认 false。实时插件仅在 configure 分配，恢复重锚也必须符合实时约束 |
+| AlgorithmConfig.command_channel_masks | 按资源逐项编码，位置为 1、速度为 2、力矩为 4，可按位组合 |
+| ObservationBinding.interface_name | 与资源名配对的原始接口名，可区分传感器分量 |
+| CycleInput.actual_dt_s、step_deadline_ns、mode_epoch | 实测周期间隔（秒）、绝对单调截止时间（纳秒，0 表示未设置）、上一有效输出代次 |
+
+插件收到 kStop 后须报告 kStopping / kBraking，稳定后报告 kHolding / kHolding。已静止可直接保持。详见[插件握手表](../../guides/writing_control_algorithm_plugin.md#abi-v5-的输入与实时承诺)。内联模式不支持需要规划账本的命令。
+
 ### RT 飞行记录
 
 每个宿主独立记录，默认关闭。可在 `controllers.yaml` 的宿主参数中配置，也可以将下列字段并入 `robot.yaml` 的 `runtime`。配置按字段合并，公共 runtime 覆盖控制器参数，所选模式中的宿主 overrides 优先级最高。
@@ -230,7 +257,7 @@ runtime:
 ros2 service call /piper_host/dump_flight_recorder std_srvs/srv/Trigger '{}'
 ```
 
-采样跟随控制器管理器的 update 周期，与状态发布频率独立。500 Hz 时上例的后置窗口为 300 ms，1 kHz 时为 150 ms。急停和普通保护分别在前沿自动抓取 `emergency_stop`、`protection_latched`。手动请求标记为 `manual`，无后置窗口。前一个请求正在收集后置帧或写盘时，新请求会被拒绝并计入 `dropped_dumps`。调用超时不会取消已提交的请求。停用时会完成已冻结的文件，尚未录满的后置窗口不生成文件。
+内联时 `exec_ns` 记录该拍同步运行时执行耗时，异步时记录宿主 update 到采样点的耗时。采样跟随控制器管理器的 update 周期，与状态发布频率独立。500 Hz 时上例的后置窗口为 300 ms，1 kHz 时为 150 ms。急停和普通保护分别在前沿自动抓取 `emergency_stop`、`protection_latched`。手动请求标记为 `manual`，无后置窗口。前一个请求正在收集后置帧或写盘时，新请求会被拒绝并计入 `dropped_dumps`。调用超时不会取消已提交的请求。停用时会完成已冻结的文件，尚未录满的后置窗口不生成文件。
 
 每次翻转后从空环继续采样。文件只保留本环最近的 capacity 帧，刚启动或刚翻转时前置历史可能不足一整环。文件内 `/<host>/rt_flight` 仅为 MCAP 通道，宿主不为此发布 ROS 话题。回读方法见[工具说明](../../../unistackbot_tool/README.md)。
 

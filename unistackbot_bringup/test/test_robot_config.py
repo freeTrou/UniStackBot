@@ -72,6 +72,26 @@ class RobotConfigTest(unittest.TestCase):
         self.assertEqual(cfg.model, model)
         self.assertEqual(cfg.backend, 'mock')
 
+    def test_execution(self):
+        runtime = self.spec['runtime']
+        runtime.update(execution_mode='inline_rt', inline_rt_budget_us=400,
+                       inline_rt_overrun_policy='warn_only', inline_rt_max_consecutive_overruns=5)
+        overrides = self.spec['modes']['single']['internal'].setdefault('overrides', {})
+        overrides['piper_host'] = dict(inline_rt_budget_us=500)
+        params = self.external().controllers['piper_host']['ros__parameters']
+        self.assertEqual(params['execution_mode'], 'inline_rt')
+        self.assertEqual(params['inline_rt_budget_us'], 500)
+        self.assertEqual(params['inline_rt_overrun_policy'], 'warn_only')
+        self.assertEqual(params['inline_rt_max_consecutive_overruns'], 5)
+        cfg = self.external(execution_mode='async_worker')
+        self.assertEqual(cfg.controllers['piper_host']['ros__parameters']['execution_mode'], 'async_worker')
+        for key, bad in [('execution_mode', 'inline'), ('inline_rt_overrun_policy', 'ignore'),
+                         ('inline_rt_budget_us', -1), ('inline_rt_budget_us', True),
+                         ('inline_rt_max_consecutive_overruns', 0)]:
+            overrides['piper_host'] = {key: bad}
+            with self.assertRaisesRegex(ValueError, key):
+                self.external()
+
     def test_supervisor(self):
         self.assertFalse(self.external().use_supervisor)
         self.assertTrue(self.external(use_supervisor='true').use_supervisor)

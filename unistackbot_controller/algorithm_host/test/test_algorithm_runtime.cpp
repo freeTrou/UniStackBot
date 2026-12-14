@@ -55,6 +55,8 @@ AlgorithmConfig makeConfig(const char * urdf, const char * yaml)
 	static ObservationBinding bindings[16];
 	static EndEffectorBinding frames[2];
 	c.command_resources = {names, 14};
+	static const std::vector<std::uint8_t> masks(14, 1);
+	c.command_channel_masks = {masks.data(), masks.size()};
 	for (int i = 0; i < 14; ++i)
 	{
 		std::snprintf(names[i], unistackbot_algorithm::kMaxResourceName, "%s",

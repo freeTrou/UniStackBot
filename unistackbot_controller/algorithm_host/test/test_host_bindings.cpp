@@ -3,6 +3,8 @@
 #include <cassert>
 #include <cstdio>
 #include <limits>
+#include <filesystem>
+#include <cstdlib>
 
 using controller_interface::CallbackReturn;
 using controller_interface::return_type;
@@ -16,6 +18,7 @@ void exercise(const std::string & mode, bool provide_health = false)
 	CommandInterface effort("axis", "effort", &commands[2]);
 	CommandInterface pos("axis", "position", &commands[0]);
 	CommandInterface velocity("axis", "velocity", &commands[1]);
+	StateInterface roll("imu", "angular_velocity.x", &imu);
 	StateInterface spin("imu", "angular_velocity.z", &imu);
 	StateInterface angle("axis", "position", &position);
 	double valid = 1, stamp = 1.5;
@@ -30,10 +33,10 @@ void exercise(const std::string & mode, bool provide_health = false)
 		rclcpp::Parameter("state_publish_rate_hz", 200.),
 		rclcpp::Parameter("command_bindings.resource", Names{"axis","axis","axis"}),
 		rclcpp::Parameter("command_bindings.channel", Names{"position","velocity","effort"}),
-		rclcpp::Parameter("observation_bindings.resource", Names{"axis","imu"}),
-		rclcpp::Parameter("observation_bindings.kind", Names{"position","velocity"}),
-		rclcpp::Parameter("observation_bindings.unit", Names{"rad","rad_per_s"}),
-		rclcpp::Parameter("observation_bindings.interface", Names{"","angular_velocity.z"})});
+		rclcpp::Parameter("observation_bindings.resource", Names{"axis","imu","imu"}),
+		rclcpp::Parameter("observation_bindings.kind", Names{"position","velocity","velocity"}),
+		rclcpp::Parameter("observation_bindings.unit", Names{"rad","rad_per_s","rad_per_s"}),
+		rclcpp::Parameter("observation_bindings.interface", Names{"","angular_velocity.z","angular_velocity.x"})});
 	assert(host.init("binding_probe", "", options) == return_type::OK);
 	rclcpp_lifecycle::State state;
 	const auto configured = host.on_configure(state);
@@ -46,16 +49,17 @@ void exercise(const std::string & mode, bool provide_health = false)
 	for (auto * handle : {&effort, &pos, &velocity}) outputs.emplace_back(*handle);
 	std::vector<LoanedStateInterface> inputs;
 	inputs.emplace_back(spin);
+	inputs.emplace_back(roll);
 	inputs.emplace_back(angle);
 	if (provide_health)
 		for (auto * handle : {&axis_stamp, &imu_valid, &axis_valid, &imu_stamp}) inputs.emplace_back(*handle);
 	host.assign_interfaces(std::move(outputs), std::move(inputs));
 	const auto activated = host.on_activate(state);
 	if (mode == "strict" && !provide_health) {
-		assert(states.size() == 6 && activated == CallbackReturn::ERROR);
+		assert(states.size() == 7 && activated == CallbackReturn::ERROR);
 		return;
 	}
-	assert(states.size() == (provide_health ? 6u : 2u) && activated == CallbackReturn::SUCCESS);
+	assert(states.size() == (provide_health ? 7u : 3u) && activated == CallbackReturn::SUCCESS);
 	const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
 	auto update = [&] {
 		assert(std::chrono::steady_clock::now() < deadline);
@@ -70,8 +74,8 @@ void exercise(const std::string & mode, bool provide_health = false)
 	using State = unistackbot_interface::msg::ControlState;
 	auto sub = observer->create_subscription<State>("/binding_probe/state", 1,
 		[&](State::SharedPtr msg) {
-			assert((msg->observation_values == std::vector<double>{position, imu}));
-			assert(msg->observation_names == Names({"axis","imu"}) && msg->observation_valid[1]);
+			assert((msg->observation_values == std::vector<double>{position, imu, imu}));
+			assert(msg->observation_names == Names({"axis","imu","imu"}) && msg->observation_valid[1]);
 			++samples;
 		});
 	rclcpp::executors::SingleThreadedExecutor executor;
@@ -87,13 +91,25 @@ void exercise(const std::string & mode, bool provide_health = false)
 	assert(commands[0] == 7 && commands[1] == 8 && commands[2] == 9);
 	assert(host.on_deactivate(state) == CallbackReturn::SUCCESS);
 }
-void checkPolicyAndRate(double hz, Names policies, bool valid)
+void checkPolicyAndRate(double hz, Names policies, bool valid,
+	const std::string & profile = "probe", const std::string & policy = "latch_hold")
 {
+	const bool record = profile == "watchdog" && policy == "latch_hold";
+	char folder[] = "/tmp/inline-hold-XXXXXX";
+	if (record) assert(mkdtemp(folder));
 	unistackbot_controller::AlgorithmHost host;
 	rclcpp::NodeOptions options;
 	options.automatically_declare_parameters_from_overrides(true);
 	options.parameter_overrides({
-		rclcpp::Parameter("algorithm", "host_probe"), rclcpp::Parameter("private_config_path", "probe"),
+		rclcpp::Parameter("algorithm", "host_probe"), rclcpp::Parameter("private_config_path", profile),
+		rclcpp::Parameter("execution_mode", profile == "probe" ? "async_worker" : "inline_rt"),
+		rclcpp::Parameter("inline_rt_budget_us", 1000),
+		rclcpp::Parameter("flight_recorder.enabled", record),
+		rclcpp::Parameter("flight_recorder.output_dir", std::string(folder)),
+		rclcpp::Parameter("flight_recorder.capacity", 128),
+		rclcpp::Parameter("flight_recorder.post_trigger_frames", 1),
+		rclcpp::Parameter("inline_rt_max_consecutive_overruns", 3),
+		rclcpp::Parameter("inline_rt_overrun_policy", policy),
 		rclcpp::Parameter("command_bindings.resource", Names{"arm", "wheel", "wrist", "hand"}),
 		rclcpp::Parameter("command_bindings.channel", Names{"position", "velocity", "effort", "position"}),
 		rclcpp::Parameter("health_source_mode", "derived_from_host_clock"),
@@ -104,6 +120,10 @@ void checkPolicyAndRate(double hz, Names policies, bool valid)
 	assert((host.init("policy_probe", "", options) == return_type::OK) == valid);
 	if (!valid) return;
 	rclcpp_lifecycle::State state;
+	if (profile == "unsafe") {
+		assert(host.on_configure(state) == CallbackReturn::ERROR);
+		return;
+	}
 	assert(host.on_configure(state) == CallbackReturn::SUCCESS);
 	double arm = .25, hand = .3;
 	StateInterface a("arm","position",&arm), h("hand","position",&hand);
@@ -135,6 +155,62 @@ void checkPolicyAndRate(double hz, Names policies, bool valid)
 	auto update = [&] {
 		assert(host.update(rclcpp::Time(0),rclcpp::Duration::from_seconds(.002)) == return_type::OK);
 	};
+	if (profile == "watchdog") {
+		using State = unistackbot_interface::msg::ControlState;
+		State::SharedPtr latest;
+		auto sub = node->create_subscription<State>("/policy_probe/state", 1,
+			[&](State::SharedPtr msg) { latest = msg; });
+		update();
+		assert(refs[0] == 7 && refs[1] == 8 && refs[2] == 9);
+		arm = .5;
+		update();  // isolated miss
+		assert(refs[0] == 7);
+		arm = .25;
+		update();  // reset streak
+		arm = .5;
+		update();
+		update();
+		assert(refs[0] == 7);
+		update();
+		if (policy == "warn_only") {
+			assert(refs[0] == 7 && refs[1] == 8 && refs[2] == 9);
+		} else {
+			assert(refs[0] == .5 && refs[1] == 0 && refs[2] == 0 && refs[3] == hand);
+			arm = .27;
+			update();
+			assert(refs[0] == .5 && refs[1] == 0 && refs[2] == 0 && refs[3] == .6);
+			const auto deadline = std::chrono::steady_clock::now() + 2s;
+			while (!latest || latest->protection_reason != "inline_rt_overrun") {
+				assert(std::chrono::steady_clock::now() < deadline);
+				executor.spin_some();
+			}
+			assert(latest->protection_latched && latest->stop_phase_state == 2);
+			bool dumped = false;
+			while (!dumped) {
+				assert(std::chrono::steady_clock::now() < deadline);
+				for (const auto & f : std::filesystem::directory_iterator(folder)) {
+					if (f.path().extension() == ".mcap" &&
+						f.path().filename().string().find("policy_probe_protection_latched_") == 0) {
+						dumped = true;
+						std::printf("PASS overrun dump %s\n", f.path().c_str());
+					}
+				}
+				std::this_thread::sleep_for(1ms);
+			}
+			assert(call(submit, std::make_shared<SubmitCommand::Request>())->reason_code == 13);
+			// The service waits on a receipt; provide an independent control loop.
+			std::atomic<bool> done{false};
+			std::thread control([&] { while (!done.load()) { update(); std::this_thread::yield(); } });
+			assert(call(recover, std::make_shared<Recover::Request>())->accepted);
+			done = true;
+			control.join();
+			update();
+			assert(refs[0] == 7 && refs[1] == 8 && refs[2] == 9);
+		}
+		assert(host.on_deactivate(state) == CallbackReturn::SUCCESS);
+		host.release_interfaces();
+		return;
+	}
 	auto until = std::chrono::steady_clock::now() + 2s;
 	while (refs[0] != 7) { assert(std::chrono::steady_clock::now() < until); update(); }
 	auto req = std::make_shared<EmergencyStop::Request>();
@@ -183,6 +259,11 @@ int main(int argc, char ** argv)
 {
 	rclcpp::init(argc, argv);
 	checkLegacyClaims();
+	const Names mixed{"hold_position","zero_velocity","zero_effort","delegate_to_algorithm"};
+	checkPolicyAndRate(200, mixed, true, "unsafe");
+	checkPolicyAndRate(200, mixed, true, "watchdog");
+	checkPolicyAndRate(200, mixed, true, "watchdog", "warn_only");
+	std::puts("PASS inline capability, deadline, streak reset, hold, delegate, reject, recover, warn_only");
 	checkPolicyAndRate(500, {"hold_position","zero_velocity","zero_effort","delegate_to_algorithm"}, true);
 	checkPolicyAndRate(500, {"zero_velocity","zero_velocity","zero_effort","delegate_to_algorithm"}, false);
 	checkPolicyAndRate(0, {}, false);

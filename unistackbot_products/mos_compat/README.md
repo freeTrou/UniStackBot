@@ -32,4 +32,4 @@ MOS 专属算法由 `plugins/` 导出，配置与调试入口分别位于 `confi
 - viz 观测面（desired_robot/* 等非 /sdk 前缀话题；RViz 调试需求时）
 - mos 配置旋钮映射表（ARM_CONTROL_MODE 等 → 新家对照，半页；交付 SDK 维护人时）
 
-外部 `arm_controller` 与 `robot_control_adapter` 必须按 ControlAlgorithm ABI v4 适配并重编。配置、命令和观测视图借用调用方内存，step 写入宿主提供的缓冲区。旧版 ABI 插件需要重新构建后才能装载。
+外部 `arm_controller` 与 `robot_control_adapter` 必须按 ControlAlgorithm ABI v5 适配并重编。配置、命令和观测视图借用调用方内存，step 写入宿主提供的缓冲区。旧版 ABI 插件需要重新构建后才能装载。

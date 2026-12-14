@@ -10,7 +10,7 @@
 
 - **UniStackBot** 是面向 **ROS 2 Humble / C++17 / `ros2_control`** 的通用多形态实时控制框架。
 - **核心理念**：
-  1. **形态盲、流派盲**：框架不包办所有算法，而是定义标准契约（`ControlAlgorithm` ABI v4）与通用运行宿主（`AlgorithmHost`）。
+  1. **形态盲、流派盲**：框架不包办所有算法，而是定义标准契约（`ControlAlgorithm` ABI v5）与通用运行宿主（`AlgorithmHost`）。
   2. **分开与合一统一机制**：分开的部位算法（臂 / 腰 / 底盘 / 末端）= 多个 `AlgorithmHost` 实例认领互斥资源；全身协同 / VLA / RL 策略 = 单个 `AlgorithmHost` 实例认领整机资源；运行期通过 `ros2_control` 原生 `switch_controllers` 原子热切换。
   3. **Sim-to-Real 双后端同构**：同一套上层算法/客户端通过同一套 `AlgorithmHost` 与同构硬件接口流向 **仿真后端（Mock / MuJoCo / Gazebo）** 或 **真机后端（`RobotSystem`）**，通过一参切换 `backend:=mock|mujoco|gz|real`，上层代码零 `if (is_sim)`。
 
@@ -34,10 +34,10 @@
 ### B. 纯通用框架域（19 包，`colcon build --packages-skip mos_compat` 独立构建）
 - **契约与算法**：
   - `unistackbot_interface`：ROS 2 消息 / 服务 / Action 单一事实源；
-  - `unistackbot_algorithm`：轻契约 SDK（`ControlAlgorithm` **ABI v4**、`IkSolver`、`urdf_fk`、`WholeBodySolver`、`ChassisSolver`；`control/` 严格零 ROS、零 `std::vector`）；
+  - `unistackbot_algorithm`：轻契约 SDK（`ControlAlgorithm` **ABI v5**、`IkSolver`、`urdf_fk`、`WholeBodySolver`、`ChassisSolver`；`control/` 严格零 ROS、零 `std::vector`）；
   - `unistackbot_algorithm_solvers`：纯通用/开源实现（`joint_position_adapter`、`analytic_piper`、`analytic_stationlite`、`trac_ik_solver`、`dualarm_dls`、`n_steer`）。
 - **控制、描述与编排**：
-  - `unistackbot_controller`：`AlgorithmHost` + `AlgorithmRuntime`（`SlotArena` 三槽预分配零拷贝交接）以及既有通用控制器/广播器（`joint_stream_controller`、`cartesian_motion_controller`、`whole_body_controller`、`base_velocity_controller`、`uni_joint_state_broadcaster`、`ee_state_broadcaster`）；
+  - `unistackbot_controller`：`AlgorithmHost` + `AlgorithmRuntime`（独立零 ROS 目标 `unistackbot_algorithm_runtime`，支持异步三槽交接与同步步进）以及既有通用控制器/广播器（`joint_stream_controller`、`cartesian_motion_controller`、`whole_body_controller`、`base_velocity_controller`、`uni_joint_state_broadcaster`、`ee_state_broadcaster`）；
   - `unistackbot_description`：仓内开源参考机型 `arms/{piper,stationlite,arm7_test}`（`mobile_manipulators/` 与 `humanoids/` 以 `.gitkeep` 占位；**本仓不内置 MOS URDF/mesh**）；
   - `unistackbot_bringup`：通用入口 `robot.launch.py`、`sim.launch.py`、`control.launch.py`、`supervisor_node`、通用 `deploy/2` 装配器 `recipe_assembly.py` / `deploy_assemble.py`；
   - `unistackbot_moveit_config`、`unistackbot_demo`（含后端无关客户端 `demo_host_client.py`）、`unistackbot_tool`（MCAP 录制 `record_verify.sh` v1.2，自动发现活跃 `AlgorithmHost` 话题）。
@@ -56,11 +56,13 @@
 ## 3. 核心契约与实时安全红线
 
 1. **单一管理**：一台机器人一套官方 `controller_manager` / `resource_manager`；`RobotSystem` 是总线整机快照唯一读者。
-2. **ABI v4 运行期可配置容量**：`ObservationView`、`CycleOutput`、`AlgorithmCommand`、`AlgorithmCapabilities` 使用标准布局、平凡可复制的 `Span<T>` / `MutableSpan<T>`（无 `32/128/96` 硬编码天花板）；所有槽池由 `AlgorithmRuntime` 在非 RT `configure()` 按实际配置（或 YAML `capacity.*`）一次性预分配，进入 `ACTIVE` 后零 `malloc`、零数组拷贝、零竞争。
+2. **ABI v5 运行期可配置容量**：`ObservationView`、`CycleOutput`、`AlgorithmCommand`、`AlgorithmCapabilities` 使用标准布局、平凡可复制的 `Span<T>` / `MutableSpan<T>`（无 `32/128/96` 硬编码天花板）；所有槽池由 `AlgorithmRuntime` 在非 RT `configure()` 按实际配置（或 YAML `capacity.*`）一次性预分配，进入 `ACTIVE` 后零 `malloc`、零数组拷贝、零竞争。
 3. **RT / 非 RT 严格隔离**：
-   - `ControlAlgorithm` 五方法由 `AlgorithmRuntime` 单一非 RT 线程串行调用；
-   - RT `update()` 仅做无锁三槽快照交接，严禁等待、`join`、析构或动态分配；
-   - `deactivate()` 有界等待，超时保留对象与 Arena 所有权直至线程退出，绝不 `detach`。
+   - `AlgorithmRuntime` 串行调用插件。默认 `async_worker` 由独立工作线程执行命令和步进。只有声明 `capabilities.rt_safe=true` 的插件可使用 `inline_rt`，在调用线程内本拍输入、本拍输出。
+   - ABI v5 以 `command_channel_masks` 和 `interface_name` 描述资源通道和传感器分量。插件只在 configure 分配，实时插件的 activate（含恢复重锚）、submit 和 step 禁止分配、锁等待、阻塞 I/O 和日志。
+   - RT `update()` 只做无锁交接或同步步进，严禁等待、`join`、析构或动态分配。回执由执行线程原子发布，内联模式拒绝依赖互斥账本的规划命令。
+   - `deactivate()` 有界等待，超时保留插件与槽池所有权直至在途调用退出，绝不 `detach`。
+   - 同步步进超时分为计数、非实时限流告警、连续超限锁存保持。默认 `latch_hold` 按逐资源策略保持使能并触发已开启的黑匣子，`warn_only` 仅计数告警。禁止在 RT 线程打印日志。
 4. **多通道与传感器通用性**：
    - 支持逐资源多通道 `command_bindings.{resource, channel}[]`（`position`/`velocity`/`effort` 及同轴组合，向后兼容 `command_resources`）；
    - 支持 `observation_bindings.interface[]` 绑定任意非关节传感器（IMU / 里程计 / 六维力）；
@@ -69,9 +71,14 @@
    - 反馈保留真实 `valid` / `stamp`，失鲜时冻结时间戳不伪造新鲜度；
    - 保护锁存期间拒收普通命令（仅允许 `kStop`），反馈未恢复前拒收 `/recover`；
    - `motion: false` 禁用轴锚定实测位保持并继续上报反馈，不发零目标。
-6. **数据与黑匣子**：统一采用 **MCAP + `metadata.yaml` sidecar**（`record_verify.sh` v1.2）；未来若做 1kHz RT 黑匣子，遵循“每 RT 线程独占独立 SPSC 锁页内存环 + 异常非 RT 后台汇流写同一 `.mcap`”原则。
+6. **数据与黑匣子**：统一采用 **MCAP + `metadata.yaml` sidecar**（`record_verify.sh` v1.2）；1kHz RT 黑匣子遵循“每 RT 线程独占独立 SPSC 锁页内存环 + 异常非 RT 后台汇流写同一 `.mcap`”原则。
 
 ---
+
+### 实时线程交换原语统一归口 unistackbot_common（永久红线）
+
+全仓业务包（包括 controller、hardware 和 robot_system）严禁私写无锁双缓冲、三缓冲或环形队列。已有组件有缺陷就在 common 修复。语义不匹配时在 common 增补同族标准组件，并配独立零 ROS、TSan、ASan/UBSan 并发单测。
+最新值选 `SpscExchangeBuffer` 或复合槽 `SpscSlotExchange`，有序命令选 `SpscRing` 或动态复合槽 `SpscSlotQueue`。多写者使用 `mpsc_ring` 或在非实时侧串行化。各组件在装配期定容，持有槽位期间不得跨越下一次所有权交接。
 
 ## 4. 常用构建与验证命令
 
@@ -121,4 +128,4 @@ bash test/smoke_sim_control.sh                 # /sim_control 冒烟回归
 
 ### 宿主入口和急停扩展
 
-`robot.launch.py` 用 `algorithm_mode:=internal|external` 选择首个激活的宿主。ABI v4 的 `direct_refs` 由队列槽持有。流式 TTL 缺省仅用于 command 话题。单宿主 emergency_stop(true) 与广播 true 触发急停，RT 首拍捕获，锁存期间拒收所有控制命令（原因码 13）。广播 false 不解闩，必须逐宿主 emergency_stop(false) 后再 recover。急停必须保持驱动使能，按命令资源装配 `hold_position`、`zero_velocity`、`zero_effort` 或 `delegate_to_algorithm`。
+`robot.launch.py` 用 `algorithm_mode:=internal|external` 选择首个激活的宿主。ABI v5 的 `direct_refs` 由队列槽持有。流式 TTL 缺省仅用于 command 话题。单宿主 emergency_stop(true) 与广播 true 触发急停，RT 首拍捕获，锁存期间拒收所有控制命令（原因码 13）。广播 false 不解闩，必须逐宿主 emergency_stop(false) 后再 recover。急停必须保持驱动使能，按命令资源装配 `hold_position`、`zero_velocity`、`zero_effort` 或 `delegate_to_algorithm`。

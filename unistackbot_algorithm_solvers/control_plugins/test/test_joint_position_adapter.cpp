@@ -110,6 +110,8 @@ AlgorithmConfig makeConfig(const char * yaml_path)
 	c.abi_version = kAlgorithmAbiVersion;
 	auto * command_resources = fixture<ResourceName, 2>();
 	c.command_resources = {command_resources, 1};
+	static const std::vector<std::uint8_t> masks(1, 1);
+	c.command_channel_masks = {masks.data(), masks.size()};
 	std::snprintf(command_resources[0], kMaxResourceName, "%s", kJoint);
 	auto * observation_bindings = fixture<ObservationBinding, 4>();
 	c.observation_bindings = {observation_bindings, kNBindings};
@@ -243,9 +245,14 @@ void testSixtyAxes()
 	yaml.close();
 	auto cfg = makeConfig(path);
 	cfg.command_resources = {names, axes};
+	std::vector<std::uint8_t> masks(axes, 1);
+	cfg.command_channel_masks = {masks.data(), masks.size()};
 	cfg.observation_bindings = {bindings, axes*2};
 	JointPositionAdapter alg;
-	CHECK(alg.configure(cfg).code == Status::kOk);
+	masks.back() = kChannelMaskVelocity;
+	CHECK(alg.configure(cfg).code == Status::kInvalid);
+	masks.back() = kChannelMaskPosition;
+	CHECK(alg.configure(cfg).capabilities.rt_safe);
 	auto obs = makeObservation(0, 0, true);
 	obs.fields = {fields, axes*2};
 	CHECK(alg.activate(obs).code == Status::kOk);
@@ -588,6 +595,8 @@ void testMultiAxisRejectLinear()
 	c.abi_version = kAlgorithmAbiVersion;
 	auto * command_resources = fixture<ResourceName, 2>();
 	c.command_resources = {command_resources, 2};
+	static const std::vector<std::uint8_t> masks(2, 1);
+	c.command_channel_masks = {masks.data(), masks.size()};
 	std::snprintf(command_resources[0], kMaxResourceName, "%s", "torso_j1");
 	std::snprintf(command_resources[1], kMaxResourceName, "%s", "torso_j2");
 	auto * observation_bindings = fixture<ObservationBinding, 4>();
