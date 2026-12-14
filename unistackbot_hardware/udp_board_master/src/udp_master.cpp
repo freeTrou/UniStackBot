@@ -12,6 +12,7 @@
 
 #include "rt_tune/rt_tune.hpp"
 #include "unistackbot_bus/master_factory.hpp"
+#include "unistackbot_udp_board/board_assembly.hpp"
 #include "unistackbot_protocol/board_protocol.hpp"
 
 namespace unistackbot_udp_board
@@ -692,8 +693,9 @@ UdpMaster::BoardDiag UdpMaster::diag() const
 
 bool UdpMaster::registerToMasterFactory()
 {
-	return unistackbot_bus::registerMaster("udp",
+	const bool registered = unistackbot_bus::registerMaster("udp",
 		[]() -> std::unique_ptr<MasterBase> { return std::make_unique<UdpMaster>(); });
+	return unistackbot_bus::registerBusConfigurator("udp", &configureUdpBoard) && registered;
 }
 
 }  // namespace unistackbot_udp_board

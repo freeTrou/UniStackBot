@@ -9,10 +9,7 @@
 
   <buildtool_depend>ament_cmake</buildtool_depend>
   <depend>unistackbot_common</depend>
-  <depend>rclcpp_lifecycle</depend>
-  <depend>rclcpp</depend>
-  <depend>pluginlib</depend>
-  <depend>hardware_interface</depend>
+  <depend>yaml-cpp</depend>
   <depend>unistackbot_bus</depend>
   <depend>unistackbot_statemachine</depend>
   <depend>unistackbot_protocol</depend>

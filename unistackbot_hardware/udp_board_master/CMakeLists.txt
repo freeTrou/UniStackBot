@@ -7,6 +7,7 @@ endif()
 
 find_package(unistackbot_common REQUIRED)
 find_package(ament_cmake REQUIRED)
+find_package(yaml-cpp REQUIRED)
 find_package(unistackbot_protocol REQUIRED)
 find_package(unistackbot_statemachine REQUIRED)
 find_package(unistackbot_bus REQUIRED)
@@ -26,7 +27,7 @@ target_link_libraries(${PROJECT_NAME} unistackbot_common::unistackbot_common
 	unistackbot_protocol::unistackbot_protocol
 	unistackbot_statemachine::unistackbot_statemachine
 	unistackbot_bus::unistackbot_bus
-	pthread
+	yaml-cpp pthread
 )
 install(TARGETS ${PROJECT_NAME}
 	ARCHIVE DESTINATION lib
@@ -45,5 +46,5 @@ target_compile_features(fake_board_daemon PUBLIC cxx_std_17)
 target_link_libraries(fake_board_daemon unistackbot_protocol::unistackbot_protocol)
 install(TARGETS fake_board_daemon DESTINATION lib/${PROJECT_NAME})
 
-ament_export_dependencies(unistackbot_common)
+ament_export_dependencies(unistackbot_common unistackbot_bus unistackbot_protocol yaml-cpp)
 ament_package()

@@ -16,6 +16,23 @@
 namespace unistackbot_bus
 {
 
+using BusConfigurator = bool (*)(
+  const RawBusSpec & raw, ResolvedBusTopology & out, std::string & error);
+
+bool registerBusConfigurator(const std::string & name, BusConfigurator fn);
+
+// 查找已注册的总线装配器；未注册则返回 nullptr（调用方走通用默认装配）
+[[nodiscard]] BusConfigurator findBusConfigurator(const std::string & name);
+
+// 通用协议中立默认装配：URDF joint 1:1 映射为 NodeSpec，解析 node_id/protocol/
+// statemachine/ratio/can_send_id/can_recv_id/baudrate/stale_cycles/disabled_policy
+// 并透传 bus_params 与 node.params
+[[nodiscard]] bool defaultConfigureBus(
+  const RawBusSpec & raw, ResolvedBusTopology & out, std::string & error);
+
+[[nodiscard]] bool parseDisabledPolicy(const RawJointSpec & joint,
+	DisabledHoldPolicy & policy, std::string & error);
+
 // 注册一种总线 (实现包的组合根调用; 名字重复或 maker 空返回 false)
 bool registerMaster(const std::string &name, std::unique_ptr<MasterBase> (*maker)());
 

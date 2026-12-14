@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+#include <unordered_map>
 
 #include "unistackbot_protocol/board_protocol.hpp"
 #include "unistackbot_protocol/protocol_core.hpp"
@@ -57,6 +58,8 @@ struct NodeSpec
 	 */
 	std::uint32_t can_send_id = 0;   // 命令帧 CAN ID (MIT/特殊帧同宿; POS_VEL=+0x100 等模式偏移为协议知识暂文档化)
 	std::uint32_t can_recv_id = 0;   // 反馈帧 CAN ID (电机侧配置的 master_id, 部署事实)
+	std::string name;
+	std::unordered_map<std::string, std::string> params;
 };
 
 // 总线段装配配置 (组合根从机器配置读入; 机型形态见 stationlite_buses.yaml 先例)
@@ -93,7 +96,43 @@ struct MasterConfig
 	// 反馈新鲜度上限 (秒): 合格新反馈推进 last_rx; 超时撤销反馈有效性 (快照 kUnknown) +
 	// 冻结运动 (保持最后命令不发新目标)。默认 0.5s = mos 底盘超时证据 (S0B §8)
 	double board_feedback_timeout_s = 0.5;
+	std::unordered_map<std::string, std::string> bus_params;
 };
+
+// 禁动轴 (motion=false) 的通用安全保持策略
+enum class DisabledHoldPolicy : std::uint8_t
+{
+  kStop = 0,         // 发 NodeMode::kStop，零载荷
+  kHoldPosition = 1, // 发 NodeMode::kRun + 实测位锚定，speed=0, tau=0（不断使能）
+};
+
+// 组合根交给总线装配器的原始输入（协议无关，不含任何 ROS 类型）
+struct RawJointSpec
+{
+  std::string name;
+  std::unordered_map<std::string, std::string> params;
+};
+
+struct RawBusSpec
+{
+  std::string bus;
+  std::string endpoint;
+  double rate_hz = 500.0;
+  std::string protocol;
+  std::string statemachine;
+  std::unordered_map<std::string, std::string> bus_params;
+  std::vector<RawJointSpec> joints;
+};
+
+// 装配器产出：物理节点表 + 逻辑关节到物理槽映射 + 每物理槽默认禁动策略
+struct ResolvedBusTopology
+{
+  MasterConfig config;
+  std::vector<std::string> physical_names;         // 物理节点名（长度 == config.nodes.size()）
+  std::vector<std::size_t> logical_to_physical;    // 长度 == raw.joints.size()
+  std::vector<DisabledHoldPolicy> disabled_policy; // 长度 == config.nodes.size()
+};
+
 
 // 节点快照 (反馈 + 粗态 + 有效性/时间; trivially copyable, DynamicSpLatest 元素)
 // R2 契约 (2026-11-04 A批): valid=false 时 fb 数值是**历史值供诊断**, 不冒充当前观测

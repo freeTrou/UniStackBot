@@ -2,11 +2,14 @@
 #define UNISTACKBOT_UDP_BOARD__BOARD_ASSEMBLY_HPP_
 // D2-H1: MOS 板装配边界
 #include <unordered_map>
-#include <map>
+#include "unistackbot_bus/master_base.hpp"
 #include <string>
 #include <vector>
 #include "unistackbot_protocol/board_protocol.hpp"
 namespace unistackbot_udp_board {
+[[nodiscard]] bool configureUdpBoard(const unistackbot_bus::RawBusSpec & raw,
+	unistackbot_bus::ResolvedBusTopology & out, std::string & error);
+
 struct JointSlot {
 	unistackbot_protocol::SlotConv slot;
 	bool motion{false};
