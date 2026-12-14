@@ -43,6 +43,7 @@
 |---|---|---|
 | `/<host>/submit_command` | `unistackbot_interface/srv/SubmitCommand` | 客户端 → 宿主；检查身份和 TTL，同步返回准入。 |
 | `/<host>/command_receipt` | `unistackbot_interface/srv/CommandReceipt` | 客户端 → 宿主计划账本；按 request_id 查询。流式伺服一般没有计划回执。 |
+| `/<host>/dump_flight_recorder` | `std_srvs/srv/Trigger` | 空请求。活动宿主在下一拍冻结当前记录，服务最多等待 5 秒。成功时 `message` 为 `path=<绝对路径> frames=<帧数>`，未启用时返回 `success=false` 和 `flight recorder disabled`。 |
 | `/<host>/recover` | `unistackbot_interface/srv/Recover` | 客户端 → 宿主；急停仍激活或停位未完成时拒绝。检查有效反馈，插件受理 Resume 并完成急停后重新锚定才清保护。运动须发送新目标。 |
 | `/<host>/emergency_stop` | `unistackbot_interface/srv/EmergencyStop` | enable=true 触发本宿主急停，保持驱动使能。false 仅撤除激活态，仍须 recover。 |
 | `/controller_manager/list_controllers` | `controller_manager_msgs/srv/ListControllers` | 客户端 → CM；查询实例、生命周期状态和 claimed_interfaces。 |
@@ -172,6 +173,36 @@ Trigger 请求为空，响应含 success、message。mock 自带上述仿真服�
 | PlanFinalState.error_code | 0 None，1 Planner，2 Controller，3 Stopped，4 Superseded，5 Shutdown |
 
 外部适配器受理 0、6、7、12；内部关节位置适配器受理 0、6、7，单轴 metre 配置额外受理 2。
+
+### RT 飞行记录
+
+每个宿主独立记录，默认关闭。可在 `controllers.yaml` 的宿主参数中配置，也可以将下列字段并入 `robot.yaml` 的 `runtime`。配置按字段合并，公共 runtime 覆盖控制器参数，所选模式中的宿主 overrides 优先级最高。
+
+```yaml
+runtime:
+  flight_recorder:
+    enabled: true
+    capacity: 2048
+    post_trigger_frames: 150
+    output_dir: /tmp/unistackbot_flight_recorder
+    lock_memory: false
+```
+
+| 宿主参数 | 默认值 | 约束和用途 |
+| --- | --- | --- |
+| `flight_recorder.enabled` | false | 开启双环和后台写盘线程 |
+| `flight_recorder.capacity` | 4096 | 每环帧数，正整数 |
+| `flight_recorder.post_trigger_frames` | 250 | 非负整数，最多为半环。计数不含触发帧 |
+| `flight_recorder.output_dir` | /tmp/unistackbot_flight_recorder | 非空目录，须可写 |
+| `flight_recorder.lock_memory` | false | 尝试锁定双环内存，权限不足时告警并继续 |
+
+```bash
+ros2 service call /piper_host/dump_flight_recorder std_srvs/srv/Trigger '{}'
+```
+
+采样跟随控制器管理器的 update 周期，与状态发布频率独立。500 Hz 时上例的后置窗口为 300 ms，1 kHz 时为 150 ms。急停和普通保护分别在前沿自动抓取 `emergency_stop`、`protection_latched`。手动请求标记为 `manual`，无后置窗口。前一个请求正在收集后置帧或写盘时，新请求会被拒绝并计入 `dropped_dumps`。调用超时不会取消已提交的请求。停用时会完成已冻结的文件，尚未录满的后置窗口不生成文件。
+
+每次翻转后从空环继续采样。文件只保留本环最近的 capacity 帧，刚启动或刚翻转时前置历史可能不足一整环。文件内 `/<host>/rt_flight` 仅为 MCAP 通道，宿主不为此发布 ROS 话题。回读方法见[工具说明](../../../unistackbot_tool/README.md)。
 
 ### 急停与恢复
 

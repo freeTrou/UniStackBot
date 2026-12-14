@@ -40,3 +40,19 @@ g++ -std=c++17 -O2 -pthread -Wall -Wextra -Wconversion -I.. test_<component>.cpp
 ```
 
 测试二进制已在仓库根 `.gitignore`，勿提交。
+
+## flight_recorder
+
+`flight_recorder/flight_recorder.hpp` 提供 C++17 单写者双环记录器。用 `FlightRecorderConfig` 指定宿主、算法、周期、观测和命令名称。在非实时阶段调用 `configure()` 分配并预触两环，启动低优先级写盘线程。两环的帧存储共占约 `2 × capacity × (sizeof(FrameHeader) + 9 × 观测数 + 8 × 命令数)` 字节。
+
+每拍由同一写者传入单调时间戳和固定维度数组。记录器生成从 1 开始的连续序号。`requestDump()` 可以从写者或非实时服务调用，返回 false 表示请求未受理。触发帧之后再收集指定帧数，随后原子发布冻结环。另一环从空窗口开始，后台按时间顺序生成未分块的 MCAP v0，先写临时文件，关闭后再改名。仅在非实时线程调用 `waitDump()`。停止生产并结束请求后调用 `stop()` 释放资源。
+
+从仓库根目录运行 60 轴 1 kHz 独立测试：
+
+```bash
+g++ -std=c++17 -O2 -pthread -Wall -Wextra -Iunistackbot_common \
+  unistackbot_common/flight_recorder/test_flight_recorder.cpp -o /tmp/test_flight_recorder
+/tmp/test_flight_recorder
+```
+
+测试打印输出目录、热路径分配次数、P99 耗时以及窗口和并发验证结果。可使用[检核工具](../unistackbot_tool/README.md)读取生成的文件。

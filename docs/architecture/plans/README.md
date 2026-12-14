@@ -13,6 +13,7 @@
 | P4 统一入口与内外算法接入 | [Codex P4 任务单](codex_p4_unified_entrypoint_and_algorithm_access_task.md) | 唯一入口 `robot.launch.py`、ABI v4 + `InterfaceReference.msg` + `observation_values`、`external_algorithm_adapter`、整机/单宿主急停预留接口与内外热切（已通过审核） |
 | P5 配置标准化与对外接口总文档 | [Codex P5 任务单](codex_p5_config_schema_and_external_api_doc_task.md) | 落地 `robots/<robot>/robot.yaml` 分层配置（覆盖 piper/stationlite/arm7_test 与外部 `config:=`）、消除 `robot.launch.py` 机型硬编码，并整理权威 [对外 ROS 接口手册](../interfaces/external_ros_api.md)（已通过审核） |
 | P6 急停执行与真机环回闭环 | [Codex P6 任务单](codex_p6_estop_execution_and_real_loopback_task.md) | 落地 `AlgorithmHost` 逐资源不断使能急停执行（手臂停当前位拒收新控 + 两步恢复）与 `RobotSystem` UDP 环回 `backend:=real` 端到端闭环验收（已通过审核） |
-| P7 RobotSystem 协议中立化与多通道 | [Codex P7 任务单](codex_p7_robot_system_neutral_multichannel_task.md) | 将 UDP 板卡槽位/库存装配下沉回 `udp_board_master`，净化 `RobotSystem` 并支持 URDF 声明的 `position`/`velocity`/`effort` 多通道命令接口与形态无关门控（待独立审核） |
+| P7 RobotSystem 协议中立化与多通道 | [Codex P7 任务单](codex_p7_robot_system_neutral_multichannel_task.md) | 将 UDP 板卡槽位/库存装配下沉回 `udp_board_master`，净化 `RobotSystem` 并支持 URDF 声明的 `position`/`velocity`/`effort` 多通道命令接口与形态无关门控（已通过审核） |
+| P8 1kHz RT 内存黑匣子（MCAP） | [Codex P8 任务单](codex_p8_rt_mcap_flight_recorder_task.md) | 在 `unistackbot_common` 实现零 ROS 双环原子切换 RT 黑匣子与标准 MCAP v0 写入器，接入 `AlgorithmHost` 支持急停/保护自动抓窗与手动服务落盘（待独立审核） |
 
 旧迁仓方案、执行状态及双终端任务单见 [RC-00R 历史归档](../history/2026-11-06_rc00r_migration_plans/)。

@@ -119,3 +119,18 @@ ros2 run unistackbot_demo demo_points_playback.py --points-file <v1.json> --seq 
 |---|---|---|
 | `record_verify.sh` | bash | 一键录标准话题集 + metadata sidecar |
 | `convert_points_v0_v1.py` | py | v0 点位 → v1 (补 meta + 自然序 sequences) |
+
+## RT 飞行记录检核
+
+按[宿主配置](../docs/architecture/interfaces/external_ros_api.md#rt-飞行记录)启用记录。将服务返回的路径或自动生成的文件路径赋给 `FILE`，执行：
+
+```bash
+ros2 run unistackbot_tool inspect_flight_mcap.py "$FILE" --assert-monotonic
+# 对位置保持型宿主的急停窗口额外检查触发前运动和后置 150 帧
+ros2 run unistackbot_tool inspect_flight_mcap.py "$FILE" --assert-monotonic \
+  --assert-trigger emergency_stop --assert-estop-hold --min-post 150
+```
+
+检核器只使用 Python 标准库，适用于本仓 `unistackbot_flight` 的未分块 MCAP v0。它校验记录边界、数据和摘要 CRC、JSON、通道、元数据索引与统计计数。输出包含帧序号、触发原因、急停和保护跃变、观测变化及周期和执行时间的 P50、P99、最大值（μs）。首帧的 period_ns 为 0，exec_ns 计至宿主完成命令写入、即将复制记录的时刻。时间戳来自单调时钟。无效浮点值编码为 null，观测是否有效还须查 obs_valid。
+
+`--assert-trigger` 也接受 `manual` 和 `protection_latched`。急停保持断言针对位置命令恒定的场景。端到端测试 `bash test/verify_flight_recorder.sh` 另用 Python `mcap` 包逐帧交叉回读，输出目录保留供审核。
