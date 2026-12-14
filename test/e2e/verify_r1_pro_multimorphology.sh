@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -eo pipefail
-source "$(dirname "$0")/host_test_common.sh"
+source "$(dirname "$0")/lib/host_test_common.sh"
 work=$(mktemp -d /tmp/r1-pro-XXXXXX)
 echo "Flight directory $work"
 cp "$(ros2 pkg prefix --share unistackbot_bringup)"/config/robots/r1_pro/*.yaml "$work/"
@@ -17,11 +17,11 @@ path.write_text(yaml.safe_dump(cfg))
 PY
 
 start_host config:="$work/robot.yaml" backend:=mock mode:=split
-/usr/bin/python3 "$test_dir/r1_pro_multimorphology.py" mock "$work"
+/usr/bin/python3 "$lib_dir/r1_pro_multimorphology.py" mock "$work"
 stop_host
 start_host robot:=r1_pro backend:=mujoco mode:=single
-/usr/bin/python3 "$test_dir/r1_pro_multimorphology.py" mujoco
+/usr/bin/python3 "$lib_dir/r1_pro_multimorphology.py" mujoco
 stop_host
 xacro "$(ros2 pkg prefix --share unistackbot_description)/mobile_manipulators/r1_pro/urdf/r1_pro.urdf.xacro" \
   use_ros2_control:=true use_gazebo:=ign headless:=true > "$work/gz.urdf"
-/usr/bin/python3 "$test_dir/r1_pro_multimorphology.py" gz "$work/gz.urdf"
+/usr/bin/python3 "$lib_dir/r1_pro_multimorphology.py" gz "$work/gz.urdf"

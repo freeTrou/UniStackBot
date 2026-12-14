@@ -2,7 +2,7 @@
 # RT 核开机调优 — 禁深睡 + performance governor + uncore 锁频 + lo 组播标志。
 # x86 通用: idle 档按"退出延迟值"取舍 (兼容 ACPI 4 档表 / intel_idle 多档表差异), 不依赖档位索引与命名。
 # 本脚本 = 开机必做的全部动作 (一条命令收拢, 2026-09-25 并入 lo 组播)。
-# 用法:  sudo bash test/rt_tune_boot.sh [0-3]
+# 用法:  sudo bash test/bench/rt_tune_boot.sh [0-3]
 #   不传参数 → DEFAULT_CPUS (当前 = 核0,1,2,3 前四核全调优; 换机器改下面 DEFAULT_CPUS)
 #   传 N (0-3) → 核 0..N (显式指定范围, 覆盖默认)
 # idle 策略: 退出延迟 > MAX_EXIT_US 的档全禁 (本机=禁 C2 127µs/C3 1048µs, 留 C1 1µs)。

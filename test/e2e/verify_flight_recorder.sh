@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -eo pipefail
-source "$(dirname "$0")/host_test_common.sh"
+source "$(dirname "$0")/lib/host_test_common.sh"
 work=$(mktemp -d /tmp/flight-e2e-XXXXXX)
 echo "Flight directory: $work"
 cp "$(ros2 pkg prefix --share unistackbot_bringup)"/config/robots/piper/*.yaml "$work/"
@@ -16,5 +16,5 @@ cfg['runtime']['flight_recorder'] = dict(enabled=True, capacity=2048, post_trigg
 path.write_text(yaml.safe_dump(cfg))
 PY
 start_host config:="$work/robot.yaml" backend:=mock
-/usr/bin/python3 "$test_dir/flight_recorder_check.py" "$work"
+/usr/bin/python3 "$lib_dir/flight_recorder_check.py" "$work"
 stop_host

@@ -1,5 +1,11 @@
 # Sourced by the host acceptance tests. Each launch owns a process group.
-test_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+lib_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+e2e_dir=$(dirname "$lib_dir")
+test_dir=$(dirname "$e2e_dir")
+repo_root=$(dirname "$test_dir")
+workspace=$(dirname "$(dirname "$repo_root")")
+export PYTHONPATH="$lib_dir:$repo_root/unistackbot_demo/scripts${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONDONTWRITEBYTECODE=1
 start_host() {
   host_log=$(mktemp /tmp/unistackbot_host_XXXXXX.log)
   echo "launch $* ($host_log)"

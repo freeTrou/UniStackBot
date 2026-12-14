@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -eo pipefail
-source "$(dirname "$0")/host_test_common.sh"
+source "$(dirname "$0")/lib/host_test_common.sh"
 fixture="$test_dir/fixtures/real_udp_loopback"
-protocol="$test_dir/../unistackbot_hardware/protocol"
+protocol="$repo_root/unistackbot_hardware/protocol"
 work=$(mktemp -d /tmp/real-udp-XXXXXX)
 echo "Wire capture: $work/frames"
 cp "$fixture"/*.yaml "$work/"
@@ -30,9 +30,9 @@ if [[ ${1:-} == --supervisor ]]; then
 fi
 start_host config:="$work/robot.yaml" backend:=real
 trap 'stop_host || true; cleanup_board' EXIT
-/usr/bin/python3 "$test_dir/real_estop.py" "$work/frames"
+/usr/bin/python3 "$lib_dir/real_estop.py" "$work/frames"
 if [[ ${1:-} == --supervisor ]]; then
-  /usr/bin/python3 "$test_dir/supervisor_check.py" loopback
+  /usr/bin/python3 "$lib_dir/supervisor_check.py" loopback
 fi
 result=0
 stop_host || result=$?

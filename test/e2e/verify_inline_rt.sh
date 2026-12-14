@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -eo pipefail
-source "$(dirname "$0")/host_test_common.sh"
+source "$(dirname "$0")/lib/host_test_common.sh"
 work=$(mktemp -d /tmp/inline-rt-XXXXXX)
 echo "Flight directory $work"
 cp "$(ros2 pkg prefix --share unistackbot_bringup)"/config/robots/piper/*.yaml "$work/"
@@ -18,5 +18,5 @@ cfg['runtime'].update(execution_mode='async_worker', inline_rt_budget_us=1000,
 path.write_text(yaml.safe_dump(cfg))
 PY
 start_host config:="$work/robot.yaml" backend:=mock execution_mode:=inline_rt use_supervisor:=true
-/usr/bin/python3 "$test_dir/inline_rt_check.py" "$work"
+/usr/bin/python3 "$lib_dir/inline_rt_check.py" "$work"
 stop_host
