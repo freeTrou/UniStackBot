@@ -1,6 +1,6 @@
 # Sim-to-Real 后端切换与验证
 
-仓内提供 `piper`、`stationlite`、`arm7_test` 和 `r1_pro`。通过 `robot:=<机型>` 选择清单。仓外使用 `config:=/path/to/robot.yaml`，在 description 指定模型，在 modes 指定每组待激活和待命的宿主。见[配置规范与接口手册](../architecture/interfaces/external_ros_api.md)。
+仓内提供 `piper`、`stationlite`、`arm7_test` 和 `r1_pro`，四款机型均支持 `mock` 与 `mujoco`。通过 `robot:=<机型>` 选择清单。仓外使用 `config:=/path/to/robot.yaml`，在 description 指定模型，在 modes 指定每组待激活和待命的宿主。见[配置规范与接口手册](../architecture/interfaces/external_ros_api.md)。
 
 从仓库根目录构建并加载环境，见[Quickstart](../../README.md)。每次启动一套 controller manager。替换 `backend` 时，先退出上一实例。
 
@@ -18,6 +18,12 @@ ros2 launch unistackbot_bringup robot.launch.py robot:=piper backend:=mujoco
 ```
 
 Gazebo 使用同一入口和 `backend:=gz`。对已完成硬件标定的机器人使用 `backend:=real real_description:=/absolute/path/to/robot_real.urdf.xacro`。该描述须选择 RobotSystem 并提供实际的总线、端点、节点映射和运动权限；宿主绑定的关节名与命令通道须与硬件导出一致。总线工厂键为 `serial`、`canfd`、`udp`。上层话题、服务和目标单位由同一份宿主配置决定。
+
+## 七轴测试臂
+
+运行 `ros2 launch unistackbot_bringup robot.launch.py robot:=arm7_test backend:=mujoco`。模型保留七轴安装位姿、转轴和关节限位，使用简化几何、理想重力补偿和位置伺服。适合验证接口与闭环跟踪，不能用于标定负载、接触或真实制动距离。
+
+退出已有控制实例后，运行 `bash test/verify_arm7_mujoco.sh`。脚本核对硬件插件和七轴位置接口归属，检查运动中急停、激活及解除后锁存期间的保持与拒控，再验证恢复跟踪。
 
 ## 在 mock 中复现延迟与失鲜
 
@@ -122,6 +128,29 @@ ros2 run unistackbot_tool record_verify.sh reach --robot piper --chain mock --du
 有权限的关节按 URDF 顺序导出通道。增益 `kp`、`kd` 默认均为 0。通道值进入通用 NodeCommand 后，由具体总线协议决定线上编码，部署前应核对目标设备支持的模式和单位。
 
 禁动节点不导出命令。策略 `stop` 发送零载荷停止命令，`hold_position` 在首帧有效反馈前停止，之后保持最近有效位置并将速度和力矩置零。默认装配器使用 `stop`。UDP 装配器对 arm_head 默认采用 `hold_position`，其余节点默认停止。关节可用 `disabled_policy` 显式覆盖。详见[总线装配](../../unistackbot_hardware/bus/README.md)和[UDP 库存](../../unistackbot_hardware/udp_board_master/README.md)。
+
+## 接入非关节传感器
+
+在已有的 `ros2_control` 系统内，与关节并列声明传感器。例如 IMU 的两个角速度分量可以这样填写。
+
+```xml
+<sensor name="imu_chassis">
+  <state_interface name="angular_velocity.x"/>
+  <state_interface name="angular_velocity.z"/>
+</sensor>
+```
+
+在宿主的 `observation_bindings` 中，将以下分量追加到已有观测行，保持四个数组等长。已有行若原先省略 `interface`，先按其 `kind` 补齐。
+
+```yaml
+observation_bindings:
+  resource: [imu_chassis, imu_chassis]
+  kind: [velocity, velocity]
+  unit: [rad_per_s, rad_per_s]
+  interface: [angular_velocity.x, angular_velocity.z]
+```
+
+`RobotSystem` 自动导出每个传感器的 `feedback_valid` 和 `feedback_stamp`，可直接使用 `health_source_mode: strict`。主站从 `MasterConfig.sensors` 读取顺序与参数，在 `take_sensors()` 中就地填充预分配的快照。没有更新时返回 false，检测到失鲜时必须发布 valid=false 的新帧。默认实现不产生数据，接入实物仍需相应主站实现采集。
 
 ## 用本机 UDP 环回检查 real 后端
 
