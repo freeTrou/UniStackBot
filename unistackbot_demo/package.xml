@@ -3,7 +3,7 @@
 <package format="3">
   <name>unistackbot_demo</name>
   <version>0.1.0</version>
-  <description>AlgorithmHost command client and external control loop examples.</description>
+  <description>UnifiedController command client, joint streaming and external control loop examples.</description>
   <maintainer email="wangjianfeng@todo.todo">wangjianfeng</maintainer>
   <license>Apache-2.0</license>
 
@@ -11,6 +11,8 @@
 
 
   <exec_depend>rclpy</exec_depend>
+  <exec_depend>rcl_interfaces</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
   <exec_depend>unistackbot_interface</exec_depend>
 
   <test_depend>ament_lint_auto</test_depend>

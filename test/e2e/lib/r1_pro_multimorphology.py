@@ -20,13 +20,13 @@ def axes(part, count):
 
 STEER = axes('steer_motor', 3)
 DRIVE = axes('wheel_motor', 3)
-UPPER = {'left_arm_host': axes('left_arm', 7), 'right_arm_host': axes('right_arm', 7),
-         'torso_host': axes('torso', 4)}
+UPPER = {'left_arm_controller': axes('left_arm', 7), 'right_arm_controller': axes('right_arm', 7),
+         'torso_controller': axes('torso', 4)}
 POSITION = sum(UPPER.values(), []) + STEER
 ALL = POSITION + DRIVE
-SPLIT = [*UPPER, 'chassis_host']
-SINGLE = ['whole_body_host']
-GROUPS = {**UPPER, 'chassis_host': STEER + DRIVE, 'whole_body_host': ALL}
+SPLIT = [*UPPER, 'chassis_controller']
+SINGLE = ['whole_body_controller']
+GROUPS = {**UPPER, 'chassis_controller': STEER + DRIVE, 'whole_body_controller': ALL}
 
 
 def interface(name):
@@ -120,7 +120,7 @@ class Robot(Checks):
             for h, names in UPPER.items():
                 self.clients[h].stream(names, [upper] * len(names))
         direct = {n: target[n] for n in STEER} if split else target
-        host = self.clients['chassis_host' if split else 'whole_body_host']
+        host = self.clients['chassis_controller' if split else 'whole_body_controller']
         refs = references(direct, 2.)
         timer = self.node.create_timer(.02, lambda: host.direct(refs))
         self.wait(lambda: self.matches(target, target.values(), .012 if physical else .001)
@@ -177,7 +177,7 @@ class Robot(Checks):
         self.exchange(SPLIT, SINGLE)
         timer = self.track_all(False)
         self.node.destroy_timer(timer)
-        self.clients['whole_body_host'].direct(references({n: self.positions[n] for n in POSITION}, 0.))
+        self.clients['whole_body_controller'].direct(references({n: self.positions[n] for n in POSITION}, 0.))
         self.wait(lambda: self.speed(0.), 'stationary before reverse handover')
         self.exchange(SINGLE, SPLIT)
         timer = self.track_all(True)

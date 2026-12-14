@@ -11,7 +11,7 @@ from host_closed_loop import Checks
 
 
 def run(check):
-    host = check.host('piper_host')
+    host = check.host('piper_controller')
     count = 0
 
     def expect(condition, label):
@@ -37,7 +37,7 @@ def run(check):
 
     controllers = host.call(check.manager, ListControllers.Request()).controller
     active = {c.name for c in controllers if c.state == 'active'}
-    expect({'joint_state_broadcaster', 'piper_host'} <= active, 'controllers active')
+    expect({'joint_state_broadcaster', 'piper_controller'} <= active, 'controllers active')
     setter = check.node.create_client(SetJointState, '/sim_control/set_joint_state')
 
     def set_state(names, positions):
@@ -66,7 +66,7 @@ def run(check):
 
     names = [f'joint{i}' for i in range(1, 7)] + ['gripper']
     target = [.18, .18, -.18, .14, .13, .14, .04]
-    subprocess.run(['ros2', 'run', 'unistackbot_demo', 'demo_host_client.py', 'piper_host', 'stream',
+    subprocess.run(['ros2', 'run', 'unistackbot_demo', 'demo_host_client.py', 'piper_controller', 'stream',
                     *(f'{n}={q}' for n, q in zip(names, target))], check=True, timeout=20)
     check.wait(lambda: check.matches(names, target, .003), 'seven measured positions within 0.003')
     sample_after(.2)

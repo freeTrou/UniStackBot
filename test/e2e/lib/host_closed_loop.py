@@ -74,13 +74,13 @@ class Checks:
         claims = [i for c in response.controller if c.name in new for i in c.claimed_interfaces]
         assert len(set(claims)) == len(claims) == 12, claims
         self.wait(lambda: all(c.state and c.state.anchored == (n in new)
-                              for n,c in zip(['left_arm_host','right_arm_host','dual_arm_host'], clients)), 'ownership exchanged')
+                              for n,c in zip(['left_arm_controller','right_arm_controller','dual_arm_controller'], clients)), 'ownership exchanged')
         assert self.max_jump < .02 and self.matches(before, before.values(), .02), (self.max_jump, before, self.positions)
         print('PASS strict switch, 12 unique claims, maximum sample jump', self.max_jump)
 
 
 def piper(check, inject):
-    client = check.host('piper_host')
+    client = check.host('piper_controller')
     hardware = check.node.create_client(ListHardwareComponents, '/controller_manager/list_hardware_components')
     components = client.call(hardware, ListHardwareComponents.Request()).component
     expected = ('unistackbot_sim_control/SimControlHardware' if inject else
@@ -121,8 +121,8 @@ def piper(check, inject):
 
 
 def morphology(check):
-    left, right = [check.host(side+'_arm_host') for side in ('left','right')]
-    dual = check.host('dual_arm_host', False)
+    left, right = [check.host(side+'_arm_controller') for side in ('left','right')]
+    dual = check.host('dual_arm_controller', False)
     clients = [left,right,dual]
     l, r = [[f'{side}_joint{i}' for i in range(1,7)] for side in ('left','right')]
     right_start = [check.positions[n] for n in r]
@@ -131,10 +131,10 @@ def morphology(check):
     assert check.matches(r,right_start,.004)
     check.track(right,r,b,.004)
     assert check.matches(l,a,.004)
-    split = ['left_arm_host','right_arm_host']
-    check.switch(split,['dual_arm_host'],clients)
+    split = ['left_arm_controller','right_arm_controller']
+    check.switch(split,['dual_arm_controller'],clients)
     check.track(dual,l+r,b+a,.004)
-    check.switch(['dual_arm_host'],split,clients)
+    check.switch(['dual_arm_controller'],split,clients)
     check.track(left,l,a,.004)
     check.track(right,r,b,.004)
 

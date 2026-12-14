@@ -16,12 +16,12 @@ cfg['runtime']['flight_recorder'] = dict(enabled=True, capacity=2048, post_trigg
 path.write_text(yaml.safe_dump(cfg))
 PY
 
-start_host config:="$work/robot.yaml" backend:=mock mode:=split
+start_controller config:="$work/robot.yaml" backend:=mock mode:=split
 /usr/bin/python3 "$lib_dir/r1_pro_multimorphology.py" mock "$work"
-stop_host
-start_host robot:=r1_pro backend:=mujoco mode:=single
+stop_controller
+start_controller robot:=r1_pro backend:=mujoco mode:=single
 /usr/bin/python3 "$lib_dir/r1_pro_multimorphology.py" mujoco
-stop_host
+stop_controller
 xacro "$(ros2 pkg prefix --share unistackbot_description)/mobile_manipulators/r1_pro/urdf/r1_pro.urdf.xacro" \
   use_ros2_control:=true use_gazebo:=ign headless:=true > "$work/gz.urdf"
 /usr/bin/python3 "$lib_dir/r1_pro_multimorphology.py" gz "$work/gz.urdf"

@@ -19,7 +19,7 @@ from inspect_flight_mcap import inspect
 def verify(path, reason):
     auto = reason != 'manual'
     meta, frames = inspect(path, True, reason, reason == 'emergency_stop', 150)
-    assert meta['host_name'] == 'piper_host' and meta['dropped_dumps'] == 0
+    assert meta['host_name'] == 'piper_controller' and meta['dropped_dumps'] == 0
     assert frames[-1]['seq'] == meta['trigger_seq'] + (150 if auto else 0)
     assert 0 < len(frames) <= 2048
     with path.open('rb') as stream:
@@ -28,7 +28,7 @@ def verify(path, reason):
         assert list(reader.iter_metadata())[0].metadata['trigger_reason'] == reason
         count = 0
         for schema, channel, msg in reader.iter_messages():
-            assert schema.encoding == 'jsonschema' and channel.topic == '/piper_host/rt_flight'
+            assert schema.encoding == 'jsonschema' and channel.topic == '/piper_controller/rt_flight'
             assert json.loads(msg.data) == frames[count]
             count += 1
         assert count == len(frames)
@@ -37,13 +37,13 @@ def verify(path, reason):
 
 
 def run(check, folder):
-    host = check.host('piper_host')
+    host = check.host('piper_controller')
     names = [f'joint{i}' for i in range(1, 7)] + ['gripper']
     target = [.18, .18, -.18, .14, .13, .14, .04]
-    dump = check.node.create_client(Trigger, '/piper_host/dump_flight_recorder')
+    dump = check.node.create_client(Trigger, '/piper_controller/dump_flight_recorder')
 
     def automatic(reason):
-        pattern = f'piper_host_{reason}_*.mcap'
+        pattern = f'piper_controller_{reason}_*.mcap'
         check.wait(lambda: any(folder.glob(pattern)), reason + ' written')
         path, = folder.glob(pattern)
         return verify(path, reason)

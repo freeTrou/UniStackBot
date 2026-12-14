@@ -17,6 +17,6 @@ cfg['runtime'].update(execution_mode='async_worker', inline_rt_budget_us=1000,
                                            output_dir=str(path.parent)))
 path.write_text(yaml.safe_dump(cfg))
 PY
-start_host config:="$work/robot.yaml" backend:=mock execution_mode:=inline_rt use_supervisor:=true
+start_controller config:="$work/robot.yaml" backend:=mock execution_mode:=inline_rt use_supervisor:=true
 /usr/bin/python3 "$lib_dir/inline_rt_check.py" "$work"
-stop_host
+stop_controller

@@ -15,6 +15,6 @@ cfg['runtime']['flight_recorder'] = dict(enabled=True, capacity=2048, post_trigg
                                          output_dir=str(path.parent))
 path.write_text(yaml.safe_dump(cfg))
 PY
-start_host config:="$work/robot.yaml" backend:=mock
+start_controller config:="$work/robot.yaml" backend:=mock
 /usr/bin/python3 "$lib_dir/flight_recorder_check.py" "$work"
-stop_host
+stop_controller

@@ -11,8 +11,8 @@ from supervisor_check import Monitor
 
 
 def run(check, folder):
-    host = check.host('piper_host')
-    params = check.node.create_client(GetParameters, '/piper_host/get_parameters')
+    host = check.host('piper_controller')
+    params = check.node.create_client(GetParameters, '/piper_controller/get_parameters')
     values = host.call(params, GetParameters.Request(names=['execution_mode', 'inline_rt_budget_us'])).values
     assert values[0].string_value == 'inline_rt' and values[1].integer_value == 1000
     check.wait(lambda: check.ok() and len(check.devices) == 7, 'inline_rt monitored')
@@ -23,10 +23,10 @@ def run(check, folder):
     host.stream(names, target)
     check.wait(lambda: check.positions['joint1'] < .12, 'in motion')
     assert host.call(host.estop, EmergencyStop.Request(enable=True)).success
-    check.wait(lambda: check.alert.state == 3 and check.system['piper_host'] == 5
+    check.wait(lambda: check.alert.state == 3 and check.system['piper_controller'] == 5
                and host.state.stop_phase_state == 2, 'supervisor HOST_ESTOP')
     assert not host.recover().accepted and host.submit(0, names, target).reason_code == 13
-    pattern = 'piper_host_emergency_stop_*.mcap'
+    pattern = 'piper_controller_emergency_stop_*.mcap'
     check.wait(lambda: any(folder.glob(pattern)), 'automatic dump')
     path, = folder.glob(pattern)
     meta, frames = inspect(path, True, 'emergency_stop', True, 100)

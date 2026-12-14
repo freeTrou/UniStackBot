@@ -10,7 +10,7 @@ from demo_host_client import HostClient, InterfaceReference
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--host', default='piper_external_host')
+    parser.add_argument('--controller', '--host', default='piper_external_controller')
     parser.add_argument('--resource', default='joint1')
     parser.add_argument('--target', type=float, default=0.15)
     args = parser.parse_args()
@@ -19,7 +19,7 @@ def main():
     rclpy.init()
     node = rclpy.create_node('external_position_loop')
     try:
-        client = HostClient(node, args.host)
+        client = HostClient(node, args.controller)
         deadline = time.monotonic() + 20
         while time.monotonic() < deadline:
             rclpy.spin_once(node, timeout_sec=.1)

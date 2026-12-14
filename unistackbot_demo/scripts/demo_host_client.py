@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Backend-independent streaming, admission, telemetry and recovery client."""
+"""UnifiedController streaming, admission, telemetry and recovery client."""
 import argparse
 import time
 import uuid
@@ -67,21 +67,21 @@ class HostClient:
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('host')
+    parser.add_argument('controller', help='UnifiedController instance name')
     parser.add_argument('action', choices=['stream', 'submit', 'stop', 'recover', 'state', 'direct', 'estop'])
     parser.add_argument('targets', nargs='*', metavar='joint=value')
     args = parser.parse_args()
     rclpy.init()
     node = rclpy.create_node('demo_host_client')
     try:
-        client = HostClient(node, args.host)
+        client = HostClient(node, args.controller)
         pairs = [s.split('=', 1) for s in args.targets]
         names, values = [p[0] for p in pairs], [float(p[1]) for p in pairs]
         if args.action in ('stream', 'state', 'direct'):
             deadline = time.monotonic() + 8
             while client.state is None or not client.publisher.get_subscription_count():
                 if time.monotonic() >= deadline:
-                    raise TimeoutError(args.host)
+                    raise TimeoutError(args.controller)
                 rclpy.spin_once(node, timeout_sec=.1)
             if args.action == 'state':
                 print(client.state)

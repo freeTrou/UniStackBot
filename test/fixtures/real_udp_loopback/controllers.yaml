@@ -2,9 +2,9 @@ controller_manager:
   ros__parameters:
     joint_state_broadcaster:
       type: joint_state_broadcaster/JointStateBroadcaster
-    arm_host:
-      type: unistackbot_controller/AlgorithmHost
-arm_host:
+    arm_controller:
+      type: unistackbot_controller/UnifiedController
+arm_controller:
   ros__parameters:
     algorithm: joint_position_adapter
     private_config_path: joint_algorithm.yaml

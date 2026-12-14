@@ -8,14 +8,14 @@ modes:
   single:
     internal:
       active:
-      - arm_host
+      - arm_controller
       inactive: []
     external:
       active:
-      - arm_host
+      - arm_controller
       inactive: []
       overrides:
-        arm_host:
+        arm_controller:
           algorithm: external_algorithm_adapter
           private_config_path: external_algorithm.yaml
 runtime:

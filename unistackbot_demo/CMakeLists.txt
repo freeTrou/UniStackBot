@@ -5,6 +5,7 @@ find_package(ament_cmake REQUIRED)
 install(PROGRAMS
   scripts/demo_external_algorithm.py
   scripts/demo_host_client.py
+  scripts/demo_joint_stream.py
   DESTINATION lib/${PROJECT_NAME}
 )
 

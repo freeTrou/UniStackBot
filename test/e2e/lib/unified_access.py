@@ -11,7 +11,7 @@ from host_closed_loop import Checks
 
 
 def run(check):
-    ext, internal = 'piper_external_host', 'piper_host'
+    ext, internal = 'piper_external_controller', 'piper_controller'
     client = check.host(ext)
     check.wait(lambda: client.state.controller_state == 3, 'stream watchdog holding')
     assert abs(check.positions['joint1'] - .15) < .004

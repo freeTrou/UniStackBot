@@ -28,14 +28,14 @@ if [[ ${1:-} == --supervisor ]]; then
   sed -i '/<param name="bus">/a\      <param name="export_bus_state">true</param>' "$work/arm.urdf"
   echo '  supervisor: true' >>"$work/robot.yaml"
 fi
-start_host config:="$work/robot.yaml" backend:=real
-trap 'stop_host || true; cleanup_board' EXIT
+start_controller config:="$work/robot.yaml" backend:=real
+trap 'stop_controller || true; cleanup_board' EXIT
 /usr/bin/python3 "$lib_dir/real_estop.py" "$work/frames"
 if [[ ${1:-} == --supervisor ]]; then
   /usr/bin/python3 "$lib_dir/supervisor_check.py" loopback
 fi
 result=0
-stop_host || result=$?
+stop_controller || result=$?
 cleanup_board
 grep -q "admission=2 reason=13 type=0 detail=emergency stop latched" "$host_log" || { echo "No streaming rejection recorded" >&2; exit 1; }
 exit "$result"

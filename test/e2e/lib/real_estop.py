@@ -11,7 +11,7 @@ from host_closed_loop import Checks
 
 
 def run(check, capture):
-    client = check.host('arm_host')
+    client = check.host('arm_controller')
     hardware = check.node.create_client(ListHardwareComponents, '/controller_manager/list_hardware_components')
     components = client.call(hardware, ListHardwareComponents.Request()).component
     assert any(c.class_type == 'unistackbot_robot_system/RobotSystem' and c.state.label == 'active'

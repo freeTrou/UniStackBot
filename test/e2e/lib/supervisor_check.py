@@ -64,7 +64,7 @@ class Monitor(Robot):
         print('PASS no false silence in', len(self.history), 'alerts')
 
     def feedback(self):
-        host = self.host('piper_host')
+        host = self.host('piper_controller')
         self.wait(lambda: self.ok() and len(self.devices) == 7, 'seven resources healthy')
         inject = self.node.create_client(SetFeedbackValid, '/sim_control/set_feedback_valid')
 
@@ -77,7 +77,7 @@ class Monitor(Robot):
         self.wait(lambda: self.positions['joint1'] > .01, 'tracking before injection')
         feedback(False)
         self.wait(lambda: self.devices.get("joint1") == 20, "invalid resource reported")
-        self.wait(lambda: self.alert.state == 3 and self.system['piper_host'] == 6 and
+        self.wait(lambda: self.alert.state == 3 and self.system['piper_controller'] == 6 and
                   {n: c for n, c in self.devices.items() if c} == {'joint1': 20} and not self.buses,
                   'HOST_PROTECTION + joint1 FEEDBACK_INVALID only')
         idx = self.alert.device_locations.index('joint1')
@@ -99,7 +99,7 @@ class Monitor(Robot):
                     values.append(row.values[row.interface_names.index('bus_state')])
 
         self.node.create_subscription(DynamicJointState, '/dynamic_joint_states', receive, 1)
-        self.host('arm_host')
+        self.host('arm_controller')
         self.wait(lambda: self.ok() and self.buses == {'udp': 0} and len(self.devices) == 6
                   and values and values[-1] == 2., 'RobotSystem udp/bus_state Enabled, six healthy devices')
 
