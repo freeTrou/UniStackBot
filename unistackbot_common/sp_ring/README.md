@@ -99,3 +99,16 @@ while (ring.pop(e)) { ship(e); }          // 消费者拿最新 N 条, 按序
   —— **终局已变 (2026-09-17)**: 该文件不存在; `kMaxJoints` 唯一定义现住
   `unistackbot_interface/joint_capacity.hpp` (跨仓库类型归 interface 包)
 - 域类型 `SimCmdType`/`SimCommand`/`kQueueCapacity` 留在 sim_control (域语义不进通用库)
+
+## 实时交换组件选型
+
+| 传递语义 | 同质数据 | 含预分配容器的复合槽 |
+|---|---|---|
+| 单写单读，只需最新样本 | SpscExchangeBuffer | SpscSlotExchange |
+| 单写单读，按序逐条消费 | SpscRing（编译期容量） | SpscSlotQueue（装配期容量） |
+
+所有实时交换组件统一维护在 unistackbot_common。多写者需在非实时侧串行化或使用 mpsc_ring。
+仅在两端静止时调用 init 或 reset。init 的回调为每个物理槽分配所需空间，运行时不得扩容。
+三槽的 writeSlot 引用在 publishSlot 后失效，takeSlot 无新值返回 nullptr，成功后独占到下次成功取槽。
+FIFO 的 tryReserveWrite 满时返回 nullptr，仅成功后可 commitWrite 一次。peekRead 空时返回 nullptr，
+消费完成调用 consumeRead，之后不得保留槽内指针。size 仅供观察，不能代替预留。

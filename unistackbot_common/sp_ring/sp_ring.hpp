@@ -3,6 +3,7 @@
 
 #include <array>
 #include <atomic>
+#include "spsc_slot_queue.hpp"
 #include <cstddef>
 #include <type_traits>
 

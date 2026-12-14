@@ -17,6 +17,8 @@
 // 最后值不丢); read=false 时不触碰 dst; 重新 init 仅在读写停止后。
 // SPSC 显式声明; init 后零分配零锁, 读者重试有界。
 #include <atomic>
+#include <thread>
+#include "spsc_slot_exchange.hpp"
 #include <cstdint>
 #include <cstring>
 #include <vector>

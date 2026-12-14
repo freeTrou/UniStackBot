@@ -283,3 +283,16 @@ kMaxNodes 退役) = 下一步 (2026-10-21 组合模型裁决, 方案 R-a)。
 ## spsc_exchange_buffer (D1 FIX-4 落位, 2026-11-04)
 
 SPSC 快照通道——**槽所有权 CAS 交接**（每槽原子状态 kWriter/kPublished/kHeld；≤1 发布 + ≤1 持有 ⇒ ≥1 写者槽）。与 DynamicSpLatest（seqlock 逐元素普通读写=数据竞争 UB，A 批在案）的语义差异：载荷+帧序**同槽绑定**（无错配窗口）；read=false 不触碰 dst；首条真实帧 kLive；publish 恒成功。**生产迁移路径**：三主站 + JointStream（D1 FIX-4b）；`tsan_suppressions.txt` 的 dynamic_sp_latest 白名单**不适用**于本组件（无需抑制）。测试 `test_spsc_exchange.cpp`（g++ 直编：`g++ -std=c++17 -O2 -pthread test_spsc_exchange.cpp && ./a.out`），含 codex 反例复刻（声明前暂停+写者 3 轮→载荷==帧序自洽）。无抑制 TSan 通过。
+
+## 实时交换组件选型
+
+| 传递语义 | 同质数据 | 含预分配容器的复合槽 |
+|---|---|---|
+| 单写单读，只需最新样本 | SpscExchangeBuffer | SpscSlotExchange |
+| 单写单读，按序逐条消费 | SpscRing（编译期容量） | SpscSlotQueue（装配期容量） |
+
+所有实时交换组件统一维护在 unistackbot_common。多写者需在非实时侧串行化或使用 mpsc_ring。
+仅在两端静止时调用 init 或 reset。init 的回调为每个物理槽分配所需空间，运行时不得扩容。
+三槽的 writeSlot 引用在 publishSlot 后失效，takeSlot 无新值返回 nullptr，成功后独占到下次成功取槽。
+FIFO 的 tryReserveWrite 满时返回 nullptr，仅成功后可 commitWrite 一次。peekRead 空时返回 nullptr，
+消费完成调用 consumeRead，之后不得保留槽内指针。size 仅供观察，不能代替预留。
