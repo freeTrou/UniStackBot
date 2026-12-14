@@ -14,6 +14,7 @@
 | `algorithm` | 空时保留配置值；显式值覆盖当前 active 宿主的 pluginlib 名。 |
 | `state_publish_rate_hz` | 空时取配置，宿主缺省 50 Hz。范围 (0, 500]，作用于选中模式的所有宿主。 |
 | `real_description` | 空时取 description.real。real 必须展开出 RobotSystem；仓内清单留空，部署方提供实机描述。 |
+| `use_supervisor` | 可选 true 或 false。显式参数优先于 `runtime.supervisor`，均未指定时关闭。 |
 | `use_rviz` | false；true 时启动 rviz2。 |
 
 ## 话题
@@ -28,7 +29,7 @@
 | `/joint_states` | `sensor_msgs/msg/JointState` | joint_state_broadcaster → 客户端、robot_state_publisher | 本机 Humble 标准广播器 R/V 1，随控制更新，仓内 mock 目标 500 Hz；根命名空间下发布关节实测值。 |
 | `/dynamic_joint_states` | `control_msgs/msg/DynamicJointState` | 同一广播器 → 接口监视器 | 本机 R/V 1，与 joint_states 同一更新源；按关节列出接口名和值。两条话题的 QoS 由安装的广播器提供。 |
 | `/ee_state` | `geometry_msgs/msg/PoseStamped` | 可选 EeStateBroadcaster → 末端状态消费者 | R/V 10；publish_hz 默认 50，输出基座到末端的位姿。需装配并激活该广播器。 |
-| `/supervisor/alerts` | `unistackbot_interface/msg/SystemAlert` | 可选 supervisor → 监控 | R/V 10；墙钟 50 Hz，三域告警板。统一入口默认不启动 supervisor。 |
+| `/supervisor/alerts` | `unistackbot_interface/msg/SystemAlert` | 可选 supervisor → 监控 | R/V 10，默认墙钟 50 Hz，发布三域告警板。统一入口默认不启动 supervisor。 |
 | `/tf` | `tf2_msgs/msg/TFMessage` | robot_state_publisher → TF 监听器 | 动态广播默认 R/V 100；随关节更新并受 publish_frequency 限频，Humble 缺省 20 Hz。 |
 | `/tf_static` | `tf2_msgs/msg/TFMessage` | robot_state_publisher → TF 监听器 | 静态广播默认 reliable/TL 1；发布固定变换，无固定周期。 |
 | `/clock` | `rosgraph_msgs/msg/Clock` | 仿真器或 gz 桥 → 启用 use_sim_time 的节点 | 仿真推进驱动；本机 Piper/MuJoCo 发布端 R/V 1，实测每 2 ms 仿真时间一帧。gz 的 parameter_bridge 实测 R/V 10，发布节拍取决于仿真推进。mock/real 入口默认用系统时间。 |
@@ -139,12 +140,41 @@ Trigger 请求为空，响应含 success、message。mock 自带上述仿真服�
 | SystemAlert 字段 | 类型 | 含义 |
 |---|---|---|
 | header | std_msgs/Header | 状态板采样时间。 |
-| device_locations、device_codes、device_counts | string[]、uint16[]、uint64[] | 同序关节名、驱动错误码、异常累计拍数。 |
+| device_locations、device_codes、device_counts | string[]、uint16[]、uint64[] | 同序资源名、反馈错误码、异常累计拍数。 |
 | bus_locations、bus_codes、bus_counts | string[]、uint16[]、uint64[] | 同序总线端点、通信错误码、异常累计拍数。 |
-| system_locations、system_codes、system_counts | string[]、uint16[]、uint64[] | 同序组件源、软件错误码、累计拍数；当前 supervisor 填 cm、joint_states、ee_state。 |
+| system_locations、system_codes、system_counts | string[]、uint16[]、uint64[] | 同序组件源、软件错误码、异常累计拍数。包含 joint_states、配置的宿主和已接入的旧链源。 |
 | state | uint8 | 0 STATE_UNKNOWN、1 STATE_OK、2 STATE_DEGRADED、3 STATE_FAULT、4 STATE_PAUSED。 |
 
-每个域的三数组等长，可为空。定位码为 0 NONE、1 CM_DEGRADED、2 CM_SILENT、3 EE_DROPOUT、4 JS_DROPOUT、10 BUS_TIMEOUT、11 BUS_LINK_DOWN、0xFFFE DOMAIN_STALE。当前 supervisor 的 DEVICE 和 BUS 域尚无填充源。[错误码定义](../../../unistackbot_interface/include/unistackbot_interface/error_codes.hpp)
+每个域的三个数组等长。按定位名关联，数组下标可能随宿主切换改变。计数表示该定位在本进程内出现非零码的发布拍数，恢复后保留。告警板只发布诊断，恢复操作仍由对应宿主处理。
+
+```bash
+ros2 launch unistackbot_bringup robot.launch.py robot:=r1_pro mode:=split backend:=mock use_supervisor:=true
+# 另一终端
+ros2 topic echo /supervisor/alerts --once
+```
+
+统一入口将所选模式的 active 和 inactive 列表依次传入 `hosts`。节点对每个 `/<host>/state` 和 `/dynamic_joint_states` 使用 R/V 1。独立启动时 `hosts` 默认为空，保留 cm、joint_states、ee_state 三个定位。多宿主模式始终列出 joint_states，仅在收到旧链数据后列出 cm 和 ee_state。
+
+| 定位码 | 名称 | 级别与判据 |
+|---|---|---|
+| 0 | NONE | 正常 |
+| 1、2、3 | CM_DEGRADED、CM_SILENT、EE_DROPOUT | 降级。旧链求解降级、活跃后静默超过 2 秒或末端状态断流超过 1 秒 |
+| 4 | JS_DROPOUT | 故障。关节状态曾到达后静默超过 `js_dropout_timeout_s`，默认 1 秒 |
+| 5 | HOST_ESTOP | 故障。宿主报告 emergency_stop_active 或 emergency_stop_latched |
+| 6 | HOST_PROTECTION | 故障。宿主保护锁存 |
+| 7 | HOST_SILENT | 故障。最后一帧 anchored 为真且静默超过 `host_silent_timeout_s`，默认 1 秒 |
+| 8 | HOST_FAULT | 故障。controller_state 为 4 |
+| 10 | BUS_TIMEOUT | 降级。已就绪或使能的总线回到 Unknown，或全量失鲜推断 |
+| 11 | BUS_LINK_DOWN | 故障。总线报告 Fault |
+| 20 | FEEDBACK_INVALID | 故障。资源至少一行观测无效 |
+| 0xFFFE | DOMAIN_STALE | 保留的域静默故障码 |
+
+- **SYSTEM** 每个活跃宿主按 7、5、8、6 的优先顺序只报一个码。尚未发帧或已解除锚定的宿主保留定位并报 0。待命期间收到的广播急停仍由宿主锁存，接管后按实际状态报 5，需执行两步恢复。
+- **DEVICE** 仅汇总当前已锚定的宿主。按 observation_names 合并同名资源，对所有对应 observation_valid 取逻辑与，按资源名排序。
+- **BUS** 在 RobotSystem 的硬件描述中加入 `<param name="export_bus_state">true</param>` 后，标准关节状态广播器会在动态接口中发布 `<bus>/bus_state`。默认关闭。数值跟随 [NeutralState](../../../unistackbot_hardware/statemachine/include/unistackbot_statemachine/neutral_state.hpp)，依次为 0 Unknown、1 Ready、2 Enabled、3 QuickStop、4 Fault。没有显式总线接口时，若某活跃宿主的非空观测全部无效，增加 `<host>:bus` 定位并报 10。单个资源失鲜不会将其他有效资源所在的总线判为超时。
+- **整机状态** 有效暂停心跳优先，暂停时发布 PAUSED、各码清零且计数冻结，恢复时重置静默计时起点。尚未收到任何宿主或关节状态时发布 UNKNOWN。其余情况取三域最高严重度，依次为 FAULT、DEGRADED、OK。节点参数 `publish_hz` 默认 50.0，静默按单调时钟计时，消息头使用节点时钟。
+
+[错误码定义](../../../unistackbot_interface/include/unistackbot_interface/error_codes.hpp) · [整机监控验收](../../../test/verify_supervisor.sh)
 
 ## 服务字段
 
@@ -246,6 +276,7 @@ modes:
           private_config_path: package://unistackbot_bringup/config/robots/piper/external_algorithm.yaml
 runtime:
   default_backend: mock
+  supervisor: false
   update_rate_hz: 500
   state_publish_rate_hz: 50.0
   estop_topic: /robot/emergency_stop
@@ -260,6 +291,7 @@ ros2 launch unistackbot_bringup robot.launch.py config:=/tmp/lab_robot.yaml
 - robot 是机型标识；description.sim 和 description.real 是后端各自使用的 URDF/xacro。模型目录可为 arms、mobile_manipulators、humanoids 或自定义目录。外部包须已安装并 source。
 - controllers_file 指向 ROS 参数文件，定义 controller_manager 的 joint_state_broadcaster、AlgorithmHost 实例类型及各宿主的 ros__parameters。配置路径支持绝对路径、相对清单的路径和 package URI。
 - modes 选择 active 和 inactive 列表。active 至少一个，两表内及表间名称均须唯一，且在控制器文件有注册和参数。overrides 仅可指向本组合列出的宿主。StationLite 定义 single、split 两种形态，每种均支持 internal、external。
+- `runtime.supervisor` 是可选布尔值，缺省为 false。字符串和数字会被拒绝。启动时可用 `use_supervisor:=true` 或 `use_supervisor:=false` 覆盖。
 - 同名宿主参数从低到高依次取 controllers.yaml、runtime 的公共宿主参数、所选组合的 overrides、显式 launch 参数。update_rate_hz 设置 CM 控制频率；state_publish_rate_hz 单独设置宿主遥测。algorithm 的命令行覆盖只用于 active 实例。
 - 整套仓外搬迁也可将 robot.yaml、controllers.yaml 和私有算法 YAML 放在同目录，以相对路径互引。arm7_test 的七轴位置界限来自 CAD 模型和 ros2_control 声明；仓内 mock 已配置，MuJoCo 需另备匹配模型。
 

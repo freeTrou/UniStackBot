@@ -24,9 +24,16 @@ with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
     sock.bind(("", 0))
     print(sock.getsockname()[1])')
 sed "s/127.0.0.1:39001:39002/127.0.0.1:$port:$local_port/" "$fixture/arm.urdf" >"$work/arm.urdf"
+if [[ ${1:-} == --supervisor ]]; then
+  sed -i '/<param name="bus">/a\      <param name="export_bus_state">true</param>' "$work/arm.urdf"
+  echo '  supervisor: true' >>"$work/robot.yaml"
+fi
 start_host config:="$work/robot.yaml" backend:=real
 trap 'stop_host || true; cleanup_board' EXIT
 /usr/bin/python3 "$test_dir/real_estop.py" "$work/frames"
+if [[ ${1:-} == --supervisor ]]; then
+  /usr/bin/python3 "$test_dir/supervisor_check.py" loopback
+fi
 result=0
 stop_host || result=$?
 cleanup_board
