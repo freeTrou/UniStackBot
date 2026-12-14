@@ -1,0 +1,41 @@
+schema: joint_position_algorithm/1
+joints:
+  left_arm_joint1:
+    unit: rad
+    min: -4.415693415
+    max: 1.274093415
+    max_velocity: 7.1209
+  left_arm_joint2:
+    unit: rad
+    min: -0.139593415
+    max: 3.106693415
+    max_velocity: 7.1209
+  left_arm_joint3:
+    unit: rad
+    min: -2.321289415
+    max: 2.321289415
+    max_velocity: 8.3776
+  left_arm_joint4:
+    unit: rad
+    min: -2.059493415
+    max: 0.314193415
+    max_velocity: 8.3776
+  left_arm_joint5:
+    unit: rad
+    min: -2.321289415
+    max: 2.321289415
+    max_velocity: 10.472
+  left_arm_joint6:
+    unit: rad
+    min: -1.012291415
+    max: 1.012291415
+    max_velocity: 10.472
+  left_arm_joint7:
+    unit: rad
+    min: -1.535893415
+    max: 1.535893415
+    max_velocity: 10.472
+otg:
+  max_acceleration: 2.0
+  max_jerk: 10.0
+  max_target_jump: 0.05

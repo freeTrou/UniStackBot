@@ -1,0 +1,66 @@
+schema: unistackbot.robot/1
+robot: r1_pro
+description:
+  sim: package://unistackbot_description/mobile_manipulators/r1_pro/urdf/r1_pro.urdf.xacro
+  real: ''
+controllers_file: controllers.yaml
+modes:
+  split:
+    internal:
+      active:
+      - left_arm_host
+      - right_arm_host
+      - torso_host
+      - chassis_host
+      inactive:
+      - whole_body_host
+    external:
+      active:
+      - left_arm_host
+      - right_arm_host
+      - torso_host
+      - chassis_host
+      inactive:
+      - whole_body_host
+      overrides:
+        left_arm_host:
+          algorithm: external_algorithm_adapter
+          private_config_path: whole_body_external_algorithm.yaml
+        right_arm_host:
+          algorithm: external_algorithm_adapter
+          private_config_path: whole_body_external_algorithm.yaml
+        torso_host:
+          algorithm: external_algorithm_adapter
+          private_config_path: whole_body_external_algorithm.yaml
+  single:
+    internal:
+      active:
+      - whole_body_host
+      inactive:
+      - left_arm_host
+      - right_arm_host
+      - torso_host
+      - chassis_host
+    external:
+      active:
+      - whole_body_host
+      inactive:
+      - left_arm_host
+      - right_arm_host
+      - torso_host
+      - chassis_host
+      overrides:
+        left_arm_host:
+          algorithm: external_algorithm_adapter
+          private_config_path: whole_body_external_algorithm.yaml
+        right_arm_host:
+          algorithm: external_algorithm_adapter
+          private_config_path: whole_body_external_algorithm.yaml
+        torso_host:
+          algorithm: external_algorithm_adapter
+          private_config_path: whole_body_external_algorithm.yaml
+runtime:
+  default_backend: mock
+  update_rate_hz: 500
+  state_publish_rate_hz: 50.0
+  estop_topic: /robot/emergency_stop

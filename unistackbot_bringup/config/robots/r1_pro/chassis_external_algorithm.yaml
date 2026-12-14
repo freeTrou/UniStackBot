@@ -1,0 +1,38 @@
+cmd_timeout_s: 0.25
+joints:
+  steer_motor_joint1:
+    min_pos: -3.14
+    max_pos: 3.14
+    max_vel: 6.0
+    max_effort: 0.0
+    max_step_delta: 0.012
+  steer_motor_joint2:
+    min_pos: -3.14
+    max_pos: 3.14
+    max_vel: 6.0
+    max_effort: 0.0
+    max_step_delta: 0.012
+  steer_motor_joint3:
+    min_pos: -3.14
+    max_pos: 3.14
+    max_vel: 6.0
+    max_effort: 0.0
+    max_step_delta: 0.012
+  wheel_motor_joint1:
+    min_pos: -1000000000000.0
+    max_pos: 1000000000000.0
+    max_vel: 30.0
+    max_effort: 0.0
+    max_step_delta: 0.1
+  wheel_motor_joint2:
+    min_pos: -1000000000000.0
+    max_pos: 1000000000000.0
+    max_vel: 30.0
+    max_effort: 0.0
+    max_step_delta: 0.1
+  wheel_motor_joint3:
+    min_pos: -1000000000000.0
+    max_pos: 1000000000000.0
+    max_vel: 30.0
+    max_effort: 0.0
+    max_step_delta: 0.1

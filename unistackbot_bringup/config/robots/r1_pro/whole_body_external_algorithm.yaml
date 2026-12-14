@@ -1,0 +1,146 @@
+cmd_timeout_s: 0.25
+joints:
+  left_arm_joint1:
+    min_pos: -4.415693415
+    max_pos: 1.274093415
+    max_vel: 7.1209
+    max_effort: 0.0
+    max_step_delta: 0.0142418
+  left_arm_joint2:
+    min_pos: -0.139593415
+    max_pos: 3.106693415
+    max_vel: 7.1209
+    max_effort: 0.0
+    max_step_delta: 0.0142418
+  left_arm_joint3:
+    min_pos: -2.321289415
+    max_pos: 2.321289415
+    max_vel: 8.3776
+    max_effort: 0.0
+    max_step_delta: 0.016755199999999998
+  left_arm_joint4:
+    min_pos: -2.059493415
+    max_pos: 0.314193415
+    max_vel: 8.3776
+    max_effort: 0.0
+    max_step_delta: 0.016755199999999998
+  left_arm_joint5:
+    min_pos: -2.321289415
+    max_pos: 2.321289415
+    max_vel: 10.472
+    max_effort: 0.0
+    max_step_delta: 0.020944
+  left_arm_joint6:
+    min_pos: -1.012291415
+    max_pos: 1.012291415
+    max_vel: 10.472
+    max_effort: 0.0
+    max_step_delta: 0.020944
+  left_arm_joint7:
+    min_pos: -1.535893415
+    max_pos: 1.535893415
+    max_vel: 10.472
+    max_effort: 0.0
+    max_step_delta: 0.020944
+  right_arm_joint1:
+    min_pos: -4.415693415
+    max_pos: 1.274093415
+    max_vel: 7.1209
+    max_effort: 0.0
+    max_step_delta: 0.0142418
+  right_arm_joint2:
+    min_pos: -3.106693415
+    max_pos: 0.139593415
+    max_vel: 7.1209
+    max_effort: 0.0
+    max_step_delta: 0.0142418
+  right_arm_joint3:
+    min_pos: -2.321289415
+    max_pos: 2.321289415
+    max_vel: 8.3776
+    max_effort: 0.0
+    max_step_delta: 0.016755199999999998
+  right_arm_joint4:
+    min_pos: -2.059493415
+    max_pos: 0.314193415
+    max_vel: 8.3776
+    max_effort: 0.0
+    max_step_delta: 0.016755199999999998
+  right_arm_joint5:
+    min_pos: -2.321289415
+    max_pos: 2.321289415
+    max_vel: 10.472
+    max_effort: 0.0
+    max_step_delta: 0.020944
+  right_arm_joint6:
+    min_pos: -1.012291415
+    max_pos: 1.012291415
+    max_vel: 10.472
+    max_effort: 0.0
+    max_step_delta: 0.020944
+  right_arm_joint7:
+    min_pos: -1.535893415
+    max_pos: 1.535893415
+    max_vel: 10.472
+    max_effort: 0.0
+    max_step_delta: 0.020944
+  torso_joint1:
+    min_pos: -1.2735467075
+    max_pos: 1.8125467075
+    max_vel: 2.5
+    max_effort: 0.0
+    max_step_delta: 0.005
+  torso_joint2:
+    min_pos: -2.6703467075
+    max_pos: 2.6825467075
+    max_vel: 2.5
+    max_effort: 0.0
+    max_step_delta: 0.005
+  torso_joint3:
+    min_pos: -1.7095467075
+    max_pos: 1.5358467075
+    max_vel: 2.5
+    max_effort: 0.0
+    max_step_delta: 0.005
+  torso_joint4:
+    min_pos: -3.019393415
+    max_pos: 3.019393415
+    max_vel: 2.5
+    max_effort: 0.0
+    max_step_delta: 0.005
+  steer_motor_joint1:
+    min_pos: -3.14
+    max_pos: 3.14
+    max_vel: 6.0
+    max_effort: 0.0
+    max_step_delta: 0.012
+  steer_motor_joint2:
+    min_pos: -3.14
+    max_pos: 3.14
+    max_vel: 6.0
+    max_effort: 0.0
+    max_step_delta: 0.012
+  steer_motor_joint3:
+    min_pos: -3.14
+    max_pos: 3.14
+    max_vel: 6.0
+    max_effort: 0.0
+    max_step_delta: 0.012
+  wheel_motor_joint1:
+    min_pos: -1000000000000.0
+    max_pos: 1000000000000.0
+    max_vel: 30.0
+    max_effort: 0.0
+    max_step_delta: 0.1
+  wheel_motor_joint2:
+    min_pos: -1000000000000.0
+    max_pos: 1000000000000.0
+    max_vel: 30.0
+    max_effort: 0.0
+    max_step_delta: 0.1
+  wheel_motor_joint3:
+    min_pos: -1000000000000.0
+    max_pos: 1000000000000.0
+    max_vel: 30.0
+    max_effort: 0.0
+    max_step_delta: 0.1

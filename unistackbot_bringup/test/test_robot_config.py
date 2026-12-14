@@ -29,17 +29,19 @@ class RobotConfigTest(unittest.TestCase):
         return load_robot(self.share, config=str(self.path), **kwargs)
 
     def test_builtin_modes(self):
-        for name in ('piper', 'stationlite', 'arm7_test'):
-            for mode in (('single', 'split') if name == 'stationlite' else ('single',)):
+        for name in ('piper', 'stationlite', 'arm7_test', 'r1_pro'):
+            for mode in (('single', 'split') if name in ('stationlite', 'r1_pro') else ('single',)):
                 for algorithm_mode in ('internal', 'external'):
                     with self.subTest(name=name, mode=mode, algorithm_mode=algorithm_mode):
                         cfg = load_robot(self.share, robot=name, mode=mode, algorithm_mode=algorithm_mode)
-                        self.assertEqual(len(cfg.active), 2 if mode == 'split' else 1)
+                        split_count = 4 if name == 'r1_pro' else 2
+                        self.assertEqual(len(cfg.active), split_count if mode == 'split' else 1)
                         for host in cfg.active:
                             params = cfg.controllers[host]['ros__parameters']
                             self.assertTrue(Path(params['private_config_path']).is_file())
+                            external = algorithm_mode == 'external' or host in ('chassis_host', 'whole_body_host')
                             self.assertEqual(params['algorithm'], 'external_algorithm_adapter'
-                                             if algorithm_mode == 'external' else 'joint_position_adapter')
+                                             if external else 'joint_position_adapter')
 
     def test_external_paths_and_precedence(self):
         self.spec['robot'] = 'custom'
@@ -100,7 +102,7 @@ class RobotConfigTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'schema'):
             self.external()
         for kwargs in ({}, {'config': '/missing'}, {'robot': 'not_here'}):
-            with self.assertRaisesRegex(ValueError, 'available robots:.*arm7_test.*piper.*stationlite'):
+            with self.assertRaisesRegex(ValueError, 'available robots:.*arm7_test.*piper.*r1_pro.*stationlite'):
                 load_robot(self.share, **kwargs)
 
     def test_arm7_limits_match_both_models(self):
@@ -118,3 +120,48 @@ class RobotConfigTest(unittest.TestCase):
             self.assertEqual(bounds, (float(xml.get('lower')), float(xml.get('upper'))))
             self.assertEqual(bounds, tuple(float(joint.findtext(f'param[@name="{key}"]')) for key in ('min', 'max')))
             self.assertEqual(bounds, (external[name]['min_pos'], external[name]['max_pos']))
+
+    def test_r1_pro_limits_and_bindings(self):
+        cfg = load_robot(self.share, robot='r1_pro', mode='split')
+        self.assertEqual(cfg.active, ['left_arm_host', 'right_arm_host', 'torso_host', 'chassis_host'])
+        self.assertEqual(cfg.inactive, ['whole_body_host'])
+        control = ET.parse(cfg.model.with_name('r1_pro.ros2_control.xacro'))
+        # Read the macro calls directly so this test also runs without ROS or xacro.
+        macro = control.find(".//{*}macro[@name='r1_joint']")
+        default = float(macro.get('params').split('vmax:=')[1])
+        limits = {j.get('name'): (float(j.get('lo')), float(j.get('hi')), float(j.get('vmax', default)))
+                  for j in control.findall('.//{*}r1_joint')}
+        self.assertEqual(len(limits), 18)
+        for call in control.findall('.//{*}r1_wheel_joint'):
+            for j in control.findall(".//{*}macro[@name='r1_wheel_joint']/joint"):
+                name = j.get('name').replace('${idx}', call.get('idx'))
+                limits[name] = tuple(float(j.findtext(f"param[@name='{key}']"))
+                                     for key in ('min', 'max', 'max_velocity'))
+        self.assertEqual(len(limits), 24)
+        model = ET.parse(cfg.model.parents[1] / 'mujoco/r1_pro.xml')
+        actuators = {a.get('name'): a for a in model.find('actuator')}
+        self.assertEqual(set(actuators), set(limits))
+        split = []
+        for host in cfg.active + cfg.inactive:
+            params = cfg.controllers[host]['ros__parameters']
+            bindings = params['command_bindings']
+            names = bindings['resource']
+            if host in cfg.active:
+                split.extend(names)
+            else:
+                self.assertCountEqual(names, limits.keys())
+            private = yaml.safe_load(Path(params['private_config_path']).read_text())
+            self.assertCountEqual(names, private['joints'].keys())
+            keys = (('min', 'max', 'max_velocity') if params['algorithm'] == 'joint_position_adapter'
+                    else ('min_pos', 'max_pos', 'max_vel'))
+            for name, channel, policy in zip(names, bindings['channel'], params['estop_policies'], strict=True):
+                drive = name.startswith('wheel_motor')
+                self.assertEqual(channel, 'velocity' if drive else 'position')
+                self.assertEqual(policy, 'zero_velocity' if drive else 'hold_position')
+                self.assertEqual(tuple(private['joints'][name][k] for k in keys), limits[name])
+                actuator = actuators[name]
+                self.assertEqual((actuator.tag, actuator.get('joint')), (channel, name))
+                lo, hi, vel = limits[name]
+                self.assertEqual(tuple(map(float, actuator.get('ctrlrange').split())),
+                                 (-vel, vel) if drive else (lo, hi))
+        self.assertCountEqual(split, limits.keys())

@@ -1,0 +1,26 @@
+schema: joint_position_algorithm/1
+joints:
+  torso_joint1:
+    unit: rad
+    min: -1.2735467075
+    max: 1.8125467075
+    max_velocity: 2.5
+  torso_joint2:
+    unit: rad
+    min: -2.6703467075
+    max: 2.6825467075
+    max_velocity: 2.5
+  torso_joint3:
+    unit: rad
+    min: -1.7095467075
+    max: 1.5358467075
+    max_velocity: 2.5
+  torso_joint4:
+    unit: rad
+    min: -3.019393415
+    max: 3.019393415
+    max_velocity: 2.5
+otg:
+  max_acceleration: 2.0
+  max_jerk: 10.0
+  max_target_jump: 0.05
