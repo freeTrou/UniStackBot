@@ -92,6 +92,32 @@ class RobotConfigTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, key):
                 self.external()
 
+    def test_inline_budget(self):
+        self.external(execution_mode='inline_rt')  # inactive sibling excluded
+        runtime = self.spec['runtime']
+        runtime.update(execution_mode='inline_rt', inline_rt_budget_us=2001)
+        with self.assertRaisesRegex(ValueError, 'cycle period'):
+            self.external()
+        runtime.update(inline_rt_budget_us=0)
+        self.external()
+        runtime.update(inline_rt_budget_us=1001)
+        with self.assertRaisesRegex(ValueError, '50%'):
+            self.external()
+
+    def test_shared_inline_budget(self):
+        for robot in ('stationlite', 'r1_pro'):
+            with self.assertRaisesRegex(ValueError, '50%'):
+                load_robot(self.share, robot=robot, mode='split', execution_mode='inline_rt')
+        shutil.copytree(BRINGUP / 'config/robots/stationlite', self.root, dirs_exist_ok=True)
+        self.spec = yaml.safe_load(self.path.read_text())
+        self.spec['runtime'].update(execution_mode='inline_rt', inline_rt_budget_us=500)
+        cfg = self.external(mode='split')
+        self.assertEqual(len(cfg.active), 2)
+        self.spec['modes']['split']['internal']['overrides'] = {
+            cfg.active[0]: {'inline_rt_budget_us': 501}}
+        with self.assertRaisesRegex(ValueError, '50%'):
+            self.external(mode='split')
+
     def test_supervisor(self):
         self.assertFalse(self.external().use_supervisor)
         self.assertTrue(self.external(use_supervisor='true').use_supervisor)

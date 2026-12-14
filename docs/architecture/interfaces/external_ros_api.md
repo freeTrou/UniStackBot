@@ -216,9 +216,13 @@ ros2 launch unistackbot_bringup robot.launch.py robot:=piper backend:=mock execu
 | 参数 | 默认值 | 约束与行为 |
 |---|---|---|
 | execution_mode | async_worker | async_worker 用独立线程交换最新快照。inline_rt 在同一次 update 读取观测并写入参考，只接受 rt_safe 为真的插件 |
-| inline_rt_budget_us | 0 | 非负整数，0 关闭超时检查。正数设置单拍预算，单位 µs |
+| inline_rt_budget_us | inline_rt 下取 floor(0.5 × dt_s × 10⁶) | 整数 µs。显式 0 只统计，关闭超时判定。负值或超过宿主周期时拒启 |
 | inline_rt_max_consecutive_overruns | 3 | 正整数。一次未超时即清空连续计数 |
 | inline_rt_overrun_policy | latch_hold | warn_only 仅计数告警。latch_hold 达阈值后锁存保护 |
+
+启动时按覆盖后的配置汇总所选模式的活跃 inline_rt 宿主。多个宿主串行共享同一控制周期，非零预算总和必须 ≤ 0.5 × 10⁶ / update_rate µs。待命宿主不计入启动总和，运行期热切前应另行核对目标组合。500 Hz 时单宿主默认 1000 µs，双宿主可各配 500 µs，也可将重计算宿主切回 async_worker。
+
+inline_rt 配置时尝试进程级 mlockall，失败告警并继续。框架只读内核节流配额。墙钟耗时决定超时，非实时侧同时报告 wall_us 和 CLOCK_THREAD_CPUTIME_ID 的 cpu_us。两者差值有助于排查抢占或等待，不能单独证明具体原因。
 
 内联每拍测量命令消费和插件步进耗时。超时先累计次数，再由非实时状态发布回调限流告警。连续超限且策略为 latch_hold 时，当拍拦截迟到输出，按资源保持实测位置、归零速度和力矩，保持驱动使能。委托资源先执行静态保持，再接收匹配停止代次的制动输出。状态报告 `inline_rt_overrun`，启用飞行记录时自动触发 `protection_latched`。命令被拒，原因码 13。确认反馈有效、保持完成后调用 recover 清锁并重锚。若同时有急停，先按下文解除急停。超时检测依赖插件返回，不能中断未返回的调用。
 

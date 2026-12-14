@@ -152,4 +152,24 @@ def load_robot(share, *, robot='', config='', backend='', mode='single', algorit
                 raise ValueError(f'{host}: expected 0 < state_publish_rate_hz <= 500')
             params['state_publish_rate_hz'] = float(rate)
         params['private_config_path'] = str(resolve_file(params.get('private_config_path'), path.parent, share))
+    # Only the selected active hosts share the current controller manager cycle.
+    inline = [controllers[h]['ros__parameters'] for h in active
+              if controllers[h]['ros__parameters'].get('execution_mode') == 'inline_rt']
+    if inline:
+        rate = manager.get('update_rate', controllers.get('/**', {}).get('ros__parameters', {}).get('update_rate'))
+        if type(rate) is not int or rate <= 0:
+            raise ValueError('inline_rt requires a positive integer controller_manager update_rate')
+        period_us = 1e6 / rate
+        total = 0
+        for params in inline:
+            dt = params.get('dt_s', 0.002)
+            if type(dt) not in (float, int) or not 2 <= dt * 1e6 < (2**63 - 1) // 1000:
+                raise ValueError('invalid inline_rt dt_s')
+            budget = params.get('inline_rt_budget_us', int(0.5 * dt * 1e6))
+            if budget > min(period_us, dt * 1e6):
+                raise ValueError('inline_rt_budget_us exceeds the cycle period')
+            total += budget
+        if total > 0.5 * period_us + 1e-6:
+            raise ValueError(f'inline_rt hosts share one serial CM cycle: {total} us total. '
+                             f'Split budgets to <= 50% ({period_us / 2:g} us) or use async_worker')
     return RobotConfig(name, backend, model, controllers, active, inactive, supervisor)

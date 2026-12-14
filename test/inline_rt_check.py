@@ -14,7 +14,7 @@ def run(check, folder):
     host = check.host('piper_host')
     params = check.node.create_client(GetParameters, '/piper_host/get_parameters')
     values = host.call(params, GetParameters.Request(names=['execution_mode', 'inline_rt_budget_us'])).values
-    assert values[0].string_value == 'inline_rt' and values[1].integer_value == 1500
+    assert values[0].string_value == 'inline_rt' and values[1].integer_value == 1000
     check.wait(lambda: check.ok() and len(check.devices) == 7, 'inline_rt monitored')
     names = [f'joint{i}' for i in range(1, 7)] + ['gripper']
     target = [.18, .18, -.18, .14, .13, .14, .04]

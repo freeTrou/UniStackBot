@@ -8,11 +8,12 @@ namespace host_test
 using namespace unistackbot_algorithm;
 class Probe final : public ControlAlgorithm
 {
-	bool mixed_ = false, stopping_ = false, watchdog_ = false;
+	bool no_budget_ = false, mixed_ = false, stopping_ = false, watchdog_ = false;
 public:
 	ConfigureResult configure(const AlgorithmConfig & config) override {
 		ConfigureResult result{};
 		mixed_ = config.command_resources.count == 4;
+		no_budget_ = std::strcmp(config.private_config_path, "disabled") == 0;
 		watchdog_ = std::strcmp(config.private_config_path, "watchdog") == 0;
 		result.capabilities.rt_safe = std::strcmp(config.private_config_path, "unsafe") != 0;
 		const auto masks = config.command_channel_masks;
@@ -39,6 +40,7 @@ public:
 		return {AdmissionKind::kAccepted, AdmissionReason::kNone, 0, false};
 	}
 	StepResult step(const CycleInput & in, CycleOutput & out) override {
+		if (no_budget_ && in.step_deadline_ns) return StepResult::kFault;
 		if (!(in.actual_dt_s > 0) || (watchdog_ && !in.step_deadline_ns)) return StepResult::kFault;
 		if (watchdog_ && in.observation.fields[0].value == .5) {
 			const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(3);

@@ -103,7 +103,6 @@ void checkPolicyAndRate(double hz, Names policies, bool valid,
 	options.parameter_overrides({
 		rclcpp::Parameter("algorithm", "host_probe"), rclcpp::Parameter("private_config_path", profile),
 		rclcpp::Parameter("execution_mode", profile == "probe" ? "async_worker" : "inline_rt"),
-		rclcpp::Parameter("inline_rt_budget_us", 1000),
 		rclcpp::Parameter("flight_recorder.enabled", record),
 		rclcpp::Parameter("flight_recorder.output_dir", std::string(folder)),
 		rclcpp::Parameter("flight_recorder.capacity", 128),
@@ -117,6 +116,8 @@ void checkPolicyAndRate(double hz, Names policies, bool valid,
 		rclcpp::Parameter("observation_bindings.kind", Names{"position","position"}),
 		rclcpp::Parameter("observation_bindings.unit", Names{"rad","rad"}),
 		rclcpp::Parameter("estop_policies", policies), rclcpp::Parameter("state_publish_rate_hz", hz)});
+	if (profile == "disabled") options.append_parameter_override("inline_rt_budget_us", 0);
+	if (profile == "excess") options.append_parameter_override("inline_rt_budget_us", 2001);
 	assert((host.init("policy_probe", "", options) == return_type::OK) == valid);
 	if (!valid) return;
 	rclcpp_lifecycle::State state;
@@ -155,6 +156,13 @@ void checkPolicyAndRate(double hz, Names policies, bool valid,
 	auto update = [&] {
 		assert(host.update(rclcpp::Time(0),rclcpp::Duration::from_seconds(.002)) == return_type::OK);
 	};
+	if (profile == "disabled") {
+		update();
+		assert(refs[0] == 7);
+		assert(host.on_deactivate(state) == CallbackReturn::SUCCESS);
+		host.release_interfaces();
+		return;
+	}
 	if (profile == "watchdog") {
 		using State = unistackbot_interface::msg::ControlState;
 		State::SharedPtr latest;
@@ -260,6 +268,8 @@ int main(int argc, char ** argv)
 	rclcpp::init(argc, argv);
 	checkLegacyClaims();
 	const Names mixed{"hold_position","zero_velocity","zero_effort","delegate_to_algorithm"};
+	checkPolicyAndRate(200, mixed, false, "excess");
+	checkPolicyAndRate(200, mixed, true, "disabled");
 	checkPolicyAndRate(200, mixed, true, "unsafe");
 	checkPolicyAndRate(200, mixed, true, "watchdog");
 	checkPolicyAndRate(200, mixed, true, "watchdog", "warn_only");

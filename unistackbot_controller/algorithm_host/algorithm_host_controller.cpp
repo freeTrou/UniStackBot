@@ -1,10 +1,13 @@
 #include "algorithm_host/algorithm_host_controller.hpp"
 
 #include "runtime/plugin_loader.hpp"
+#include "algorithm_host/binding_types.hpp"
 #include <algorithm>
 #include <chrono>
 #include <cstring>
 #include <cmath>
+#include <ctime>
+#include "rt_tune/rt_tune.hpp"
 
 #include "hardware_interface/types/hardware_interface_return_values.hpp"
 #include "pluginlib/class_list_macros.hpp"
@@ -21,8 +24,6 @@ using unistackbot_algorithm::AlgorithmCommand;
 using unistackbot_algorithm::AlgorithmConfig;
 using unistackbot_algorithm::ObservationView;
 using unistackbot_algorithm::ObservationField;
-using unistackbot_algorithm::FieldKind;
-using unistackbot_algorithm::Unit;
 
 namespace
 {
@@ -30,6 +31,13 @@ std::uint64_t monotonicNs()
 {
 	return std::chrono::duration_cast<std::chrono::nanoseconds>(
 		std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+std::uint64_t threadCpuNs() noexcept
+{
+	timespec ts{};
+	if (::clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts) != 0) return 0;
+	return ts.tv_sec * 1000000000ULL + ts.tv_nsec;
 }
 
 void uuidFromMsg(const std::array<uint8_t, 16> & in, unistackbot_algorithm::Uuid & out)
@@ -62,12 +70,18 @@ controller_interface::CallbackReturn AlgorithmHost::on_init()
 		std::string mode, policy;
 		get_str("execution_mode", mode, "async_worker");
 		get_str("inline_rt_overrun_policy", policy, "latch_hold");
+		dt_s_ = get_double("dt_s", 0.002);
+		const double period_us = dt_s_ * 1e6;
+		if (!(period_us > 0 && period_us < INT64_MAX / 1000) ||
+			(mode == "inline_rt" && period_us < 2))
+			return controller_interface::CallbackReturn::ERROR;
 		const auto budget = node->has_parameter("inline_rt_budget_us")
-			? node->get_parameter("inline_rt_budget_us").as_int() : 0;
+			? node->get_parameter("inline_rt_budget_us").as_int() : (mode == "inline_rt" ? static_cast<int64_t>(0.5 * period_us) : 0);
 		const auto limit = node->has_parameter("inline_rt_max_consecutive_overruns")
 			? node->get_parameter("inline_rt_max_consecutive_overruns").as_int() : 3;
 		if ((mode != "async_worker" && mode != "inline_rt") ||
 			(policy != "latch_hold" && policy != "warn_only") ||
+			(mode == "inline_rt" && budget > static_cast<int64_t>(period_us)) ||
 			budget < 0 || budget > INT64_MAX / 1000 || limit <= 0)
 			return controller_interface::CallbackReturn::ERROR;
 		capacity_.execution_mode = mode == "inline_rt" ? ExecutionMode::kInlineRt : ExecutionMode::kAsyncWorker;
@@ -104,7 +118,6 @@ controller_interface::CallbackReturn AlgorithmHost::on_init()
 	if (!get_str("estop_topic", estop_topic_, "/robot/emergency_stop"))
 		return controller_interface::CallbackReturn::ERROR;
 	estop_policies_ = get_vec("estop_policies");
-	dt_s_ = get_double("dt_s", 0.002);
 	get_str("command_interface", command_iface_, "position");
 	joints_ = get_vec("command_resources");
 	ee_frames_ = get_vec("end_frames");
@@ -130,7 +143,7 @@ controller_interface::CallbackReturn AlgorithmHost::on_init()
 		auto it = std::find(joints_.begin(), joints_.end(), name);
 		std::size_t j = it - joints_.begin();
 		if (it == joints_.end()) { joints_.push_back(name); routes_.push_back({-1,-1,-1}); }
-		int c = channels[i] == "position" ? 0 : channels[i] == "velocity" ? 1 : channels[i] == "effort" ? 2 : -1;
+		int c = channelIndex(channels[i]);
 		if (c < 0 || routes_[j][c] >= 0 || name.empty() || name.size() >= unistackbot_algorithm::kMaxResourceName)
 			return controller_interface::CallbackReturn::ERROR;
 		routes_[j][c] = static_cast<int>(i);
@@ -207,6 +220,18 @@ controller_interface::CallbackReturn AlgorithmHost::on_configure(
 	if (result == controller_interface::CallbackReturn::SUCCESS) {
 		flight_.reset();
 		if (!configureFlight()) return controller_interface::CallbackReturn::ERROR;
+		if (capacity_.execution_mode == ExecutionMode::kInlineRt) {
+			namespace tune = unistackbot_common::rt_tune;
+			const auto logger = get_node()->get_logger();
+			if (const int rc = tune::lock_memory())
+				RCLCPP_WARN(logger, "inline_rt mlockall: %s; check ulimit -l and memlock limits", std::strerror(rc));
+			std::int64_t runtime, period;
+			if (const int rc = tune::read_rt_throttle(runtime, period))
+				RCLCPP_WARN(logger, "cannot read RT throttle: %s", std::strerror(rc));
+			else if (runtime > 0)
+				RCLCPP_INFO(logger, "RT throttle active: %lld/%lld us (read only)",
+					static_cast<long long>(runtime), static_cast<long long>(period));
+		}
 		setupIo();
 	}
 	return result;
@@ -313,19 +338,7 @@ controller_interface::CallbackReturn AlgorithmHost::configureRuntime()
 		std::snprintf(bindings[i].interface_name, sizeof(bindings[i].interface_name), "%s", obs_interfaces_[i].c_str());
 		std::snprintf(bindings[i].resource,
 			unistackbot_algorithm::kMaxResourceName, "%s", obs_res_[i].c_str());
-		bindings[i].kind = (obs_kind_[i] == "velocity" ? FieldKind::kVelocity
-			: (obs_kind_[i] == "effort" ? FieldKind::kEffort
-			: (obs_kind_[i] == "discrete" ? FieldKind::kDiscrete
-			: (obs_kind_[i] == "raw" ? FieldKind::kRaw : FieldKind::kPosition))));
-		bindings[i].unit =
-			obs_unit_[i] == "metre" ? Unit::kMetre
-			: obs_unit_[i] == "metre_per_s" ? Unit::kMetrePerS
-			: obs_unit_[i] == "nm" ? Unit::kNm
-			: obs_unit_[i] == "newton" ? Unit::kNewton
-			: obs_unit_[i] == "count" ? Unit::kCount
-			: obs_unit_[i] == "raw" ? Unit::kRawUnit
-			: obs_unit_[i] == "rad_per_s" ? Unit::kRadPerS
-			: Unit::kRad;
+		setObservationType(bindings[i], obs_kind_[i], obs_unit_[i]);
 	}
 
 	cfg.dt_s = dt_s_;
@@ -924,9 +937,14 @@ controller_interface::return_type AlgorithmHost::update(const rclcpp::Time &,
 	bool available = false;
 	if (capacity_.execution_mode == ExecutionMode::kInlineRt) {
 		inline_exec_ns_ = 0;
+		const auto cpu_start = threadCpuNs();
 		available = observed && runtime_->rtStepInline(view, out, &frame_generation, &inline_exec_ns_);
+		const auto cpu_end = threadCpuNs();
 		if (capacity_.inline_rt_budget_ns && inline_exec_ns_ > capacity_.inline_rt_budget_ns) {
-			overrun_count_.fetch_add(1, std::memory_order_relaxed);
+			last_overrun_wall_ns_.store(inline_exec_ns_, std::memory_order_relaxed);
+			last_overrun_cpu_ns_.store(cpu_start && cpu_end >= cpu_start ? cpu_end - cpu_start : 0,
+				std::memory_order_relaxed);
+			overrun_count_.fetch_add(1, std::memory_order_release);
 			const auto streak = consecutive_overruns_.fetch_add(1) + 1;
 			if (latch_hold_ && streak >= overrun_limit_ && !stopGeneration()) {
 				overrun_latched_.store(true);
@@ -991,10 +1009,12 @@ void AlgorithmHost::publishState()
 	{
 		return;
 	}
-	const auto count = overrun_count_.load(std::memory_order_relaxed);
+	const auto count = overrun_count_.load(std::memory_order_acquire);
 	if (count != reported_overruns_) {
 		RCLCPP_WARN_THROTTLE(get_node()->get_logger(), *get_node()->get_clock(), 1000,
-			"inline_rt deadline exceeded: %llu total", static_cast<unsigned long long>(count));
+			"inline_rt deadline exceeded: %llu total wall_us=%.3f cpu_us=%.3f",
+			static_cast<unsigned long long>(count), last_overrun_wall_ns_.load() / 1e3,
+			last_overrun_cpu_ns_.load() / 1e3);
 		reported_overruns_ = count;
 	}
 	ControlState & s = state_pub_->msg_;

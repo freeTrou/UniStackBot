@@ -75,6 +75,7 @@ private:
 	bool latch_hold_ = true;
 	std::uint64_t overrun_limit_ = 3, reported_overruns_ = 0;
 	std::atomic<std::uint64_t> overrun_count_{0}, consecutive_overruns_{0};
+	std::atomic<std::uint64_t> last_overrun_wall_ns_{0}, last_overrun_cpu_ns_{0};
 	std::atomic<bool> overrun_latched_{false};
 	std::uint64_t inline_exec_ns_ = 0;
 	std::uint64_t stopGeneration() const {

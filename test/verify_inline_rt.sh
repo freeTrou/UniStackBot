@@ -11,7 +11,7 @@ import yaml
 
 path = Path(sys.argv[1])
 cfg = yaml.safe_load(path.read_text())
-cfg['runtime'].update(execution_mode='async_worker', inline_rt_budget_us=1500,
+cfg['runtime'].update(execution_mode='async_worker', inline_rt_budget_us=1000,
                       inline_rt_max_consecutive_overruns=3, inline_rt_overrun_policy='latch_hold',
                       flight_recorder=dict(enabled=True, capacity=2048, post_trigger_frames=100,
                                            output_dir=str(path.parent)))
