@@ -40,8 +40,8 @@
    - 参数：`robot:=<机型>`（必填）、`backend:=mock|mujoco|gz|real`（默认 `mock`）、`mode:=single|split`（默认 `single`，供双臂 `stationlite` 演示分开/合一）、`use_rviz:=false`。
    - 关键约束：**同一份 `AlgorithmHost` 参数文件、同一份算法插件、同一套外部话题/服务名**，仅随 `backend` 自动切换硬件层与 `health_source_mode`（`mock`/`real` 走 `strict`，`mujoco`/`gz` 走 `derived_from_host_clock`）。
 2. **新增仓内参考配置（住 `unistackbot_bringup/config/`）**：
-   - `piper_host_controllers.yaml` + `piper_joint_algorithm.yaml`（`piper` 6 轴 + 夹爪，加载 `joint_position_adapter`）。
-   - `stationlite_host_controllers.yaml` + `stationlite_left_algorithm.yaml` + `stationlite_right_algorithm.yaml` + `stationlite_dual_algorithm.yaml`：
+   - `robots/piper/controllers.yaml` + `robots/piper/joint_algorithm.yaml`（`piper` 6 轴 + 夹爪，加载 `joint_position_adapter`）。
+   - `robots/stationlite/controllers.yaml` + `robots/stationlite/left_algorithm.yaml` + `robots/stationlite/right_algorithm.yaml` + `robots/stationlite/dual_algorithm.yaml`：
      - 定义 `left_arm_host`（左 6 轴）、`right_arm_host`（右 6 轴）、`dual_arm_host`（双臂 12 轴），三者均为 `AlgorithmHost` 同一类！
 
 ---

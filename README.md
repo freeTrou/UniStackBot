@@ -196,6 +196,8 @@ colcon 共发现 21 个包。下表使用完整包名；硬件和仿真目录分
 | `unistackbot_tool` | MCAP 录制与数据分析工具 |
 | `mos_compat` | 可选产品示范包，单向依赖框架；产品模型、厂商库由部署方提供 |
 
+仓内三款机型各自维护一份 `robots/<robot>/robot.yaml`。仓外产品可用 `ros2 launch unistackbot_bringup robot.launch.py config:=/path/to/robot.yaml` 加载自有模型与宿主配置。完整字段、QoS、错误码及可运行的配置示例见[对外 ROS 接口手册](docs/architecture/interfaces/external_ros_api.md)。
+
 ## 开发文档
 
 - 实现、测试并加载算法插件，见[算法插件实战指南](docs/guides/writing_control_algorithm_plugin.md)。

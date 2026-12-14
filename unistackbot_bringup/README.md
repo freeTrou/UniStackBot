@@ -1,5 +1,7 @@
 # unistackbot_bringup
 
+统一宿主入口从 [config/robots](config/robots) 或仓外 `config:=/path/to/robot.yaml` 加载机型。下文的平铺控制器和验收配置供旧控制链使用。参见[现役接口手册](../docs/architecture/interfaces/external_ros_api.md)。
+
 顶层启动包：拉起整机节点、加载控制器配置、编排层诊断。
 
 ## 用法

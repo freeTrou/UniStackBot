@@ -1,0 +1,222 @@
+# UniStackBot 对外 ROS 2 接口
+
+本文记录 Humble 统一入口的实际行为，供外部算法、测试和部署程序使用。下文以默认根命名空间为例，`<host>` 是机型配置中的控制器实例名。宿主私有名 `~/state` 会展开为 `/<host>/state`。待命宿主配置完成即可暴露端点，运动前须确认控制器 active 且状态中的 `anchored` 为真。[启动实现](../../../unistackbot_bringup/launch/robot.launch.py) · [宿主实现](../../../unistackbot_controller/algorithm_host/algorithm_host_controller.cpp)
+
+## 启动参数
+
+| 参数 | 缺省值与选择 |
+|---|---|
+| `robot` | 空。选择 bringup 安装目录中的 `config/robots/<robot>/robot.yaml`。 |
+| `config` | 空。显式配置文件优先于 robot，支持本地路径及 package URI。两者都省略时列出可用机型。 |
+| `backend` | 空时读 runtime.default_backend，再缺省为 mock。可选 mock、mujoco、gz、real，具体能力取决于模型与已装硬件插件。 |
+| `mode` | single，可选 split。须在机型模式矩阵中定义。 |
+| `algorithm_mode` | internal，可选 external。与 mode 共同选择 active、inactive 及宿主参数。 |
+| `algorithm` | 空时保留配置值；显式值覆盖当前 active 宿主的 pluginlib 名。 |
+| `state_publish_rate_hz` | 空时取配置，宿主缺省 50 Hz。范围 (0, 500]，作用于选中模式的所有宿主。 |
+| `real_description` | 空时取 description.real。real 必须展开出 RobotSystem；仓内清单留空，部署方提供实机描述。 |
+| `use_rviz` | false；true 时启动 rviz2。 |
+
+## 话题
+
+方向以生产者 → 消费者表示。R/V 表示 reliable、volatile，TL 表示 transient local；数字为 KeepLast 队列深度。频率是配置目标或触发条件，订阅程序应检查时间戳与有效位。ROS 自带广播器和仿真时钟由安装环境提供，可用 `ros2 topic info -v <topic>` 查询部署端点实际 QoS。
+
+| 话题 | 完整类型 | 方向 | QoS、默认频率和语义 |
+|---|---|---|---|
+| `/<host>/command` | `unistackbot_interface/msg/Command` | 外部算法 → 宿主 | R/V 1；按命令到达。点流无同步回执。 |
+| `/<host>/state` | `unistackbot_interface/msg/ControlState` | 宿主 → 客户端 | R/V 1；墙钟定时器默认 50 Hz，提供最近观测与保护状态。 |
+| `/robot/emergency_stop` | `std_msgs/msg/Bool` | 广播方 → 各订阅宿主 | R/V 10；事件触发，名称由 estop_topic 配置。true 记录请求，false 保留现有标志。 |
+| `/joint_states` | `sensor_msgs/msg/JointState` | joint_state_broadcaster → 客户端、robot_state_publisher | 本机 Humble 标准广播器 R/V 1，随控制更新，仓内 mock 目标 500 Hz；根命名空间下发布关节实测值。 |
+| `/dynamic_joint_states` | `control_msgs/msg/DynamicJointState` | 同一广播器 → 接口监视器 | 本机 R/V 1，与 joint_states 同一更新源；按关节列出接口名和值。两条话题的 QoS 由安装的广播器提供。 |
+| `/ee_state` | `geometry_msgs/msg/PoseStamped` | 可选 EeStateBroadcaster → 末端状态消费者 | R/V 10；publish_hz 默认 50，输出基座到末端的位姿。需装配并激活该广播器。 |
+| `/supervisor/alerts` | `unistackbot_interface/msg/SystemAlert` | 可选 supervisor → 监控 | R/V 10；墙钟 50 Hz，三域告警板。统一入口默认不启动 supervisor。 |
+| `/tf` | `tf2_msgs/msg/TFMessage` | robot_state_publisher → TF 监听器 | 动态广播默认 R/V 100；随关节更新并受 publish_frequency 限频，Humble 缺省 20 Hz。 |
+| `/tf_static` | `tf2_msgs/msg/TFMessage` | robot_state_publisher → TF 监听器 | 静态广播默认 reliable/TL 1；发布固定变换，无固定周期。 |
+| `/clock` | `rosgraph_msgs/msg/Clock` | 仿真器或 gz 桥 → 启用 use_sim_time 的节点 | 仿真推进驱动；本机 Piper/MuJoCo 发布端 R/V 1，实测每 2 ms 仿真时间一帧。gz 的 parameter_bridge 实测 R/V 10，发布节拍取决于仿真推进。mock/real 入口默认用系统时间。 |
+
+旧链选用 UniJointStateBroadcaster 时，其 /joint_states 使用 R/V 10。仿真适配器另可发布 `/sim_control/paused`（std_msgs/msg/Bool，队列 10），用于暂停心跳；mock 不发布该心跳。[EE 广播器](../../../unistackbot_controller/ee_state_broadcaster/ee_state_broadcaster.cpp) · [supervisor](../../../unistackbot_bringup/include/unistackbot_bringup/supervisor_node.hpp) · [仿真契约](../../../unistackbot_sim_control/core/include/unistackbot_sim_control/sim_control_contract.hpp)
+
+## 服务
+
+以下均为按请求调用，使用 ROS 服务默认 QoS（reliable、volatile、KeepLast 10）。成功入队、插件受理及运动完成是不同的时点。
+
+| 服务 | 完整类型 | 提供方、请求与结果 |
+|---|---|---|
+| `/<host>/submit_command` | `unistackbot_interface/srv/SubmitCommand` | 客户端 → 宿主；检查身份和 TTL，同步返回准入。 |
+| `/<host>/command_receipt` | `unistackbot_interface/srv/CommandReceipt` | 客户端 → 宿主计划账本；按 request_id 查询。流式伺服一般没有计划回执。 |
+| `/<host>/recover` | `unistackbot_interface/srv/Recover` | 客户端 → 宿主；检查有效反馈，插件受理 Resume 后清保护。运动须发送新目标。 |
+| `/<host>/emergency_stop` | `unistackbot_interface/srv/EmergencyStop` | **预留接口**。enable 记录或清除本宿主请求标志，返回 success=false 及说明。当前不执行制动、驱动 disable 或运动恢复。 |
+| `/controller_manager/list_controllers` | `controller_manager_msgs/srv/ListControllers` | 客户端 → CM；查询实例、生命周期状态和 claimed_interfaces。 |
+| `/controller_manager/switch_controllers` | `controller_manager_msgs/srv/SwitchController` | 客户端 → CM；一次请求传 activate_controllers、deactivate_controllers；交接使用 STRICT=2，检查 ok 并复查认领。 |
+| `/sim_control/reset` | `std_srvs/srv/Trigger` | 仿真适配器；重置仿真状态。 |
+| `/sim_control/pause` | `std_srvs/srv/Trigger` | 仿真适配器；请求暂停推进。 |
+| `/sim_control/resume` | `std_srvs/srv/Trigger` | 仿真适配器；请求继续推进。 |
+| `/sim_control/step` | `std_srvs/srv/Trigger` | 仿真适配器；请求单步。 |
+| `/sim_control/set_joint_state` | `unistackbot_sim_control/srv/SetJointState` | 仿真适配器；校验后提交状态设置。 |
+| `/sim_control/set_feedback_valid` | `unistackbot_sim_control/srv/SetFeedbackValid` | mock SimControlHardware；按关节注入与恢复失鲜。恢复有效位后仍须按宿主状态执行 recover。 |
+
+Trigger 请求为空，响应含 success、message。mock 自带上述仿真服务；gz、MuJoCo 的共享服务依赖相应 sim_control 适配节点及后端支持，启动统一宿主不保证这两个适配节点在图中。真机不提供仿真注入。[服务注册](../../../unistackbot_sim_control/core/include/unistackbot_sim_control/sim_control_contract.hpp) · [mock 注入实现](../../../unistackbot_sim_control/core/src/sim_control_hardware.cpp)
+
+## 消息字段
+
+下表中的自定义消息均位于 unistackbot_interface/msg，Header 位于 std_msgs/msg。未填充的 ROS 字段保留其类型默认值，不能用默认零值推断反馈有效、计划完成或故障解除。[消息定义](../../../unistackbot_interface/msg) · [宿主序列化](../../../unistackbot_controller/algorithm_host/algorithm_host_controller.cpp)
+
+### Command 与 ControlIdentity
+
+| Command 字段 | 类型 | 使用方式 |
+|---|---|---|
+| identity | ControlIdentity | 每条消息仅一份身份信封。 |
+| cmd_type | uint8 | 见命令枚举。各插件独立声明支持的子集。 |
+| joint_targets | string[] | 命名关节；位置伺服要求已认领 position。内部关节插件按名称匹配整组。 |
+| values | float64[] | 命名目标值；位置按关节使用 rad 或 m。单轴直线伺服使用 values[0] 表示绝对高度（m）。 |
+| ee_targets | EndEffectorTarget[] | 按已配置末端帧解析绝对目标。 |
+| ee_offsets | EndEffectorOffset[] | 按已配置末端帧解析相对位移和转角。 |
+| tcp_frame | bool | 偏移按 TCP 局部系或参考系解释，交给适配器。 |
+| linear | float64[3] | 线性命令向量，宿主原样传递，按具体命令约定解释。 |
+| twist | float64[6] | 机体速度向量，线速度 m/s、角速度 rad/s；插件解释。 |
+| speed_rate | float64 | 无量纲速率比例；内部关节伺服要求有限且为正，最大按 1 使用。 |
+| mode | uint8 | 插件模式选择值。 |
+| plan_duration_s | float64 | 规划时长，秒。 |
+| cancel_target | uint8[16] | 取消计划时指定原计划 request_id。 |
+| direct_refs | InterfaceReference[] | 类型 12 的逐接口直接参考；数量不得超过认领容量。 |
+
+| ControlIdentity 字段 | 类型 | 语义与当前校验 |
+|---|---|---|
+| schema_major、schema_minor | 各 uint16 | 协议主、次版本；当前宿主未据此协商。 |
+| backend_epoch | uint8[16] | 后端实例标识，保留。 |
+| session_id、request_id | 各 uint8[16] | 会话、单请求标识；事务入口拒绝任一全零。 |
+| source_sequence | uint64 | 发送方序号，事务入口要求非零。 |
+| mode_epoch | uint64 | 命令所属模式代次，交给算法。 |
+| config_digest | string | 约定为 64 字符小写十六进制配置摘要；当前入口不比较摘要。 |
+| generated_ns | int64 | 单调时钟生成时刻，ns。必须能与宿主 steady_clock 比较；未来或过期时间戳会被拒。 |
+| clock_domain | string | 时钟域标识；宿主不会据此转换远端时钟。 |
+| valid_for_ns | uint64 | 从 generated_ns 起计的有效期，ns；达到或超过即过期。 |
+
+流式 command 仅在对应时间字段为 0 时分别填入宿主接收时刻和 `stream_default_ttl_ms`（默认 500 ms）。事务 submit_command 要求显式时间字段。TTL 防止执行过期命令；外部适配器的 `cmd_timeout_s` 单独监测已受理命令的断流，默认 0.25 秒，触发后维持最后位置参考并将速度、力矩参考归零。[宿主入口](../../../unistackbot_controller/algorithm_host/algorithm_host_controller.cpp) · [外部适配器](../../../unistackbot_algorithm_solvers/control_plugins/external_algorithm_adapter.hpp)
+
+### InterfaceReference、EndEffectorTarget 与 EndEffectorOffset
+
+| 消息 | 字段 | 类型 | 语义 |
+|---|---|---|---|
+| InterfaceReference | resource | string | 命令资源名，宿主解析为资源索引。 |
+| 同上 | channel | uint8 | 0 位置、1 速度、2 力矩/力、3 离散组。当前宿主只认领 0–2。 |
+| 同上 | element | uint16 | 组内序号；当前标量接口必须为 0。 |
+| 同上 | value | float64 | 有限参考值。转动轴分别用 rad、rad/s、N·m，移动轴用 m、m/s、N，具体看绑定。 |
+| 同上 | feedforward | bool | 前馈标志随参考传递；当前宿主向认领接口写入 value。 |
+| EndEffectorTarget | frame、reference_frame | 各 string | 末端名和参考坐标系名。宿主用 frame 匹配 end_frames；当前转换不按 reference_frame 做 TF 查询。 |
+| 同上 | position | float64[3] | xyz，m。 |
+| 同上 | quaternion | float64[4] | 四元数，顺序 x、y、z、w。 |
+| EndEffectorOffset | frame | string | 要偏移的末端帧。 |
+| 同上 | xyz、rpy | 各 float64[3] | 平移 m，滚转、俯仰、偏航 rad。 |
+
+### ControlState
+
+| 字段 | 类型 | 读取规则 |
+|---|---|---|
+| schema_major、schema_minor、backend_epoch | uint16、uint16、uint8[16] | 协议与后端实例字段，当前发布器保留默认值。 |
+| controller_state | uint8 | 算法运行态；与 CM 的 active/inactive 生命周期分开读取。 |
+| configured_ok、anchored | 各 bool | 运行时已配置、宿主已取得激活锚点。 |
+| mode_epoch | uint64 | 运行时最近输出代次。 |
+| policy_revision、config_digest | uint64、string | 策略版本与配置摘要，当前保留。 |
+| reference_sequence、observation_snapshot_id | 各 uint64 | 参考序号、观测快照编号；当前话题不提供递增计数。 |
+| stop_phase、stop_phase_state | 各 uint8 | 停止阶段及其状态；当前发布器未填充，不能作为急停确认。 |
+| observation_names、observation_values | string[]、float64[] | 按观测绑定行排列，可有同名多行；单位取该行的 unit。包含非关节传感器。 |
+| observation_valid、observation_stamps_ns | bool[]、uint64[] | 与上述两数组同序；有效位与采样时间 ns。strict 取硬件健康接口，derived_from_host_clock 使用宿主单调时钟。 |
+| joint_positions、joint_velocities、joint_efforts | 各 float64[] | 分别收集 position、velocity、effort 接口行。长度各自由绑定决定；不要用全观测数组下标访问这三组。 |
+| module_telemetry_mask | uint8 | 模块遥测位图，当前保留。 |
+| protection_latched、protection_reason | bool、string | 宿主保护闩及说明；反馈有效后通过 recover 申请恢复。 |
+
+### PlanFinalState 与 SystemAlert
+
+| PlanFinalState 字段 | 类型 | 含义 |
+|---|---|---|
+| sequence | uint64 | 模块计划序号。 |
+| error_code、plan_cmd_reject_code | 各 uint8 | 计划终态错误与原模块命令拒因。后者为原值 0–3，独立于准入 reason_code。 |
+| finished、reference_finished、target_reached | 各 bool | 计划结束、参考轨迹结束、实测到位三个独立标志。 |
+| feedback_valid、feedback_age_s | bool、float64 | 实测反馈有效性、年龄（秒）。 |
+| joint_error_rad、position_error_m、rotation_error_rad | 各 float64 | 关节角误差 rad、位置误差 m、旋转误差 rad。当前宿主回执仅填 sequence、error_code 和三个结束/到位标志。 |
+
+| SystemAlert 字段 | 类型 | 含义 |
+|---|---|---|
+| header | std_msgs/Header | 状态板采样时间。 |
+| device_locations、device_codes、device_counts | string[]、uint16[]、uint64[] | 同序关节名、驱动错误码、异常累计拍数。 |
+| bus_locations、bus_codes、bus_counts | string[]、uint16[]、uint64[] | 同序总线端点、通信错误码、异常累计拍数。 |
+| system_locations、system_codes、system_counts | string[]、uint16[]、uint64[] | 同序组件源、软件错误码、累计拍数；当前 supervisor 填 cm、joint_states、ee_state。 |
+| state | uint8 | 0 STATE_UNKNOWN、1 STATE_OK、2 STATE_DEGRADED、3 STATE_FAULT、4 STATE_PAUSED。 |
+
+每个域的三数组等长，可为空。定位码为 0 NONE、1 CM_DEGRADED、2 CM_SILENT、3 EE_DROPOUT、4 JS_DROPOUT、10 BUS_TIMEOUT、11 BUS_LINK_DOWN、0xFFFE DOMAIN_STALE。当前 supervisor 的 DEVICE 和 BUS 域尚无填充源。[错误码定义](../../../unistackbot_interface/include/unistackbot_interface/error_codes.hpp)
+
+## 服务字段
+
+自定义控制服务位于 unistackbot_interface/srv；最后两项位于 unistackbot_sim_control/srv。[控制服务 IDL](../../../unistackbot_interface/srv) · [仿真服务 IDL](../../../unistackbot_sim_control/core/srv)
+
+| 服务 | 请求字段 | 应答字段与实现语义 |
+|---|---|---|
+| SubmitCommand | `Command command`，含唯一身份信封 | `uint8 admission` 准入结果；`uint8 reason_code` 拒因；`uint64 module_sequence` 计划模块序号；`bool clears_receipt` 当前保留默认；`uint64 mode_epoch` 代次；`string detail` 说明。 |
+| CommandReceipt | `uint8[16] backend_epoch`，`uint8[16] request_id`；当前查账键为 request_id | `uint8 state` 账本状态；`uint8 admission_reason` 准入拒因；`PlanFinalState final_state` 终态；`string detail` 说明；`builtin_interfaces/Duration completed_age` 完成后经过的时间。当前未填 admission_reason、completed_age；未命中返回 state=6。 |
+| Recover | `uint8[16] session_id`、`uint8[16] request_id`、`string intent`（约定 recover_from_stop、recover_from_fault）；当前服务按运行态与反馈处理 | `bool accepted`、`string reason`；`uint64 mode_epoch` 返回代次；`uint8 checklist_mask`，当前成功时为 1，bit 0 表示有效反馈。 |
+| EmergencyStop | `bool enable` | `bool success` 当前恒 false；`string message` 说明请求已记录、已清除或无待处理请求。 |
+| SetJointState | `string[] joint_names` 非空，`float64[] positions` 等长，`float64[] velocities` 等长或为空。位置和速度按关节 SI 单位；空速度按零处理。 | `bool success`、`string message`。mock 拒绝未知、mimic 关节及越界位置。 |
+| SetFeedbackValid | `string[] joint_names`、`bool[] valid` 非空等长，关节名有效且唯一。 | `bool success`、`string message`。mock 将有效位修改送入命令队列。 |
+
+## 枚举、准入及保护
+
+| 字段 | 整数与含义 |
+|---|---|
+| Command.cmd_type | 0 kJointServo，1 kCartesianServo，2 kLinearServo，3 kBodyTwist，4 kEndEffector，5 kSetMode，6 kStop，7 kResume，8 kJointPlan，9 kCartesianPlan，10 kCartesianPlanOffset，11 kCancelPlan，12 kDirectReference |
+| InterfaceReference.channel | 0 position，1 velocity，2 effort，3 discrete_group（契约预留；当前宿主拒绝 3） |
+| ControlState.controller_state | 0 Ready，1 Running，2 Stopping，3 Holding，4 Fault |
+| ControlState.stop_phase_state | 0 NotStarted，1 Active，2 Complete，3 Timeout，4 Failed |
+| SubmitCommand.admission | 0 Queued，1 Accepted，2 Rejected |
+| SubmitCommand.reason_code | 0 None；11 Workspace，12 JointLimit，13 SoftStop，14 NotAuthorized，15 IdConflict，16 StaleEpoch，17 UnsupportedCmd，18 InputInvalid，19 NotReady，20 Expired，21 Capacity |
+| CommandReceipt.state | 0 Pending，1 Queued，2 Accepted-Active，3 Rejected，4 Completed，5 Expired，6 UnknownEpoch |
+| PlanFinalState.error_code | 0 None，1 Planner，2 Controller，3 Stopped，4 Superseded，5 Shutdown |
+
+外部适配器受理 0、6、7、12；内部关节位置适配器受理 0、6、7，单轴 metre 配置额外受理 2。急停预留服务独立于插件 kStop。可选 estop_policies 按去重后的命令资源顺序逐一对齐，词表为 hold_position（保持位置）、zero_velocity（速度归零）、zero_effort（力矩归零）、delegate_to_algorithm（部位专属策略）。这些策略预留供后续实现；宿主当前仅校验配置、记录请求。设计要求保持驱动使能。[契约枚举](../../../unistackbot_algorithm/control/contract_version.hpp) · [宿主转换](../../../unistackbot_controller/algorithm_host/algorithm_host_controller.cpp)
+
+## 机型清单 unistackbot.robot/1
+
+下面的独立清单直接复用安装包内的模型和控制器文件。控制器文件内的私有算法路径**相对本清单**，此例用 package URI 覆盖这些路径，因此只需保存一个文件即可从仓外运行。
+
+```yaml
+schema: unistackbot.robot/1
+robot: lab_arm
+description:
+  sim: package://unistackbot_description/arms/piper/urdf/piper.urdf.xacro
+  real: ""
+controllers_file: package://unistackbot_bringup/config/robots/piper/controllers.yaml
+modes:
+  single:
+    internal:
+      active: [piper_host]
+      inactive: [piper_external_host]
+      overrides:
+        piper_host:
+          private_config_path: package://unistackbot_bringup/config/robots/piper/joint_algorithm.yaml
+        piper_external_host:
+          private_config_path: package://unistackbot_bringup/config/robots/piper/external_algorithm.yaml
+runtime:
+  default_backend: mock
+  update_rate_hz: 500
+  state_publish_rate_hz: 50.0
+  estop_topic: /robot/emergency_stop
+```
+
+保存为 `/tmp/lab_robot.yaml` 并运行：
+
+```bash
+ros2 launch unistackbot_bringup robot.launch.py config:=/tmp/lab_robot.yaml
+```
+
+- robot 是机型标识；description.sim 和 description.real 是后端各自使用的 URDF/xacro。模型目录可为 arms、mobile_manipulators、humanoids 或自定义目录。外部包须已安装并 source。
+- controllers_file 指向 ROS 参数文件，定义 controller_manager 的 joint_state_broadcaster、AlgorithmHost 实例类型及各宿主的 ros__parameters。配置路径支持绝对路径、相对清单的路径和 package URI。
+- modes 选择 active 和 inactive 列表。active 至少一个，两表内及表间名称均须唯一，且在控制器文件有注册和参数。overrides 仅可指向本组合列出的宿主。StationLite 定义 single、split 两种形态，每种均支持 internal、external。
+- 同名宿主参数从低到高依次取 controllers.yaml、runtime 的公共宿主参数、所选组合的 overrides、显式 launch 参数。update_rate_hz 设置 CM 控制频率；state_publish_rate_hz 单独设置宿主遥测。algorithm 的命令行覆盖只用于 active 实例。
+- 整套仓外搬迁也可将 robot.yaml、controllers.yaml 和私有算法 YAML 放在同目录，以相对路径互引。arm7_test 的七轴位置界限来自 CAD 模型和 ros2_control 声明；仓内 mock 已配置，MuJoCo 需另备匹配模型。
+
+[三款机型清单](../../../unistackbot_bringup/config/robots) · [解析器](../../../unistackbot_bringup/unistackbot_bringup/robot_config.py)
+
+## 附录：旧控制链与产品兼容接口
+
+旧关节控制链使用 JointCommand；笛卡尔链使用 CartesianControl、CartesianMotionStatus。RobotStatus、MotorStatus、CollisionStatus、WrenchStatus、WheelTwist、PlanStatus 和 MotorInhibitPolicy 属于旧链或产品兼容消息。规划 Action 为 JointPlan、CartesianPlan、CartesianPlanOffset。接入统一宿主请使用上文的 Command、ControlState 和计划回执。[消息目录](../../../unistackbot_interface/msg) · [Action 定义](../../../unistackbot_interface/action)
+
+mos_compat 的 SDK 服务有 `/sdk/set_control_mode`、`/sdk/emergency_stop`、`/sdk/set_tcp_offset`、`/sdk/lookup_transform`、`/sdk/lookup_current_transform`、`/sdk/transform_pose`、`/sdk/transform_current_pose`、`/sdk/set_motor_inhibit_policy`、`/sdk/get_motor_inhibit_policy`。同前缀下还有 status 和各部位命令话题；这些端点由兼容节点装配，宿主自己的 emergency_stop 保留本文所述预留语义。[兼容节点注册](../../../unistackbot_products/mos_compat/include/mos_compat/mos_compat_node.hpp)

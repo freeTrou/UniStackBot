@@ -1,5 +1,7 @@
 # 项目文档
 
+对接统一启动入口、订阅观测、发送命令或查询回执，请查[对外 ROS 接口与机器人配置规范](architecture/interfaces/external_ros_api.md)。
+
 框架由 20 个通用包组成，产品示范包 mos_compat 单向消费框架。开发入口见 [架构导航](architecture/README.md) 和 [执行任务单](architecture/plans/README.md)。
 
 ## 开发者指南

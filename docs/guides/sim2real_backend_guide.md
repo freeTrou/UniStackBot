@@ -1,5 +1,7 @@
 # Sim-to-Real 后端切换与验证
 
+仓内通过 `robot:=<机型>` 选择清单。仓外使用 `config:=/path/to/robot.yaml`，在 description 指定模型，在 modes 指定每组待激活和待命的宿主。见[配置规范与接口手册](../architecture/interfaces/external_ros_api.md)。
+
 从仓库根目录构建并加载环境，见[Quickstart](../../README.md)。每次启动一套 controller manager。替换 `backend` 时，先退出上一实例。
 
 | backend | 硬件层 | 宿主如何取得反馈健康度 |

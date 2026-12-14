@@ -1,5 +1,7 @@
 # CLAUDE.md — UniStackBot 唯一权威开发入口
 
+统一宿主配置维护于 `unistackbot_bringup/config/robots/<robot>/`。接入新机型时用 `unistackbot.robot/1` 声明模型、模式和运行默认值。对外 ROS 行为以[现役接口手册](docs/architecture/interfaces/external_ros_api.md)为准。
+
 > 后续新会话只需先读本文件，即可掌握全仓架构、边界铁律、构建测试命令、分支状态与协作方式。
 
 ---
