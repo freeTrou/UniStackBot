@@ -21,6 +21,18 @@
 namespace unistackbot_controller
 {
 
+// Zero timestamp is reserved for internal control transactions.
+inline bool commandFresh(const unistackbot_algorithm::AlgorithmCommand & command)
+{
+	if (command.generated_ns > 0) {
+		const auto now = std::chrono::duration_cast<std::chrono::nanoseconds>(
+			std::chrono::steady_clock::now().time_since_epoch()).count();
+		if (command.generated_ns > now || static_cast<std::uint64_t>(now - command.generated_ns) >= command.valid_for_ns)
+			return false;
+	}
+	return true;
+}
+
 // 受理结果信箱 (服务线程等待; 非 RT)
 struct AdmissionMailbox
 {

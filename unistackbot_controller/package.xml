@@ -17,6 +17,7 @@
   <depend>controller_interface</depend>
   <depend>realtime_tools</depend>
   <depend>pluginlib</depend>
+  <depend>yaml-cpp</depend>
   <depend>ament_index_cpp</depend>
   <depend>tinyxml2_vendor</depend>
   <depend>geometry_msgs</depend>

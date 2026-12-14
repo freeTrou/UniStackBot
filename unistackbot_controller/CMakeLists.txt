@@ -189,6 +189,13 @@ install(FILES cmake/unistackbot_algorithm_runtimeConfig.cmake
 install(FILES runtime/runtime_context.hpp runtime/slot_arena.hpp
   DESTINATION include/unistackbot_controller/runtime)
 
+find_package(yaml-cpp REQUIRED)
+add_executable(qualify_algorithm_plugin tools/qualify_algorithm_plugin.cpp)
+target_compile_features(qualify_algorithm_plugin PRIVATE cxx_std_17)
+target_link_libraries(qualify_algorithm_plugin unistackbot_algorithm_runtime yaml-cpp)
+ament_target_dependencies(qualify_algorithm_plugin pluginlib ament_index_cpp)
+install(TARGETS qualify_algorithm_plugin DESTINATION lib/${PROJECT_NAME})
+
 add_library(algorithm_host SHARED
   algorithm_host/algorithm_host_controller.cpp
   runtime/plugin_loader.cpp

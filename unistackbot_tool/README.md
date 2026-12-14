@@ -134,3 +134,21 @@ ros2 run unistackbot_tool inspect_flight_mcap.py "$FILE" --assert-monotonic \
 检核器只使用 Python 标准库，适用于本仓 `unistackbot_flight` 的未分块 MCAP v0。它校验记录边界、数据和摘要 CRC、JSON、通道、元数据索引与统计计数。输出包含帧序号、触发原因、急停和保护跃变、观测变化及周期和执行时间的 P50、P99、最大值（μs）。首帧的 period_ns 为 0，exec_ns 计至宿主完成命令写入、即将复制记录的时刻。时间戳来自单调时钟。无效浮点值编码为 null，观测是否有效还须查 obs_valid。
 
 `--assert-trigger` 也接受 `manual` 和 `protection_latched`。急停保持断言针对位置命令恒定的场景。端到端测试 `bash test/verify_flight_recorder.sh` 另用 Python `mcap` 包逐帧交叉回读，输出目录保留供审核。
+
+## 目标机实时体检与耗时评估
+
+在已加载安装环境的终端中，以实际运行控制器的用户执行。体检只读取内核、CPU、进程亲和性、能力和资源限制。WARN 需要人工复核，FAIL 返回 1。锁页与 FIFO 项只评估权限和额度，仍须检查目标进程的实际结果。
+
+```bash
+ros2 run unistackbot_tool rt_machine_check.py --preflight --cpus 0,1,2
+ros2 run unistackbot_tool rt_machine_check.py --preflight --cpus 1,2 --json
+ros2 run unistackbot_tool rt_machine_check.py --bench --mcap /tmp/window.mcap --budget-us 1000
+ros2 run unistackbot_tool rt_machine_check.py --bench --plugin joint_position_adapter \
+  --config unistackbot_bringup/config/robots/piper/controllers.yaml --host piper_host --cycles 5000
+```
+
+`--bench` 输出微秒 P50、P99、P99.9、Max，要求最大墙钟执行耗时严格小于预算的一半。默认预算取 MCAP 周期中位数的一半，插件模式取配置周期的一半。建议显式传入实际预算。MCAP 使用实录周期，离线插件的 period 是连续压测的步进起点间隔，cpu 是线程 CPU 时间。每种模式都支持 `--json`。
+
+在目标机复现生产负载后复测，并保留同一负载下的黑匣子记录。可在隔离的测试机上用 `python3 test/cpu_load.py start 2` 叠加负载，完成后用 `python3 test/cpu_load.py stop` 停止本次负载。实测最大值只覆盖本次样本。
+
+两只时钟按嵌套顺序采样。CPU 计时区间包含两次墙钟采样，微秒级短调用可能出现 cpu_us 大于 exec_us 的结果。不要将两者直接相减作为精确抢占时长。统计中的各列最大值可能来自不同拍。

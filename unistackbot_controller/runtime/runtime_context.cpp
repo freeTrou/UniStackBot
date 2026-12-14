@@ -413,12 +413,8 @@ bool AlgorithmRuntime::stepCycle(const ObservationView & observation, OutputSlot
 Admission AlgorithmRuntime::submitCommand(const AlgorithmCommand & command, const ObservationView & observation)
 {
 	using unistackbot_algorithm::CommandType;
-	if (command.generated_ns > 0) {
-		const auto now = std::chrono::duration_cast<std::chrono::nanoseconds>(
-			std::chrono::steady_clock::now().time_since_epoch()).count();
-		if (command.generated_ns > now || static_cast<std::uint64_t>(now - command.generated_ns) >= command.valid_for_ns)
-			return {AdmissionKind::kRejected, unistackbot_algorithm::AdmissionReason::kExpired, 0, false};
-	}
+	if (!commandFresh(command))
+		return {AdmissionKind::kRejected, unistackbot_algorithm::AdmissionReason::kExpired, 0, false};
 	const bool plan = command.type == CommandType::kJointPlan || command.type == CommandType::kCartesianPlan ||
 		command.type == CommandType::kCartesianPlanOffset;
 	if (inline_mode_ && (plan || command.type == CommandType::kCancelPlan))

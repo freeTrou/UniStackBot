@@ -200,3 +200,20 @@ axis_host:
 向 `/<host>/command` 发布类型 12。每个 `direct_refs` 元素包含资源名、通道（0 位置、1 速度、2 力矩）、标量元素号 0、有限值及 `feedforward` 标志。同一帧每个接口只能出现一次。反馈和前馈参考都受相同的幅值与步长约束。配置在 `joints.<resource>` 下声明 `min_pos`、`max_pos`、`max_vel`、`max_effort` 和 `max_step_delta`。随仓 Piper 示例认领位置接口，力矩限值为零。
 
 流式时间戳缺省使用宿主单调时钟，TTL 缺省使用 `stream_default_ttl_ms`（500 ms）。`cmd_timeout_s` 独立控制断流后的保持，超时后须收到新目标才继续运动。失鲜保护另需有效观测并调用 recover。源代码示例见 [demo_external_algorithm.py](../../unistackbot_demo/scripts/demo_external_algorithm.py)。
+
+## 算法插件上线前 4 关准入流程
+
+构建并加载工作区后，在仓库根目录执行。工具通过 pluginlib 加载插件，在独立进程内使用模拟观测，无需启动硬件。只加载可信插件。
+
+```bash
+ros2 run unistackbot_controller qualify_algorithm_plugin \
+  --plugin joint_position_adapter --config unistackbot_bringup/config/robots/piper/controllers.yaml \
+  --host piper_host --cycles 5000 --budget-us 1000 --check-rt-safe
+```
+
+替换插件名和宿主即可复用同一配置，例如 `external_algorithm_adapter` 与 `piper_external_host`。私有文件相对 controllers.yaml 所在目录解析，也支持 package URI。通用运动探针要求每个资源有位置观测，并支持 JointServo 或 DirectReference。自定义指令族需增加对应运动探针，缺少可测试的运动路径时准入失败。
+
+1. **契约和异常输入**。检查 ABI v5、能力位、非法命令、NaN 和 Inf 输入、参考数量及通道路由。过期 TTL 在共享的 Runtime 准入检查处拒绝。
+2. **生命周期**。从非零实测位开始，无目标运行 200 拍。合法指令必须产生运动。检查 kStop 事务回显和停稳，kResume 重锚后再检查 200 拍，并在运动时注入 100 拍失鲜，最后检查有界退出。无新参考时沿用上次宿主指令。
+3. **实时确定性**。inline_rt 必须带 `--check-rt-safe`，要求插件声明 rt_safe，测量线程在 activate、submit、step 中的 C++ new 计数为零。该钩子不覆盖直接 malloc 或其他线程。输出墙钟与线程 CPU 微秒分位数，最大墙钟须小于预算的一半。默认预算为 dt_s 的 50%。前三关由 CLI 执行，失败返回 1。
+4. **目标机复验**。按[工具说明](../../unistackbot_tool/README.md)运行只读体检，叠加生产负载后复测，使用实机 MCAP 核对周期抖动和执行余量。若 wall_us 明显高于 cpu_us，检查调度、抢占和等待。二者同时偏高时检查算法计算量。单次样本无法证明最坏情况上界。
