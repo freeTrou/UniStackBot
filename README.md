@@ -148,6 +148,18 @@ bash test/verify_host_morphology_switch.sh
 
 第一条验证双后端跟踪、制动及模拟失鲜恢复。第二条验证左右臂独立运动、双向热切、接口所有权与交接处的位置连续性。真机入口需要已标定的 RobotSystem 配方。见[后端切换指南](docs/guides/sim2real_backend_guide.md)。
 
+### R1 Pro 轮式双臂
+
+启动四个宿主，分别控制左臂、右臂、躯干和底盘。
+
+```bash
+ros2 launch unistackbot_bringup robot.launch.py robot:=r1_pro backend:=mock mode:=split
+```
+
+切换为 `mode:=single` 后，`whole_body_host` 通过一个话题接收 21 个位置和 3 个轮速参考。
+停止当前实例后，运行 `bash test/verify_r1_pro_multimorphology.sh`，检查 mock 混合急停、
+双向热切、MCAP 自动录制、MuJoCo 闭环和 Gazebo 模型展开。
+
 ### 外部算法接入
 
 在第一个终端启动外部宿主，在第二个终端运行闭环示例。示例读取实测位置，连续发送直通参考，跟踪到位后退出。
@@ -198,7 +210,7 @@ colcon 共发现 21 个包。下表使用完整包名；硬件和仿真目录分
 | `unistackbot_tool` | MCAP 录制与数据分析工具 |
 | `mos_compat` | 可选产品示范包，单向依赖框架；产品模型、厂商库由部署方提供 |
 
-仓内三款机型各自维护一份 `robots/<robot>/robot.yaml`。仓外产品可用 `ros2 launch unistackbot_bringup robot.launch.py config:=/path/to/robot.yaml` 加载自有模型与宿主配置。完整字段、QoS、错误码及可运行的配置示例见[对外 ROS 接口手册](docs/architecture/interfaces/external_ros_api.md)。
+仓内四款机型（`piper`、`stationlite`、`arm7_test`、`r1_pro`）各自维护一份 `robots/<robot>/robot.yaml`。仓外产品可用 `ros2 launch unistackbot_bringup robot.launch.py config:=/path/to/robot.yaml` 加载自有模型与宿主配置。完整字段、QoS、错误码及可运行的配置示例见[对外 ROS 接口手册](docs/architecture/interfaces/external_ros_api.md)。
 
 ## 开发文档
 

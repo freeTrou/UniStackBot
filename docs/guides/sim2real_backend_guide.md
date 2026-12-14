@@ -1,6 +1,6 @@
 # Sim-to-Real 后端切换与验证
 
-仓内通过 `robot:=<机型>` 选择清单。仓外使用 `config:=/path/to/robot.yaml`，在 description 指定模型，在 modes 指定每组待激活和待命的宿主。见[配置规范与接口手册](../architecture/interfaces/external_ros_api.md)。
+仓内提供 `piper`、`stationlite`、`arm7_test` 和 `r1_pro`。通过 `robot:=<机型>` 选择清单。仓外使用 `config:=/path/to/robot.yaml`，在 description 指定模型，在 modes 指定每组待激活和待命的宿主。见[配置规范与接口手册](../architecture/interfaces/external_ros_api.md)。
 
 从仓库根目录构建并加载环境，见[Quickstart](../../README.md)。每次启动一套 controller manager。替换 `backend` 时，先退出上一实例。
 
@@ -58,6 +58,30 @@ ros2 control switch_controllers --strict --deactivate dual_arm_host --activate l
 ```
 
 合一时 dual_arm_host 独占 12 个位置接口，分开时每个宿主各占 6 个。自动验收还测量切换前后实际关节位置的变化。见[双向切换测试](../../test/verify_host_morphology_switch.sh)。
+
+## R1 Pro 轮式双臂
+
+以下示例每次只启动一个实例。第一条将双臂和躯干交给三个关节位置算法，底盘接收外部参考。
+第二条将 24 个命令接口交给全身宿主。第三条选择 Gazebo，需安装相应的仿真插件。
+
+```bash
+ros2 launch unistackbot_bringup robot.launch.py robot:=r1_pro backend:=mock mode:=split
+ros2 launch unistackbot_bringup robot.launch.py robot:=r1_pro backend:=mujoco mode:=single
+ros2 launch unistackbot_bringup robot.launch.py robot:=r1_pro backend:=gz mode:=split
+```
+
+在第一种配置下，先将轮速设为零并确认整机静止，再用第二个终端执行双向切换。
+如果广播急停曾覆盖待命宿主，接管后仍须对它执行两步恢复。
+
+```bash
+ros2 control switch_controllers --strict --deactivate left_arm_host right_arm_host torso_host chassis_host --activate whole_body_host
+ros2 control list_controllers --claimed-interfaces
+ros2 control switch_controllers --strict --deactivate whole_body_host --activate left_arm_host right_arm_host torso_host chassis_host
+```
+
+[端到端测试](../../test/verify_r1_pro_multimorphology.sh)验证 mock 和 MuJoCo 的实测关节状态。
+MuJoCo 使用浮动基座、轮地接触和上身理想重力补偿。Gazebo 验收范围为模型展开和插件声明。
+当前清单只提供仿真描述。
 
 ## 录制和比较
 

@@ -263,7 +263,25 @@ ros2 launch unistackbot_bringup robot.launch.py config:=/tmp/lab_robot.yaml
 - 同名宿主参数从低到高依次取 controllers.yaml、runtime 的公共宿主参数、所选组合的 overrides、显式 launch 参数。update_rate_hz 设置 CM 控制频率；state_publish_rate_hz 单独设置宿主遥测。algorithm 的命令行覆盖只用于 active 实例。
 - 整套仓外搬迁也可将 robot.yaml、controllers.yaml 和私有算法 YAML 放在同目录，以相对路径互引。arm7_test 的七轴位置界限来自 CAD 模型和 ros2_control 声明；仓内 mock 已配置，MuJoCo 需另备匹配模型。
 
-[三款机型清单](../../../unistackbot_bringup/config/robots) · [解析器](../../../unistackbot_bringup/unistackbot_bringup/robot_config.py)
+内置机型包括 `piper`、`stationlite`、`arm7_test` 和 `r1_pro`。例如：
+
+```bash
+ros2 launch unistackbot_bringup robot.launch.py robot:=r1_pro backend:=mock mode:=split algorithm_mode:=external
+```
+
+| R1 Pro 模式 | 活跃宿主 | 输入 |
+|---|---|---|
+| split / internal | left_arm_host、right_arm_host、torso_host、chassis_host | 双臂和躯干使用关节目标，底盘使用直通参考 |
+| split / external | 同上 | 四个宿主分别接收直通参考 |
+| single / internal 或 external | whole_body_host | 全身始终使用 external_algorithm_adapter |
+
+向 `/chassis_host/command` 发送 `cmd_type=12`，在 `direct_refs` 中为
+`steer_motor_joint1..3` 设置 channel 0（±3.14 rad），为 `wheel_motor_joint1..3`
+设置 channel 1（±30 rad/s）。驱动轮连续旋转，配置中的 ±1e12 仅用于有限数值检查。
+全身模式改发 `/whole_body_host/command`，再加入左右臂各 7 个和躯干 4 个 channel 0 参考。
+外部看门狗为 0.25 s。广播急停时，21 个位置轴保持实测位，3 个驱动轴归零速度。
+
+[四款机型清单](../../../unistackbot_bringup/config/robots) · [解析器](../../../unistackbot_bringup/unistackbot_bringup/robot_config.py)
 
 ## 附录：旧控制链与产品兼容接口
 
