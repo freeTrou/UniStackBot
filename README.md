@@ -1,5 +1,9 @@
 # UniStackBot
 
+**[外部开发者上手手册](docs/guides/getting_started.md)** · [测试脚本索引](test/README.md) · [对外 ROS API](docs/architecture/interfaces/external_ros_api.md)
+
+环境安装章节中的启动调优脚本现位于 [test/bench/rt_tune_boot.sh](test/bench/rt_tune_boot.sh)。
+
 UniStackBot 是面向 ROS 2 Humble 的多形态实时控制框架。上层程序把关节目标发给 `AlgorithmHost`，宿主通过 ABI v5 加载 C++ 算法插件，再把参考值写入 ros2_control 接口。Piper 的运动学仿真和 MuJoCo 共用同一个客户端；StationLite 可以把左右臂分别交给两个宿主，也可以在运行时把 12 个位置接口原子交接给一个宿主。
 
 ```mermaid
@@ -142,8 +146,8 @@ ros2 run unistackbot_demo demo_host_client.py piper_host recover
 停止第一个 launch，改用 `backend:=mujoco` 即可在物理仿真中复用上述命令。自动验收脚本各自启动和关闭测试实例；先退出手工启动的实例，再运行：
 
 ```bash
-bash test/verify_host_sim2real.sh
-bash test/verify_host_morphology_switch.sh
+bash test/e2e/verify_host_sim2real.sh
+bash test/e2e/verify_host_morphology_switch.sh
 ```
 
 第一条验证双后端跟踪、制动及模拟失鲜恢复。第二条验证左右臂独立运动、双向热切、接口所有权与交接处的位置连续性。真机入口需要已标定的 RobotSystem 配方。见[后端切换指南](docs/guides/sim2real_backend_guide.md)。
@@ -157,7 +161,7 @@ ros2 launch unistackbot_bringup robot.launch.py robot:=r1_pro backend:=mock mode
 ```
 
 切换为 `mode:=single` 后，`whole_body_host` 通过一个话题接收 21 个位置和 3 个轮速参考。
-停止当前实例后，运行 `bash test/verify_r1_pro_multimorphology.sh`，检查 mock 混合急停、
+停止当前实例后，运行 `bash test/e2e/verify_r1_pro_multimorphology.sh`，检查 mock 混合急停、
 双向热切、MCAP 自动录制、MuJoCo 闭环和 Gazebo 模型展开。
 
 ### 外部算法接入
@@ -180,7 +184,7 @@ ros2 run unistackbot_demo demo_external_algorithm.py --host piper_external_host 
 
 锁存期间宿主拒收全部控制命令（原因码 13）。确认现场允许恢复后，逐宿主调用 `emergency_stop(enable=false)`，再调用 `recover`。只有恢复成功后才能发送新目标。详见[急停与恢复](docs/architecture/interfaces/external_ros_api.md#急停与恢复)。
 
-`bash test/verify_unified_access.sh` 可复测外部断流、急停恢复和 Piper 内外宿主的双向热切。`bash test/verify_real_estop_loopback.sh` 使用本机 UDP 模拟板检查六轴使能位及停位。
+`bash test/e2e/verify_unified_access.sh` 可复测外部断流、急停恢复和 Piper 内外宿主的双向热切。`bash test/e2e/verify_real_estop_loopback.sh` 使用本机 UDP 模拟板检查六轴使能位及停位。
 
 ## 包导航
 
@@ -214,6 +218,8 @@ colcon 共发现 21 个包。下表使用完整包名；硬件和仿真目录分
 
 ## 开发文档
 
+- [外部开发者上手手册](docs/guides/getting_started.md) · [测试脚本索引](test/README.md)。退出控制实例后运行 `bash test/run_all.sh` 串行验收。
+
 - 实现、测试并加载算法插件，见[算法插件实战指南](docs/guides/writing_control_algorithm_plugin.md)。
 - 切换后端、注入失鲜、交接双臂及录制 MCAP，见[Sim-to-Real 指南](docs/guides/sim2real_backend_guide.md)。
 - 独立使用实时组件，见[纯 CMake 组件库](unistackbot_common/README.md)。更多机型接入和硬件资料见[文档索引](docs/README.md)。
@@ -221,7 +227,7 @@ colcon 共发现 21 个包。下表使用完整包名；硬件和仿真目录分
 ## 常见问题
 
 - **臂不动 / `Controller already loaded`**：残留进程冲突，先单独执行 `ros2 run unistackbot_bringup chain_clean.sh` 清场后重启；同一时间只跑一套控制栈。
-- **`Failed to find a free participant index`**：杀链后立即起链所致——清进程等待租约释放再起，并确认 `lo` 已开启 `MULTICAST`（`sudo ip link set lo multicast on`，或运行 `sudo bash test/rt_tune_boot.sh`）。
+- **`Failed to find a free participant index`**：杀链后立即起链所致——清进程等待租约释放再起，并确认 `lo` 已开启 `MULTICAST`（`sudo ip link set lo multicast on`，或运行 `sudo bash test/bench/rt_tune_boot.sh`）。
 
 ## 许可证
 

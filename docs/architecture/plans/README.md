@@ -20,6 +20,7 @@
 | P11 交换原语统一、ABI v5 与 inline_rt | [Codex P11 任务单](codex_p11_common_exchange_abi_v5_inline_rt_task.md) | 实时交换原语统一归口 `unistackbot_common`（`SpscSlotExchange` + `SpscSlotQueue`），受控演进 ABI v5 解决外部算法 5 项痛点，剥离零 ROS `AlgorithmRuntime` 并落地 `inline_rt` 与三级超时保护（已通过审核） |
 | P12 Linux RT 防护、机台体检与插件准入 | [Codex P12 任务单](codex_p12_linux_rt_hardening_and_plugin_qualify_task.md) | 落地 `inline_rt` 默认 50% 预算与多宿主静态校验、自动锁页与双时钟归因、`rt_tune` 显式 `sched_rt_runtime_us` 开关、`rt_machine_check.py` 机台体检与 `qualify_algorithm_plugin` 外部插件准入工具（已通过审核） |
 | P13 RobotSystem 传感器、arm7 MuJoCo 与硬件零告警 | [Codex P13 任务单](codex_p13_robot_system_sensors_arm7_mujoco_task.md) | 补齐 `RobotSystem` 非关节 `<sensor>` 接口导出、`arm7_test` MuJoCo 7 轴模型闭环（4 机型全通 MuJoCo）并清零硬件层编译告警与 `DynamicSpLatest` 遗留引用（已通过审核） |
-| P14 旧控制链做减法与双轨收口 | [Codex P14 任务单](codex_p14_legacy_chain_retirement_task.md) | 收口唯一入口 `robot.launch.py` 与 `config/robots/`，退役 4 个旧流派控制器与残留空壳目录并将 `smoke_sim_control.sh` 迁至统一入口（待执行） |
+| P14 旧控制链做减法与双轨收口 | [Codex P14 任务单](codex_p14_legacy_chain_retirement_task.md) | 收口唯一入口 `robot.launch.py` 与 `config/robots/`，退役 4 个旧流派控制器与残留空壳目录并将 `smoke_sim_control.sh` 迁至统一入口（已通过审核） |
+| P15 脚本整理、外部上手文档与 MOS 旧文档清理 | [Codex P15 任务单](codex_p15_scripts_onboarding_docs_cleanup_task.md) | 重组 `test/`（`run_all.sh` + `e2e/` + `bench/`）与 `unistackbot_demo/`，按方案 B 彻底删除 `docs/` 中 MOS 与旧 D0-D3 历史文档，新增外部开发者上手手册 `docs/guides/getting_started.md` 并实现全仓 Markdown 断链清零（待独立审核） |
 
-旧迁仓方案、执行状态及双终端任务单见 [RC-00R 历史归档](../history/2026-11-06_rc00r_migration_plans/)。
+本目录保留 P0–P15 执行任务单；更早历史记录可通过 Git 提交历史追溯。

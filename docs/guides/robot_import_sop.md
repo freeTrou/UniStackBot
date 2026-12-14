@@ -1,96 +1,45 @@
-# 机型接入 SOP：URDF 导入 → 三链仿真可视化（2026-10-14 立）
+# 接入一款机器人
 
-> 定位：**从拿到一个 URDF 文件到三链（mock/gz/mujoco）可视化全绿**的单页标准流程。
-> 本文档是流程正文——坑的完整档案在各步引用的 README 里，不需要预先读完。
-> 六次导入实战（piper/xarm7/stationlite 五轮修/r1_7a 一次过/r1_pro+galbot_s1 留档）的经验全部索引化于此。
+目标是用同一份资源表贯通模型、控制器和算法，在 mock 验证反馈与命令后再换物理后端。第一次接入请先跑[仓外配置示例](getting_started.md)，保留打印的配置目录为当前 shell 的 `$cfg`。
 
-## 流程总览（S0→S6 线性，每步有门，门不过即停）
+## 1. 选择最接近的样例
 
-```
-S0 原始档案 → S1 结构解剖 → S2 xacro 四件套 → S3 静态目检 → S4 mock 链 → S5 mujoco 链 → S6 gz 链
-   死档案       解剖器报告     插件断言③½      display RViz    verify 静态+JS/CM  MJCF+verify      ign 分支+verify
-```
+| 机型 | 参考点 |
+|---|---|
+| [Piper](../../unistackbot_bringup/config/robots/piper/) | 单臂、夹爪、mimic 与内外宿主 |
+| [arm7_test](../../unistackbot_bringup/config/robots/arm7_test/) | 七轴与 MuJoCo |
+| [StationLite](../../unistackbot_bringup/config/robots/stationlite/) | 双臂分域与合一切换 |
+| [R1 Pro](../../unistackbot_bringup/config/robots/r1_pro/) | 轮式底盘与多通道、逐资源停止 |
 
-## S0 原始档案（死档案）
+仓外开发用绝对路径 `config:=`。需要随框架发布时，配置放入 `unistackbot_bringup/config/robots/<robot>/robot.yaml`，模型放入已安装的描述包。清单用 package:// 指向实际形态目录，重新构建、加载安装环境后用 `robot:=` 选择机型。无需在启动文件加机型分支。
 
-**做什么**：`<category>/<robot>/original/` 存上游原样快照——URDF + meshes + LICENSE + README
-（来源 URL / 提取提交 / License 三要素）。
+## 2. 建立模型和资源清单
 
-**门**：登记表更新（`unistackbot_description/README.md` 机型登记表——**接入必登记**，开源合规单一入口）。
-
-**坑速查**：方法论文档 `arms/original_README.md`；分类目录 arms / mobile_manipulators / humanoids。
-
-## S1 结构解剖
-
-**做什么**：`ros2 run unistackbot_tool robot_dissect.py <robot>.urdf`
-
-**输出**：控制域分类（轮/腰/臂/夹爪/传感器挂点）+ 类型分布 + 链拓扑（CM base→tip 候选）
-+ **预警**（continuous 轮→velocity 接口域 / prismatic→单位米 / 容量核算 >16 分实例）
-+ acceptance.yaml 指纹登记草稿。
-
-**门**：报告里"未归类"必须为零（名称语义不识别的关节先人工归类再重跑）；
-四件式分割预案在此定（臂实例 ≤16 / 腰独立 / 轮走生态件）。
-
-## S2 xacro 四件套（照 piper 模板抄，数字零手抄）
-
-| 文件 | 要点 | 坑 |
-|---|---|---|
-| `<robot>.urdf.xacro` | 顶层入口五参数：use_gripper / use_ros2_control / use_world / use_gazebo / headless | — |
-| `<robot>_macro.xacro` | 运动学宏；use_world 时加 world 并固定（**轮式机型改 planar/free 连接**——新维度） | — |
-| `<robot>_ros2_control.xacro` | `<ros2_control>` 块；use_gazebo 四态插件分支 | **ign 分支三件缺一不可**：GazeboSimSystem + `<gazebo>` 块（gz_ros2_control-system + yaml 路径）+ 限位线关节 `initial_value`（gz 咬死坑）。r1_7a 漏前两件假绿 17 天（2026-10-13 破案） |
-| 夹爪宏（如有） | prismatic 主关节 + mimic 手指 | 空 link 也必须留 `<inertial>`（Gazebo 丢无惯量 link） |
-
-配套：bringup `config/<robot>_controllers.yaml`（四控制器 + ik_solver 必填 + trac_ik 机型
-**必须加 `ik_timeout_mode: message_rate`**——2026-10-12 卡顿根因）。
-
-## S3 静态目检
-
-**做什么**：`ros2 launch unistackbot_description display.launch.py model:=<xacro 路径>`——RViz 里
-模型完整、关节拖动正常、mesh 无缺失。
-
-**门**：人眼无异常（断裂/穿模/丢 link）。
-
-## S4 mock 链（第一态）
-
-**做什么**：
-```bash
-ros2 run unistackbot_bringup chain_clean.sh        # 单独执行！
-bash test/verify_robot.sh <robot>                  # 静态段 + JS 流 + CM 切换
-```
-前置：`config/<robot>_acceptance.yaml` 建表（指纹登记值从 S1 报告 + 展开实测，勿手抄）。
-
-**门**：verify 全绿——含**判据③½插件断言**（per-chain 硬件插件名 = 登记值，2026-10-14 立）。
-
-## S5 mujoco 链（第二态）
-
-**做什么**：MJCF 生成（`robot_description_to_mjcf` + 手工策展；**有官方 MJCF 的机型从官方起点策展**，
-如 galbot_s1）→ `bash test/verify_robot.sh <robot> --with-mujoco`。
-
-**门**：verify mujoco 段全绿（JS 跟踪 + CM 收敛进容差）。
-
-**坑速查**：七坑纪律全部在 `arms/stationlite/mujoco/README.md` 调修档案（发散/球串渲染/胶囊穿帮/
-链残留卡死/伺服振动/关节挂 child body/equality 方向——**手写 MJCF 前必读**）；piper 的
-equality 方向坑在 `arms/piper/mujoco/README.md`。
-
-## S6 gz 链（第三态）
-
-**做什么**：S2 的 ign 分支就位后 `bash test/verify_robot.sh <robot> --with-gazebo`。
-
-**门**：verify gz 段全绿（跟踪 + 桥语义 + pause/resume）。
-
-**坑速查**：咬死坑与冻结坑在 `unistackbot_description/README.md` 注意事项；gz 链起链前
-`gz_clean.sh` 深清 + daemon stop + 等租约（chain_clean 不够时）。
-
-## 可视化收尾（三态都看一眼）
+将自有模型入口放入 urdf/robot.xacro，核对相对 include、网格 URI、惯量、坐标轴和限位。入口接受 use_ros2_control、use_gazebo 两个参数。从仓库根目录运行以下检查。
 
 ```bash
-# 每链起后 RViz（或 GUI 链窗口）确认运动正常; display 链 = 第 0 态纯可视化
-ros2 launch unistackbot_bringup sim.launch.py chain:=mock robot:=<robot> use_rviz:=true
+xacro "$cfg/urdf/robot.xacro" use_ros2_control:=false use_gazebo:=false > "$cfg/robot.urdf"
+python3 unistackbot_tool/scripts/robot_dissect.py "$cfg/robot.urdf"
 ```
 
-## 流程外的已知纪律
+清点几何关节时先关闭 ros2_control，避免把其内部同名 joint 标签重复计数。再用 use_ros2_control:=true 展开并对照接口。它的 capacity 提示和旧指纹片段不代表 ABI v5 资源上限或必填文件。逐项记录可控关节、实际反馈、只读传感器和被动关节。检查 prismatic 的米制单位、continuous 的速度方向以及 mimic 映射。不要独立认领由其他关节驱动的从动接口。
 
-- 一次只跑一套栈；换链必 chain_clean（**单独执行**，勿与 launch 同命令行）。
-- 机型/拓扑/算法选择参数无默认值（robot/model/ik_solver 必填 fail-fast）。
-- 新机型接入后跑完 S4-S6 = pipeline A-D 阶段过半；E(RT 基准)/F(数据场景)/G(归档)
-  见 `docs/sim/sim_validation_pipeline.md`（完整 A-G 门禁）。
+## 3. 连接宿主
+
+1. 在 robot.yaml 填写机型名、description.sim、controllers_file、modes 和 runtime。顶层 schema 使用 unistackbot.robot/1。
+2. 根据[配置指南](controller_config_guide.md)登记宿主，逐项对齐命令通道和观测。严格健康模式要求资源提供 feedback_valid 与 feedback_stamp。
+3. 在 algorithms/ 下填写限位、最大速度、单拍步长或断流超时。核对模型、算法文件和物理后端执行器的名称、单位与范围。为各宿主分别选择急停策略。
+4. 单独加载 mock，先观察，后在限位内发送小目标。以下命令最后三行在第二个终端运行。
+
+```bash
+ros2 launch unistackbot_bringup robot.launch.py config:="$cfg/robot.yaml" backend:=mock
+ros2 control list_hardware_interfaces
+ros2 control list_controllers --claimed-interfaces
+ros2 topic echo /joint_states --once
+```
+
+验收时记录静止初值、单轴方向、实际到位误差、停止保持、拒收与恢复。多宿主还要核对切换前后接口唯一归属和位置连续性。已有回归只覆盖内置机型，新增机型需按[验收索引](../../test/README.md)补充独立用例。
+
+## 4. 更换后端
+
+为 MuJoCo 配好刚体、关节和执行器，Gazebo 分支使用当前分层 controllers.yaml。分别展开 use_gazebo:=mujoco 和 use_gazebo:=ign 检查插件和资源，再切换启动参数。真机另备 description.real 与总线装配，先通过环回验证。详见[后端、传感器与真机验证](sim2real_backend_guide.md)。

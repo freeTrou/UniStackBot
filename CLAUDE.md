@@ -40,7 +40,7 @@
   - `unistackbot_controller`：`AlgorithmHost` + `AlgorithmRuntime`（独立零 ROS 目标 `unistackbot_algorithm_runtime`，支持异步三槽交接与同步步进）、只读末端广播器 `ee_state_broadcaster` 与插件准入工具 `qualify_algorithm_plugin`。关节反馈使用标准 `joint_state_broadcaster`；
   - `unistackbot_description`：仓内参考机型 `arms/{piper,stationlite,arm7_test}` 与 `mobile_manipulators/r1_pro`。**本仓不内置 MOS URDF/mesh**；
   - `unistackbot_bringup`：整机唯一入口 `robot.launch.py`，按 `config/robots/<robot>/` 或仓外 `config:=` 装配。保留 `supervisor_node` 与通用 `deploy/2` 装配器 `recipe_assembly.py` / `deploy_assemble.py`；
-  - `unistackbot_moveit_config`、`unistackbot_demo`（含后端无关客户端 `demo_host_client.py`）、`unistackbot_tool`（MCAP 录制 `record_verify.sh` v1.2，自动发现活跃 `AlgorithmHost` 话题）。
+  - `unistackbot_moveit_config`（历史试点，尚未接入统一宿主）、`unistackbot_demo`（仅保留 `demo_host_client.py` 与 `demo_external_algorithm.py`）、`unistackbot_tool`（MCAP 录制 `record_verify.sh` v1.2，自动发现活跃 `AlgorithmHost` 话题）。
 - **真机总线与硬件抽象（零 ROS 底层 + 单一 ROS 组合根）**：
   - `unistackbot_protocol`、`unistackbot_statemachine`、`unistackbot_bus`（`MasterBase` + 工厂）；
   - `unistackbot_serial`（RS-485）、`unistackbot_canfd`（SocketCAN）、`unistackbot_udp_board`（聚合板 UDP）；`unistackbot_hardware/ethercat_master/` 保留为设计占位目录；
@@ -98,9 +98,10 @@ bash unistackbot_controller/algorithm_host/test/run_slot_runtime_test.sh
 
 # 4. 一参切后端运行与双官方闭环验收（需先 source install/setup.bash）
 ros2 launch unistackbot_bringup robot.launch.py robot:=piper backend:=mock   # 或 backend:=mujoco
-bash test/verify_host_sim2real.sh              # Piper mock + MuJoCo 同构 + 失鲜保护恢复
-bash test/verify_host_morphology_switch.sh     # StationLite 分开双宿主 ↔ 合一单宿主热切
-bash test/smoke_sim_control.sh                 # /sim_control 冒烟回归
+bash test/run_all.sh                          # 独立 ROS 域串行执行 10 条 E2E，以下命令供单项复测
+bash test/e2e/verify_host_sim2real.sh              # Piper mock + MuJoCo 同构 + 失鲜保护恢复
+bash test/e2e/verify_host_morphology_switch.sh     # StationLite 分开双宿主 ↔ 合一单宿主热切
+bash test/e2e/smoke_sim_control.sh                 # /sim_control 冒烟回归
 ```
 
 ---
@@ -119,6 +120,8 @@ bash test/smoke_sim_control.sh                 # /sim_control 冒烟回归
 
 ## 6. 核心文档入口
 
+- [上手手册](docs/guides/getting_started.md) · [宿主配置](docs/guides/controller_config_guide.md) · [ROS API](docs/architecture/interfaces/external_ros_api.md)
+- [测试索引](test/README.md) 覆盖 test/e2e/ 现役验收、共享库及夹具。test/bench/rt_tune_boot.sh 与 test/bench/cpu_load.py 只用于专门的调优与压测。
 - 总览与 5 分钟上手：[README.md](README.md)
 - 通用多形态与 Sim2Real 架构设计：[docs/architecture/design/p2a_universal_host_sim2real_design.md](docs/architecture/design/p2a_universal_host_sim2real_design.md)
 - 算法插件编写指南：[docs/guides/writing_control_algorithm_plugin.md](docs/guides/writing_control_algorithm_plugin.md)
