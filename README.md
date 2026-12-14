@@ -14,7 +14,108 @@ flowchart TD
   Real --> Bus[Serial / CAN FD / UDP]
 ```
 
-依赖准备：在已配置 rosdep 的 Humble 环境中，从仓库根目录执行 `rosdep install --from-paths . --ignore-src -y`。命令行控制器工具由 `ros-humble-ros2controlcli` 提供。
+## 环境安装（Ubuntu 22.04 + ROS 2 Humble）
+
+### 1. ROS 2 Humble 基础（小鱼一键安装）
+
+```bash
+wget http://fishros.com/install -O fishros && bash fishros
+# 菜单 [1] 一键安装ROS → 选 humble + desktop 版 (含 rviz2/robot_state_publisher/xacro)
+# 再跑一次 fishros → [3] 一键配置 rosdep (国内源, 免手动 rosdep init/update)
+sudo apt install python3-colcon-common-extensions   # colcon 构建
+```
+
+### 2. 工作区依赖（rosdep 一把梭，**必跑，不可跳**）
+
+```bash
+cd <path-to>/UniStackBot_ws/src/UniStackBot
+rosdep install --from-paths . --ignore-src -y -r
+```
+
+覆盖 ros2_control 套件（`controller_manager` / `joint_state_broadcaster` 等）、`tf2`、`realtime_tools`、`rosbag2` + `mcap`（录制）、`tinyxml2_vendor`、`interactive_markers`、`xacro` 等全部 ROS 依赖。
+
+> **部署提示**：跳过此步会导致大量**运行时依赖**潜伏到 launch/spawner 才报错（编译通过不代表运行时依赖齐全）：缺 `xacro` 会报 `executable not found on PATH`，缺 `joint_state_broadcaster` 会报 `Loader for controller not found`。跑完确认无 ERROR 再进入构建。
+
+### 3. rosdep 覆盖外的系统包（手动安装）
+
+| 包 | 参考验收版本 | 说明 |
+|---|---|---|
+| `ros-humble-mujoco-ros2-control` | 0.1.2 | MuJoCo 链宿主，内嵌 MuJoCo 3.12.0；`headless` / `sim_speed_factor` 走 URDF 硬件参数 |
+| `ros-humble-gz-ros2-control` | 0.7.21 | Gazebo 链 `ros2_control` 插件 |
+| `ros-humble-ros-gz-bridge` / `-interfaces` / `-sim` | — | Gazebo 链桥接/消息/启停套件（`unistackbot_gazebo` 构建必需） |
+| `ignition-fortress` | 1.0.3 | Gazebo Sim 发行版（launch/世界 API 按 Fortress 编写） |
+| `libnlopt-cxx-dev` | 2.7.1 | TRAC-IK 外部依赖（求解器本体已 vendored 随仓：`unistackbot_algorithm_solvers/trac_ik_solver/vendor/`；开关 `UNISTACKBOT_BUILD_TRAC_IK` 默认 ON） |
+| `libeigen3-dev` / `liborocos-kdl-dev` | — | Eigen / KDL（算法库系统头文件） |
+| `ros-humble-rmw-cyclonedds-cpp` | 1.3.5 | CycloneDDS RMW（desktop 默认 Fast DDS，不带此包） |
+| `ros-humble-ros2controlcli` | — | `ros2 control` CLI（独立 deb，rosdep 不自动安装；缺失会导致 `ros2 control` 报 `invalid choice`） |
+| `ros-humble-xacro` / `joint-state-broadcaster` / `joint-trajectory-controller` | — | 防御性纳入手动安装命令，确保运行时不缺 |
+
+**一键安装全部系统依赖（开发机全链版）**：
+
+```bash
+sudo apt install ros-humble-mujoco-ros2-control ros-humble-gz-ros2-control \
+    ros-humble-ros-gz-bridge ros-humble-ros-gz-interfaces ros-humble-ros-gz-sim \
+    ignition-fortress libnlopt-cxx-dev libeigen3-dev liborocos-kdl-dev \
+    ros-humble-rmw-cyclonedds-cpp ros-humble-ros2controlcli \
+    ros-humble-xacro ros-humble-joint-state-broadcaster ros-humble-joint-trajectory-controller
+```
+
+> 上表版本为验收基线，命令不锁 apt 版本串；换源后若行为异常可用 `apt-cache policy <包>` 对照。
+
+### 3b. 板卡部署差异（arm64，如 RK3576 / Jetson）
+
+ROS 2 Humble 官方源完整支持 arm64，上述流程原样适用，仅三处差异：
+
+1. **装机变体**：板端推荐 `ros-base`（RViz 放 PC 端调试）；确认厂商镜像 `sources.list` 含 `universe` 组件（`libnlopt-cxx-dev` 在其中）。
+2. **精简依赖与构建**（板端跳过仿真与 MoveIt 包：`colcon build --packages-skip unistackbot_gazebo unistackbot_mujoco unistackbot_moveit_config mos_compat`）：
+   ```bash
+   sudo apt install libnlopt-cxx-dev libeigen3-dev liborocos-kdl-dev \
+       ros-humble-rmw-cyclonedds-cpp ros-humble-ros2controlcli \
+       ros-humble-xacro ros-humble-joint-state-broadcaster ros-humble-joint-trajectory-controller
+   ```
+3. **DDS 与实时调优**：
+   - 不要照抄下方单机 `lo` 绑定版 `~/cyclonedds.xml`（否则 PC 端 RViz 看不到板卡）；板端不设 `CYCLONEDDS_URI` 用默认发现，或绑定板卡实际网卡；
+   - 在 `/etc/security/limits.conf` 配置 `rtprio 99` 与 `memlock unlimited`（否则 `SCHED_FIFO` 降级、`mlockall` 告警）；
+   - big.LITTLE 架构板卡请先查 `/sys/devices/system/cpu/cpu*/cpufreq/cpuinfo_max_freq` 实测定大核，再调整 `cpu_affinity`。
+
+### 4. 可选组件
+
+- **MoveIt 2**（`unistackbot_moveit_config`）：`sudo apt install ros-humble-moveit`
+- **joint_state_publisher_gui**（纯模型拖动可视化）：`sudo apt install ros-humble-joint-state-publisher-gui`
+
+### 5. DDS：切换 CycloneDDS（全链验证 RMW，勿与 Fast DDS 混跑）
+
+```bash
+# ① 写入 ~/.bashrc
+export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+export CYCLONEDDS_URI=file://$HOME/cyclonedds.xml
+
+# ② 开发机单机版 ~/cyclonedds.xml（绑定 lo + 单播 Peers 兜底）
+cat > ~/cyclonedds.xml <<'EOF'
+<?xml version="1.0" encoding="UTF-8" ?>
+<CycloneDDS xmlns="https://cdds.io/config"
+            xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+            xsi:schemaLocation="https://cdds.io/config https://raw.githubusercontent.com/eclipse-cyclonedds/master/etc/cyclonedds.xsd">
+  <Domain id="any">
+    <General>
+      <Interfaces>
+        <NetworkInterface name="lo" />
+      </Interfaces>
+      <AllowMulticast>true</AllowMulticast>
+      <MaxMessageSize>65500B</MaxMessageSize>
+    </General>
+    <Discovery>
+      <Peers>
+        <Peer address="127.0.0.1" />
+      </Peers>
+    </Discovery>
+  </Domain>
+</CycloneDDS>
+EOF
+
+# ③ 开启 lo 组播标志（重启后会重置，已并入 test/rt_tune_boot.sh）
+sudo ip link set lo multicast on
+```
 
 ## 5 分钟 Quickstart
 
@@ -80,3 +181,12 @@ colcon 共发现 21 个包。下表使用完整包名；硬件和仿真目录分
 - 实现、测试并加载算法插件，见[算法插件实战指南](docs/guides/writing_control_algorithm_plugin.md)。
 - 切换后端、注入失鲜、交接双臂及录制 MCAP，见[Sim-to-Real 指南](docs/guides/sim2real_backend_guide.md)。
 - 独立使用实时组件，见[纯 CMake 组件库](unistackbot_common/README.md)。更多机型接入和硬件资料见[文档索引](docs/README.md)。
+
+## 常见问题
+
+- **臂不动 / `Controller already loaded`**：残留进程冲突，先单独执行 `ros2 run unistackbot_bringup chain_clean.sh` 清场后重启；同一时间只跑一套控制栈。
+- **`Failed to find a free participant index`**：杀链后立即起链所致——清进程等待租约释放再起，并确认 `lo` 已开启 `MULTICAST`（`sudo ip link set lo multicast on`，或运行 `sudo bash test/rt_tune_boot.sh`）。
+
+## 许可证
+
+见 [LICENSE](LICENSE)。
