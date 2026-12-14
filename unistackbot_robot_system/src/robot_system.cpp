@@ -63,7 +63,14 @@ hardware_interface::CallbackReturn RobotSystem::on_init(const hardware_interface
 		RCLCPP_ERROR(logger(), "robot_system: 缺 <param name=\"bus\"> (总线名 = createMaster 工厂 key)");
 		return hardware_interface::CallbackReturn::ERROR;
 	}
-	const std::string bus = it->second;
+	bus_name_ = it->second;
+	const auto & bus = bus_name_;
+	const auto flag = params.find("export_bus_state");
+	if (flag != params.end() && flag->second != "true" && flag->second != "false") {
+		RCLCPP_ERROR(logger(), "export_bus_state must be true or false");
+		return hardware_interface::CallbackReturn::ERROR;
+	}
+	export_bus_state_ = flag != params.end() && flag->second == "true";
 	it = params.find("endpoint");
 	if (it == params.end() || it->second.empty())
 	{
@@ -280,6 +287,7 @@ hardware_interface::CallbackReturn RobotSystem::on_init(const hardware_interface
 
 hardware_interface::CallbackReturn RobotSystem::on_configure(const rclcpp_lifecycle::State &)
 {
+	bus_state_value_ = 0.0;
 	// A批 R1: 重新 configure 清旧锚点/播种授权——首份有效快照重新播种前不发任何目标
 	for (auto * values : {&cmd_pos_, &cmd_vel_, &cmd_eff_, &state_pos_, &state_vel_, &state_eff_, &valid_, &stamp_})
 		std::fill(values->begin(), values->end(), 0.0);
@@ -357,6 +365,7 @@ std::vector<hardware_interface::StateInterface> RobotSystem::export_state_interf
 		interfaces.emplace_back(logical_names_[i], "feedback_valid", &valid_[p]);
 		interfaces.emplace_back(logical_names_[i], "feedback_stamp", &stamp_[p]);
 	}
+	if (export_bus_state_) interfaces.emplace_back(bus_name_, "bus_state", &bus_state_value_);
 	return interfaces;
 }
 
@@ -381,6 +390,8 @@ std::vector<hardware_interface::CommandInterface> RobotSystem::export_command_in
 
 hardware_interface::return_type RobotSystem::read(const rclcpp::Time &, const rclcpp::Duration &)
 {
+	// The master may change state even when no new joint snapshot arrives.
+	if (export_bus_state_ && master_) bus_state_value_ = static_cast<double>(master_->state());
 	if (!master_ || !master_->take_state(snap_))
 	{
 		return hardware_interface::return_type::OK;   // 无新快照, 状态保持

@@ -17,24 +17,24 @@
 
 std_msgs/Header header      # 本板采样时刻 (心跳时序基准)
 
-# ===== 域① DEVICE: 关节电机/驱动器 (per-joint; 仿真链恒空数组) =====
+# ===== 域① DEVICE: 活跃宿主观测资源 =====
 string[] device_locations   # 关节名 (按名对齐; 数量随形态)
-uint16[] device_codes       # 每关节驱动器错误码 (协议轴 error_bits 映射; 任一非零 → FAULT)
+uint16[] device_codes       # 按资源聚合的反馈错误码
 uint64[] device_counts      # 每关节异常累计拍数 (趋势: 偶发 vs 持续)
 
-# ===== 域② BUS: 总线通信 (per-端点; 仿真链恒空数组) =====
-string[] bus_locations      # 总线端点标识 (如 "serial0"; 真机批次启用)
+# ===== 域② BUS: 总线通信或全量失鲜推断 =====
+string[] bus_locations      # 总线名或 <host>:bus
 uint16[] bus_codes          # 超时/断链码 (偶发 → DEGRADED 级, 断链 → FAULT 级)
 uint64[] bus_counts         # 异常累计拍数
 
-# ===== 域③ SYSTEM: 控制器/软件域 (per-组件源; 仿真链产 cm/js/ee 三条) =====
-string[] system_locations   # 组件定位名 ("cm" / "joint_states" / "ee_state" / 未来 "write_guard")
-uint16[] system_codes       # 链上软件域错误码 (js 断流 = FAULT 级, 其余现行 = DEGRADED 级)
+# ===== 域③ SYSTEM: 控制器/软件域 (含宿主) =====
+string[] system_locations   # 组件定位名 ("cm" / "joint_states" / "ee_state" / 宿主名)
+uint16[] system_codes       # 链上软件域错误码
 uint64[] system_counts      # 异常累计拍数
 
 # ===== 系统聚合态 (上层判断"能不能派活"的一等结论, 唯一需 switch 的量) =====
 uint8 state
-uint8 STATE_UNKNOWN = 0     # 初始/源数据不足 (如 /joint_states 从未收到)
+uint8 STATE_UNKNOWN = 0     # 初始/源数据不足 (尚未收到关节和宿主状态)
 uint8 STATE_OK = 1          # 三域全零码
 uint8 STATE_DEGRADED = 2    # 可用但降质 —— 可继续, 建议保守
 uint8 STATE_FAULT = 3       # 不可派活 —— 停派/等恢复

@@ -12,6 +12,7 @@ using NM = unistackbot_protocol::NodeMode;
 class CaptureMaster final : public unistackbot_bus::MasterBase
 {
 public:
+	unistackbot_statemachine::NeutralState bus_state{unistackbot_statemachine::NeutralState::kEnabled};
 	[[nodiscard]] bool start(const MasterConfig & cfg) override
 	{
 		config = cfg;
@@ -48,7 +49,7 @@ public:
 	void fault_clear() override {}
 	[[nodiscard]] unistackbot_statemachine::NeutralState state() const override
 	{
-		return unistackbot_statemachine::NeutralState::kEnabled;
+		return bus_state;
 	}
 	[[nodiscard]] unistackbot_bus::ParamStatus read_param(std::uint8_t, std::uint32_t,
 		std::uint64_t &, int) override

@@ -125,6 +125,35 @@ void checkChannels()
 	std::cout << "PASS channels, first feedback, gates, generic CAN parameters and node IDs\n";
 }
 
+void checkBusState()
+{
+	using unistackbot_statemachine::NeutralState;
+	auto info = mixedRobot();
+	{
+		auto large = info;
+		for (int i = 7; i < 26; ++i) {
+			large.joints.push_back(info.joints.back());
+			large.joints.back().name = "passive" + std::to_string(i);
+		}
+		RobotSystem defaults;
+		assert(defaults.on_init(large) == CallbackReturn::SUCCESS);
+		assert(defaults.export_state_interfaces().size() == 26 * 5);
+	}
+	info.hardware_parameters["export_bus_state"] = "invalid";
+	reject(info);
+	info.hardware_parameters["export_bus_state"] = "true";
+	RobotSystem robot;
+	assert(robot.on_init(info) == CallbackReturn::SUCCESS);
+	const auto observations = robot.export_state_interfaces();
+	assert(observations.size() == 36 && observations.back().get_name() == "capture/bus_state");
+	assert(observations.back().get_value() == 0);
+	for (auto state : {NeutralState::kEnabled, NeutralState::kUnknown, NeutralState::kFault}) {
+		g_cap->bus_state = state;
+		assert(robot.read(rclcpp::Time(0), rclcpp::Duration::from_seconds(.002)) == return_type::OK);
+		assert(observations.back().get_value() == static_cast<double>(state));
+	}
+}
+
 void checkInventory()
 {
 	char dir[] = "/tmp/robot-system-XXXXXX";
@@ -196,5 +225,6 @@ int main()
 	assert(registerMaster("capture_udp", &makeCapture));
 	assert(registerBusConfigurator("capture_udp", &configureUdpBoard));
 	checkChannels();
+	checkBusState();
 	checkInventory();
 }
